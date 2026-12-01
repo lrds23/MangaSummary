@@ -105,3 +105,46 @@ drop policy if exists "Users can delete own search_engines" on public.search_eng
 create policy "Users can delete own search_engines"
   on public.search_engines for delete
   using (auth.uid() = user_id);
+
+-- Tabela de notificações sincronizadas
+create table if not exists public.notifications (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  type text not null default 'chapter',
+  title text not null,
+  message text not null default '',
+  url text not null default '',
+  reading_id text not null default '',
+  chapter text not null default '',
+  is_read boolean not null default false,
+  created_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+);
+
+create index if not exists notifications_user_updated_idx
+  on public.notifications (user_id, updated_at desc);
+
+alter table public.notifications enable row level security;
+
+grant select, insert, update, delete on table public.notifications to authenticated;
+
+drop policy if exists "Users can view own notifications" on public.notifications;
+create policy "Users can view own notifications"
+  on public.notifications for select
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users can insert own notifications" on public.notifications;
+create policy "Users can insert own notifications"
+  on public.notifications for insert
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update own notifications" on public.notifications;
+create policy "Users can update own notifications"
+  on public.notifications for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can delete own notifications" on public.notifications;
+create policy "Users can delete own notifications"
+  on public.notifications for delete
+  using (auth.uid() = user_id);

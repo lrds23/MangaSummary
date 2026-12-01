@@ -24,6 +24,7 @@
           <button id="lockNowBtn" class="icon-btn hidden" title="Trancar com PIN" type="button">
             🔒
           </button>
+          <button id="notificationsBtn" class="icon-btn notif-btn" title="Notificações" type="button">🔔<span id="notificationsBadge" class="notif-badge hidden">0</span></button>
           <div class="header-menu-wrap">
             <button id="headerMenuBtn" class="icon-btn" title="Menu" type="button" aria-expanded="false" aria-haspopup="true">
               ☰
@@ -639,6 +640,23 @@
         <button id="closeScheduleModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
       </div>
       <div id="scheduleList" class="schedule-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal Notificações -->
+  <div id="notificationsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="notificationsModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="notificationsModalTitle">🔔 Notificações</h2>
+        <div class="notif-modal-actions">
+          <button id="markAllNotifsReadBtn" class="mini-btn" type="button">✓ Marcar todas como lidas</button>
+          <button id="closeNotificationsBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+        </div>
+      </div>
+      <div id="notificationsList" class="notifications-list"></div>
+      <div id="notificationsEmpty" class="empty-state hidden">
+        <p>Nenhuma notificação por enquanto.</p>
+      </div>
     </div>
   </div>
 

@@ -1,8 +1,10 @@
 (() => {
   const STORAGE_KEY = 'readings';
+  const NOTIFICATIONS_KEY = 'app_notifications';
 
   // State
   let readings = [];
+  let notifications = [];
   let siteRulesCache = {};
   let appIcons = { series: '🏠', chapter: '📖', edit: '✏️', delete: '🗑️', search: '🔍' };
   let syncPrefs = {
@@ -134,6 +136,13 @@
   const scheduleModal = $('scheduleModal');
   const closeScheduleModalBtn = $('closeScheduleModalBtn');
   const scheduleList = $('scheduleList');
+  const notificationsBtn = $('notificationsBtn');
+  const notificationsBadge = $('notificationsBadge');
+  const notificationsModal = $('notificationsModal');
+  const closeNotificationsBtn = $('closeNotificationsBtn');
+  const markAllNotifsReadBtn = $('markAllNotifsReadBtn');
+  const notificationsList = $('notificationsList');
+  const notificationsEmpty = $('notificationsEmpty');
   let batchCandidates = [];
   let filterFavoritesOnly = false;
   let filterTodayOnly = false;
@@ -707,6 +716,18 @@
             }
           } else if (rulesRes.source === 'local' && rulesRes.rules.updatedAt) {
             await chrome.storage.local.set({ [RULES_UPDATED_AT_KEY]: rulesRes.rules.updatedAt });
+          }
+          anySynced = true;
+        }
+      }
+      if (window.SupabaseSync.syncNotifications) {
+        const notifRes = await window.SupabaseSync.syncNotifications(notifications);
+        if (notifRes.synced) {
+          notifications = Array.isArray(notifRes.notifications) ? notifRes.notifications : [];
+          await saveNotifications();
+          updateNotificationsBadge();
+          if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
+            renderNotifications();
           }
           anySynced = true;
         }
@@ -2468,6 +2489,7 @@
           });
         });
         await loadReadings();
+        await loadNotifications();
         renderList();
         const count = Number(res?.foundCount || 0);
         showToast(
@@ -3275,6 +3297,211 @@
     });
   }
 
+  // Notifications Bell & Modal
+  const updateNotificationsBadge = () => {
+    if (!notificationsBadge) return;
+    const unreadCount = notifications.filter((n) => !n.isRead).length;
+    if (unreadCount > 0) {
+      notificationsBadge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+      notificationsBadge.classList.remove('hidden');
+    } else {
+      notificationsBadge.textContent = '0';
+      notificationsBadge.classList.add('hidden');
+    }
+    if (markAllNotifsReadBtn) {
+      markAllNotifsReadBtn.disabled = unreadCount === 0;
+    }
+  };
+
+  const loadNotifications = async () => {
+    try {
+      const data = await chrome.storage.local.get(NOTIFICATIONS_KEY);
+      notifications = Array.isArray(data[NOTIFICATIONS_KEY]) ? data[NOTIFICATIONS_KEY] : [];
+    } catch {
+      notifications = [];
+    }
+    updateNotificationsBadge();
+  };
+
+  const saveNotifications = async () => {
+    await chrome.storage.local.set({ [NOTIFICATIONS_KEY]: notifications });
+  };
+
+  const syncNotificationUpsert = async (notif) => {
+    if (!window.SupabaseSync?.upsertNotification) return;
+    await syncCloudAction(
+      () => window.SupabaseSync.upsertNotification(notif),
+      'popup:upsertNotification',
+      'notifications'
+    );
+  };
+
+  const syncNotificationDelete = async (id) => {
+    if (!window.SupabaseSync?.deleteNotification) return;
+    await syncCloudAction(
+      () => window.SupabaseSync.deleteNotification(id),
+      'popup:deleteNotification',
+      'notifications'
+    );
+  };
+
+  const closeNotificationsModal = () => {
+    if (notificationsModal) notificationsModal.classList.add('hidden');
+  };
+
+  const renderNotifications = () => {
+    if (!notificationsList) return;
+    notificationsList.innerHTML = '';
+
+    const sorted = [...notifications].sort(
+      (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
+    );
+
+    if (sorted.length === 0) {
+      if (notificationsEmpty) notificationsEmpty.classList.remove('hidden');
+      return;
+    }
+    if (notificationsEmpty) notificationsEmpty.classList.add('hidden');
+
+    const frag = document.createDocumentFragment();
+
+    for (const notif of sorted) {
+      const card = document.createElement('div');
+      card.className = 'notif-card';
+      if (!notif.isRead) card.classList.add('unread');
+      if (notif.url) card.classList.add('clickable');
+
+      const main = document.createElement('div');
+      main.className = 'notif-card-main';
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'notif-card-title';
+      titleEl.textContent = notif.title || 'Notificação';
+      main.appendChild(titleEl);
+
+      if (notif.message) {
+        const msgEl = document.createElement('div');
+        msgEl.className = 'notif-card-msg';
+        msgEl.textContent = notif.message;
+        main.appendChild(msgEl);
+      }
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'notif-card-meta';
+      const dateStr = notif.createdAt
+        ? new Date(notif.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+        : '';
+      metaEl.textContent = notif.url ? `${dateStr ? `${dateStr} • ` : ''}Clique para abrir` : dateStr;
+      main.appendChild(metaEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'notif-card-actions';
+
+      const toggleReadBtn = document.createElement('button');
+      toggleReadBtn.type = 'button';
+      toggleReadBtn.className = 'mini-btn';
+      toggleReadBtn.textContent = notif.isRead ? 'Marcar não lida' : 'Marcar como lida';
+      toggleReadBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const idx = notifications.findIndex((n) => n.id === notif.id);
+        if (idx < 0) return;
+        const updated = {
+          ...notifications[idx],
+          isRead: !notifications[idx].isRead,
+          updatedAt: Date.now()
+        };
+        notifications[idx] = updated;
+        await saveNotifications();
+        updateNotificationsBadge();
+        renderNotifications();
+        syncNotificationUpsert(updated);
+      });
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'mini-btn mini-btn-danger';
+      deleteBtn.title = 'Excluir notificação';
+      deleteBtn.textContent = '✕';
+      deleteBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        notifications = notifications.filter((n) => n.id !== notif.id);
+        await saveNotifications();
+        updateNotificationsBadge();
+        renderNotifications();
+        syncNotificationDelete(notif.id);
+      });
+
+      actions.appendChild(toggleReadBtn);
+      actions.appendChild(deleteBtn);
+
+      if (notif.url) {
+        card.addEventListener('click', async () => {
+          chrome.tabs.create({ url: notif.url });
+          if (!notif.isRead) {
+            const idx = notifications.findIndex((n) => n.id === notif.id);
+            if (idx >= 0) {
+              const updated = {
+                ...notifications[idx],
+                isRead: true,
+                updatedAt: Date.now()
+              };
+              notifications[idx] = updated;
+              await saveNotifications();
+              updateNotificationsBadge();
+              renderNotifications();
+              syncNotificationUpsert(updated);
+            }
+          }
+        });
+      }
+
+      card.appendChild(main);
+      card.appendChild(actions);
+      frag.appendChild(card);
+    }
+
+    notificationsList.appendChild(frag);
+  };
+
+  const openNotificationsModal = () => {
+    if (!notificationsModal) return;
+    renderNotifications();
+    notificationsModal.classList.remove('hidden');
+  };
+
+  if (notificationsBtn) {
+    notificationsBtn.addEventListener('click', openNotificationsModal);
+  }
+  if (closeNotificationsBtn) {
+    closeNotificationsBtn.addEventListener('click', closeNotificationsModal);
+  }
+  if (notificationsModal) {
+    notificationsModal.addEventListener('click', (e) => {
+      if (e.target === notificationsModal) closeNotificationsModal();
+    });
+  }
+  if (markAllNotifsReadBtn) {
+    markAllNotifsReadBtn.addEventListener('click', async () => {
+      const now = Date.now();
+      const changed = [];
+      notifications = notifications.map((n) => {
+        if (!n.isRead) {
+          const updated = { ...n, isRead: true, updatedAt: now };
+          changed.push(updated);
+          return updated;
+        }
+        return n;
+      });
+      if (changed.length === 0) return;
+      await saveNotifications();
+      updateNotificationsBadge();
+      renderNotifications();
+      for (const item of changed) {
+        await syncNotificationUpsert(item);
+      }
+    });
+  }
+
   // Search Engines Tab & Modal Logic
   const openEngineModal = (eng = null) => {
     if (eng) {
@@ -3998,6 +4225,7 @@
     }
 
     await loadReadings();
+    await loadNotifications();
     if (globalThis.ReadingExtras?.maybeDailyBackup) {
       globalThis.ReadingExtras.maybeDailyBackup(readings);
     }
@@ -4053,6 +4281,10 @@
         closeScheduleModal();
         return;
       }
+      if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
+        closeNotificationsModal();
+        return;
+      }
       const settingsPanel = $('tab-settings');
       if (settingsPanel && settingsPanel.classList.contains('active')) {
         closeSettingsModal();
@@ -4086,6 +4318,15 @@
         readings = Array.isArray(changes[STORAGE_KEY].newValue) ? changes[STORAGE_KEY].newValue : [];
         listCountBadge.textContent = String(readings.length);
         renderList();
+      }
+      if (area === 'local' && changes[NOTIFICATIONS_KEY]) {
+        notifications = Array.isArray(changes[NOTIFICATIONS_KEY].newValue)
+          ? changes[NOTIFICATIONS_KEY].newValue
+          : [];
+        updateNotificationsBadge();
+        if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
+          renderNotifications();
+        }
       }
     });
   }

@@ -2440,6 +2440,111 @@ textarea {
   flex-shrink: 0;
 }
 
+/* Notifications Bell & Modal */
+.notif-btn {
+  position: relative;
+}
+
+.notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+.notif-badge.hidden {
+  display: none;
+}
+
+.notif-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notifications-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.notif-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.notif-card.unread {
+  border-left: 3px solid var(--accent);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.notif-card.clickable {
+  cursor: pointer;
+}
+
+.notif-card.clickable:hover {
+  border-color: #444d66;
+}
+
+.notif-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.notif-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.notif-card-msg {
+  font-size: 11px;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.notif-card-meta {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.notif-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.notif-card-actions .mini-btn {
+  font-size: 10px;
+  padding: 3px 6px;
+}
+
 /* Print / PDF Layout */
 @media print {
   body {

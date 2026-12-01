@@ -29,6 +29,7 @@
         </button>
         <button id="lockNowBtn" class="icon-btn hidden" type="button" title="Trancar com PIN">🔒</button>
         <button id="addNewBtn" class="btn btn-primary btn-sm" type="button">+ Nova</button>
+        <button id="notificationsBtn" class="icon-btn notif-btn" type="button" title="Notificações">🔔<span id="notificationsBadge" class="notif-badge hidden">0</span></button>
         <div class="header-menu-wrap">
           <button id="headerMenuBtn" class="icon-btn" type="button" aria-expanded="false" aria-haspopup="true" title="Menu">☰</button>
           <div id="headerMenuDropdown" class="header-menu-dropdown hidden" role="menu">
@@ -549,6 +550,20 @@
         <button id="closeScheduleModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
       </div>
       <div id="scheduleList" class="schedule-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal Notificações -->
+  <div id="notificationsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="notificationsModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="notificationsModalTitle">🔔 Notificações</h2>
+        <div class="notif-modal-actions">
+          <button id="markAllNotifsReadBtn" class="btn btn-secondary btn-sm" type="button">✓ Marcar todas como lidas</button>
+          <button id="closeNotificationsBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+        </div>
+      </div>
+      <div id="notificationsList" class="notifications-list"></div>
     </div>
   </div>
 
