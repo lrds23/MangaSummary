@@ -47,3 +47,42 @@ drop policy if exists "Users can delete own readings" on public.readings;
 create policy "Users can delete own readings"
   on public.readings for delete
   using (auth.uid() = user_id);
+
+-- Tabela de sites de busca personalizados
+create table if not exists public.search_engines (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name text not null,
+  host text not null default '',
+  template text not null,
+  enabled boolean not null default true,
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+);
+
+create index if not exists search_engines_user_updated_idx
+  on public.search_engines (user_id, updated_at desc);
+
+alter table public.search_engines enable row level security;
+
+grant select, insert, update, delete on table public.search_engines to authenticated;
+
+drop policy if exists "Users can view own search_engines" on public.search_engines;
+create policy "Users can view own search_engines"
+  on public.search_engines for select
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users can insert own search_engines" on public.search_engines;
+create policy "Users can insert own search_engines"
+  on public.search_engines for insert
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update own search_engines" on public.search_engines;
+create policy "Users can update own search_engines"
+  on public.search_engines for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can delete own search_engines" on public.search_engines;
+create policy "Users can delete own search_engines"
+  on public.search_engines for delete
+  using (auth.uid() = user_id);

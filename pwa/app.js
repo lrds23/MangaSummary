@@ -158,8 +158,16 @@
         readings = result.readings;
         saveReadings();
         renderList();
-        if (!silent) showToast('Sincronizado com a nuvem!');
       }
+      if (globalThis.SearchEngines && window.SupabaseSync.syncSearchEngines) {
+        const localEngines = await globalThis.SearchEngines.getEngines();
+        const engRes = await window.SupabaseSync.syncSearchEngines(localEngines);
+        if (engRes.synced) {
+          await globalThis.SearchEngines.saveEngines(engRes.engines);
+          await renderEngines();
+        }
+      }
+      if (result.synced && !silent) showToast('Sincronizado com a nuvem!');
     } catch (err) {
       if (!silent) showToast(err.message || 'Erro ao sincronizar.');
     } finally {
@@ -610,6 +618,10 @@
       cb.checked = eng.enabled !== false;
       cb.addEventListener('change', async () => {
         await globalThis.SearchEngines.toggleEngine(eng.id, cb.checked);
+        syncCloudAction(
+          () => window.SupabaseSync.upsertSearchEngine({ ...eng, enabled: cb.checked, updatedAt: Date.now() }),
+          'pwa:engineToggleSync'
+        );
         if (multiSearchInput.value.trim()) {
           await renderSearchResults(multiSearchInput.value.trim());
         }
@@ -643,6 +655,7 @@
       delBtn.textContent = '🗑️';
       delBtn.addEventListener('click', async () => {
         await globalThis.SearchEngines.removeEngine(eng.id);
+        syncCloudAction(() => window.SupabaseSync.deleteSearchEngine(eng.id), 'pwa:engineDeleteSync');
         await renderEngines();
         if (multiSearchInput.value.trim()) {
           await renderSearchResults(multiSearchInput.value.trim());
@@ -753,11 +766,12 @@
     const template = engineTemplateInput.value.trim();
     if (!name || !template) return;
 
-    await globalThis.SearchEngines.upsertEngine({
+    const savedEng = await globalThis.SearchEngines.upsertEngine({
       id: engineIdInput.value.trim() || undefined,
       name,
       template
     });
+    syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(savedEng), 'pwa:engineUpsertSync');
     closeEngineModal();
     await renderEngines();
     if (multiSearchInput.value.trim()) {

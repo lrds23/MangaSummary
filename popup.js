@@ -99,6 +99,7 @@
   const searchResultsCount = $('searchResultsCount');
   const openAllResultsBtn = $('openAllResultsBtn');
   const searchResultsList = $('searchResultsList');
+  const notFoundSummary = $('notFoundSummary');
   const searchPromptEmpty = $('searchPromptEmpty');
   const addEngineBtn = $('addEngineBtn');
   const enginesList = $('enginesList');
@@ -256,8 +257,16 @@
         readings = result.readings;
         await saveReadings();
         renderList();
-        if (!silent) showToast('Sincronizado com a nuvem!');
       }
+      if (globalThis.SearchEngines && window.SupabaseSync.syncSearchEngines) {
+        const localEngines = await globalThis.SearchEngines.getEngines();
+        const engRes = await window.SupabaseSync.syncSearchEngines(localEngines);
+        if (engRes.synced) {
+          await globalThis.SearchEngines.saveEngines(engRes.engines);
+          await renderEngines();
+        }
+      }
+      if (result.synced && !silent) showToast('Sincronizado com a nuvem!');
     } catch (err) {
       if (globalThis.AppLogger) {
         globalThis.AppLogger.logError('popup:runCloudSync', err);
@@ -740,10 +749,16 @@
       await globalThis.SiteRules.learnFromUrl(entryData.url, entryData.chapter);
     }
     if (globalThis.SearchEngines) {
-      await globalThis.SearchEngines.registerFromReadingUrl(entryData.url);
+      const reg = await globalThis.SearchEngines.registerFromReadingUrl(entryData.url);
+      if (reg) {
+        syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(reg), 'popup:engineAutoSync');
+      }
       await renderEngines();
     }
     syncCloudAction(() => window.SupabaseSync.upsertReading(entryData), 'popup:autoUpsert');
+    if (chrome?.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: 'ENRICH_READING', id: entryData.id }).catch(() => {});
+    }
     entryIdInput.value = entryData.id;
     saveBtn.textContent = 'Atualizar Leitura';
     setBanner('update', 'Salvo na sua lista.', true);
@@ -982,6 +997,10 @@
       cb.title = 'Incluir nos resultados da busca';
       cb.addEventListener('change', async () => {
         await globalThis.SearchEngines.toggleEngine(eng.id, cb.checked);
+        syncCloudAction(
+          () => window.SupabaseSync.upsertSearchEngine({ ...eng, enabled: cb.checked, updatedAt: Date.now() }),
+          'popup:engineToggleSync'
+        );
         if (multiSearchInput.value.trim()) {
           await renderSearchResults(multiSearchInput.value.trim());
         }
@@ -1018,6 +1037,7 @@
       delBtn.textContent = '🗑️';
       delBtn.addEventListener('click', async () => {
         await globalThis.SearchEngines.removeEngine(eng.id);
+        syncCloudAction(() => window.SupabaseSync.deleteSearchEngine(eng.id), 'popup:engineDeleteSync');
         await renderEngines();
         if (multiSearchInput.value.trim()) {
           await renderSearchResults(multiSearchInput.value.trim());
@@ -1034,9 +1054,91 @@
     enginesList.appendChild(frag);
   };
 
+  const drawSearchCards = (items, cleanTerm, notFoundNames = []) => {
+    searchResultsList.innerHTML = '';
+    lastGeneratedUrls = [];
+
+    if (!items.length) {
+      searchResultsHeader.classList.add('hidden');
+      notFoundSummary.classList.remove('hidden');
+      notFoundSummary.textContent = notFoundNames.length
+        ? `Sem resultados em: ${notFoundNames.join(', ')}.`
+        : 'Nenhum resultado encontrado.';
+      return;
+    }
+
+    searchResultsHeader.classList.remove('hidden');
+    searchResultsCount.textContent = `${items.length} site(s) para "${cleanTerm}"`;
+
+    const frag = document.createDocumentFragment();
+    for (const item of items) {
+      lastGeneratedUrls.push(item.targetUrl);
+
+      const card = document.createElement('article');
+      card.className = 'g-card';
+
+      const siteLine = document.createElement('div');
+      siteLine.className = 'g-card-site';
+      const siteName = document.createElement('span');
+      siteName.textContent = item.eng.name || item.eng.host;
+      const dot = document.createElement('span');
+      dot.textContent = '•';
+      const hostEl = document.createElement('span');
+      hostEl.className = 'g-card-host';
+      hostEl.textContent = item.eng.host || '';
+      siteLine.appendChild(siteName);
+      siteLine.appendChild(dot);
+      siteLine.appendChild(hostEl);
+
+      const statusBadge = document.createElement('span');
+      statusBadge.className = 'g-badge';
+      if (item.status === 'checking') {
+        statusBadge.textContent = '⏳ Verificando...';
+      } else if (item.status === 'found') {
+        statusBadge.classList.add('g-badge-found');
+        statusBadge.textContent = item.count ? `✓ Encontrado (${item.count})` : '✓ Encontrado';
+      } else {
+        statusBadge.classList.add('g-badge-unknown');
+        statusBadge.textContent = item.reason ? `? ${item.reason}` : '? Verificar no site';
+      }
+      siteLine.appendChild(statusBadge);
+      card.appendChild(siteLine);
+
+      const link = document.createElement('a');
+      link.className = 'g-card-title';
+      link.href = item.targetUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = `Buscar "${cleanTerm}" em ${item.eng.name || item.eng.host}`;
+      card.appendChild(link);
+
+      const urlLine = document.createElement('div');
+      urlLine.className = 'g-card-url';
+      urlLine.textContent = item.targetUrl;
+      card.appendChild(urlLine);
+
+      const snippet = document.createElement('div');
+      snippet.className = 'g-card-snippet';
+      snippet.textContent = `Pesquisa direta no catálogo de ${item.eng.name || item.eng.host}.`;
+      card.appendChild(snippet);
+
+      frag.appendChild(card);
+    }
+
+    searchResultsList.appendChild(frag);
+
+    if (notFoundNames.length > 0) {
+      notFoundSummary.classList.remove('hidden');
+      notFoundSummary.textContent = `Ocultado (sem resultados): ${notFoundNames.join(', ')}`;
+    } else {
+      notFoundSummary.classList.add('hidden');
+    }
+  };
+
   const renderSearchResults = async (term) => {
     const cleanTerm = (term || '').trim();
     searchResultsList.innerHTML = '';
+    notFoundSummary.classList.add('hidden');
     lastGeneratedUrls = [];
 
     if (!cleanTerm) {
@@ -1051,59 +1153,72 @@
     if (!active.length) {
       searchResultsHeader.classList.add('hidden');
       searchPromptEmpty.classList.remove('hidden');
-      showToast('Marque ou cadastre ao menos um site em "Gerenciar sites".');
+      showToast('Marque ou cadastre ao menos um site na aba "Sites".');
       return;
     }
 
     searchPromptEmpty.classList.add('hidden');
-    searchResultsHeader.classList.remove('hidden');
-    searchResultsCount.textContent = `${active.length} site(s) para "${cleanTerm}"`;
 
-    const frag = document.createDocumentFragment();
-    for (const eng of active) {
-      const targetUrl = globalThis.SearchEngines.buildSearchUrl(eng.template, cleanTerm);
-      if (!targetUrl) continue;
-      lastGeneratedUrls.push(targetUrl);
+    const initialItems = active
+      .map((eng) => ({
+        eng,
+        targetUrl: globalThis.SearchEngines.buildSearchUrl(eng.template, cleanTerm),
+        status: 'checking'
+      }))
+      .filter((x) => Boolean(x.targetUrl));
 
-      const card = document.createElement('article');
-      card.className = 'g-card';
+    drawSearchCards(initialItems, cleanTerm);
 
-      const siteLine = document.createElement('div');
-      siteLine.className = 'g-card-site';
-      const siteName = document.createElement('span');
-      siteName.textContent = eng.name || eng.host;
-      const dot = document.createElement('span');
-      dot.textContent = '•';
-      const hostEl = document.createElement('span');
-      hostEl.className = 'g-card-host';
-      hostEl.textContent = eng.host || '';
-      siteLine.appendChild(siteName);
-      siteLine.appendChild(dot);
-      siteLine.appendChild(hostEl);
-      card.appendChild(siteLine);
+    // Verify in background via service worker
+    try {
+      const payload = initialItems.map((it) => ({
+        id: it.eng.id,
+        name: it.eng.name,
+        host: it.eng.host,
+        template: it.eng.template,
+        targetUrl: it.targetUrl
+      }));
 
-      const link = document.createElement('a');
-      link.className = 'g-card-title';
-      link.href = targetUrl;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = `Buscar "${cleanTerm}" em ${eng.name || eng.host}`;
-      card.appendChild(link);
+      const res = await new Promise((resolve) => {
+        chrome.runtime.sendMessage(
+          { type: 'VERIFY_SEARCH_RESULTS', term: cleanTerm, engines: payload },
+          (response) => {
+            if (chrome.runtime.lastError) {
+              resolve(null);
+              return;
+            }
+            resolve(response);
+          }
+        );
+      });
 
-      const urlLine = document.createElement('div');
-      urlLine.className = 'g-card-url';
-      urlLine.textContent = targetUrl;
-      card.appendChild(urlLine);
+      if (!res || !res.ok || !Array.isArray(res.results)) return;
+      if (multiSearchInput.value.trim() !== cleanTerm) return;
 
-      const snippet = document.createElement('div');
-      snippet.className = 'g-card-snippet';
-      snippet.textContent = `Pesquisa direta no catálogo de ${eng.name || eng.host}.`;
-      card.appendChild(snippet);
+      const statusMap = new Map(res.results.map((r) => [r.id, r]));
+      const visibleItems = [];
+      const notFoundNames = [];
 
-      frag.appendChild(card);
+      for (const item of initialItems) {
+        const check = statusMap.get(item.eng.id);
+        if (check && check.status === 'not_found') {
+          notFoundNames.push(item.eng.name || item.eng.host);
+        } else {
+          visibleItems.push({
+            ...item,
+            status: check ? check.status : 'unknown',
+            count: check?.count,
+            reason: check?.reason
+          });
+        }
+      }
+
+      // Sort confirmed matches ('found') first
+      visibleItems.sort((a, b) => (a.status === 'found' ? -1 : b.status === 'found' ? 1 : 0));
+      drawSearchCards(visibleItems, cleanTerm, notFoundNames);
+    } catch {
+      // Keep cards visible if verification fails
     }
-
-    searchResultsList.appendChild(frag);
   };
 
   openAllResultsBtn.addEventListener('click', () => {
@@ -1127,11 +1242,12 @@
     const template = engineTemplateInput.value.trim();
     if (!name || !template) return;
 
-    await globalThis.SearchEngines.upsertEngine({
+    const savedEng = await globalThis.SearchEngines.upsertEngine({
       id: engineIdInput.value.trim() || undefined,
       name,
       template
     });
+    syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(savedEng), 'popup:engineUpsertSync');
     closeEngineModal();
     await renderEngines();
     if (multiSearchInput.value.trim()) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'leituras-hq-pwa-v7';
+const CACHE_NAME = 'leituras-hq-pwa-v8';
 const ASSETS = [
   './',
   './index.html',
