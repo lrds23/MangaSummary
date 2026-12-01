@@ -155,6 +155,86 @@
         </div>
       </section>
     </div>
+
+    <!-- TAB: CONFIGURAÇÕES (PÁGINA INTEIRA) -->
+    <div id="tab-settings" class="tab-panel">
+      <section class="settings-page">
+        <div class="settings-page-header">
+          <button id="closeSettingsBtn" class="icon-btn" type="button" title="Voltar">←</button>
+          <h2>Configurações</h2>
+        </div>
+
+        <div class="subtabs" role="tablist">
+          <button class="subtab-btn active" data-subtab="general" type="button">Geral</button>
+          <button class="subtab-btn" data-subtab="appearance" type="button">Aparência</button>
+          <button class="subtab-btn" data-subtab="sync" type="button">Sincronização</button>
+        </div>
+
+        <div id="subtab-general" class="subtab-panel active">
+          <form id="settingsForm" class="form">
+            <div class="field">
+              <label for="supabaseUrlInput">Supabase Project URL</label>
+              <input id="supabaseUrlInput" type="url" placeholder="https://seu-projeto.supabase.co" />
+            </div>
+            <div class="field">
+              <label for="supabaseKeyInput">Supabase Anon / Publishable Key</label>
+              <input id="supabaseKeyInput" type="text" placeholder="sb_publishable_... ou eyJ..." />
+            </div>
+            <div class="field">
+              <label for="redirectUrlInput">Redirect URL deste Web App (cole no Supabase)</label>
+              <div class="input-with-btn">
+                <input id="redirectUrlInput" type="text" readonly />
+                <button type="button" id="copyRedirectBtn" class="mini-btn">Copiar</button>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Salvar Config Supabase</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="subtab-appearance" class="subtab-panel">
+          <div class="field">
+            <label>Tema da Interface</label>
+            <div id="themesGrid" class="themes-grid"></div>
+          </div>
+
+          <div class="field">
+            <label>Personalizar Ícones dos Botões</label>
+            <div id="iconsConfigList" class="icons-config-list"></div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" id="resetIconsBtn" class="btn btn-secondary">Restaurar ícones padrão</button>
+          </div>
+        </div>
+
+        <div id="subtab-sync" class="subtab-panel">
+          <div class="sync-pref-card">
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefSyncReadings" checked />
+              <span>Sincronizar Leituras e Capítulos</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefSyncSearchEngines" checked />
+              <span>Sincronizar Sites de Busca</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefAutoSyncChange" checked />
+              <span>Sincronizar automaticamente ao salvar/editar/excluir</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="prefSyncStartup" checked />
+              <span>Sincronizar automaticamente ao abrir o app</span>
+            </label>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" id="syncAllNowBtn" class="btn btn-primary">↻ Sincronizar Tudo Agora</button>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 
   <!-- Modal Cadastrar / Editar Site de Busca -->
@@ -267,43 +347,13 @@
     </div>
   </div>
 
-  <!-- Modal Configuração Supabase -->
-  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-    <div class="modal">
-      <div class="modal-header">
-        <h2 id="settingsTitle">Sincronização (Supabase)</h2>
-        <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
-      </div>
-      <form id="settingsForm" class="form">
-        <div class="field">
-          <label for="supabaseUrlInput">Supabase Project URL</label>
-          <input id="supabaseUrlInput" type="url" placeholder="https://seu-projeto.supabase.co" />
-        </div>
-        <div class="field">
-          <label for="supabaseKeyInput">Supabase Anon Key</label>
-          <input id="supabaseKeyInput" type="text" placeholder="eyJhbGciOiJIUzI1NiIs..." />
-        </div>
-        <div class="field">
-          <label for="redirectUrlInput">Redirect URL deste Web App (cole no Supabase)</label>
-          <div class="input-with-btn">
-            <input id="redirectUrlInput" type="text" readonly />
-            <button type="button" id="copyRedirectBtn" class="mini-btn">Copiar</button>
-          </div>
-        </div>
-        <div class="form-actions">
-          <button type="button" id="cancelSettingsBtn" class="btn btn-secondary">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Salvar Config</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <div id="toast" class="toast hidden" role="status" aria-live="polite">
     <span id="toastText"></span>
     <button id="toastUndoBtn" class="toast-undo hidden" type="button">Desfazer</button>
   </div>
 
   <script src="logger.js"></script>
+  <script src="theme-config.js"></script>
   <script src="site-rules.js"></script>
   <script src="search-engines.js"></script>
   <script src="config.js"></script>

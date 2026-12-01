@@ -83,6 +83,75 @@
   color: #b91c1c;
 }
 
+/* Theme: Midnight AMOLED */
+[data-theme="midnight"] {
+  --bg: #05060a;
+  --surface: #0b0e17;
+  --surface-2: #141928;
+  --border: #1e263d;
+  --text: #eef2ff;
+  --text-muted: #8b97b8;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+}
+
+[data-theme="midnight"] .sync-bar {
+  background: #080a11;
+}
+
+/* Theme: Sepia Reading */
+[data-theme="sepia"] {
+  --bg: #e5dbc7;
+  --surface: #efe6d5;
+  --surface-2: #e4d8c2;
+  --border: #cbbca0;
+  --text: #2e2418;
+  --text-muted: #6e5c44;
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-soft: rgba(180, 83, 9, 0.14);
+}
+
+[data-theme="sepia"] .sync-bar {
+  background: #e9decb;
+}
+
+[data-theme="sepia"] .banner-info,
+[data-theme="sepia"] .badge,
+[data-theme="sepia"] .pill-type,
+[data-theme="sepia"] .sync-btn-google {
+  color: #92400e;
+}
+
+[data-theme="sepia"] .pill-status-Lendo,
+[data-theme="sepia"] .g-card-host,
+[data-theme="sepia"] .g-badge-found {
+  color: #15803d;
+}
+
+[data-theme="sepia"] .pill-status-Completo,
+[data-theme="sepia"] .g-card-title {
+  color: #1d4ed8;
+}
+
+/* Theme: Sakura Manga */
+[data-theme="sakura"] {
+  --bg: #140d14;
+  --surface: #1e131e;
+  --surface-2: #2b1b2b;
+  --border: #422942;
+  --text: #fdf2f8;
+  --text-muted: #c49eb6;
+  --accent: #ec4899;
+  --accent-hover: #db2777;
+  --accent-soft: rgba(236, 72, 153, 0.18);
+}
+
+[data-theme="sakura"] .sync-bar {
+  background: #180f18;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -1160,4 +1229,142 @@ textarea {
   font-size: 13px;
   text-align: center;
   line-height: 1.2;
+}
+
+/* Full-Page Settings View */
+.settings-page-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-page-header h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.subtabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+
+.subtab-btn {
+  flex: 1;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.subtab-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.subtab-panel {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.subtab-panel.active {
+  display: flex;
+}
+
+.themes-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.theme-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.theme-card.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.theme-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid transparent;
+  flex-shrink: 0;
+}
+
+.icon-config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+.icon-config-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.icon-presets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-preset-btn {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-preset-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.icon-custom-input {
+  width: 34px !important;
+  padding: 3px !important;
+  text-align: center;
+  font-size: 13px !important;
+}
+
+.sync-pref-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }

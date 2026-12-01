@@ -274,6 +274,117 @@
         <p class="empty-desc">Clique em "+ Cadastrar" ou pesquise em um site salvo para capturar automaticamente.</p>
       </div>
     </section>
+
+    <!-- TAB 5: CONFIGURAÇÕES (PÁGINA INTEIRA) -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="settings-page-header">
+        <button id="closeSettingsBtn" class="icon-btn" type="button" title="Voltar">←</button>
+        <h2>Configurações</h2>
+      </div>
+
+      <div class="subtabs" role="tablist">
+        <button class="subtab-btn active" data-subtab="general" type="button">Geral</button>
+        <button class="subtab-btn" data-subtab="appearance" type="button">Aparência</button>
+        <button class="subtab-btn" data-subtab="sync" type="button">Sincronização</button>
+      </div>
+
+      <!-- SUBTAB: GERAL -->
+      <div id="subtab-general" class="subtab-panel active">
+        <form id="settingsForm" class="form">
+          <div class="field">
+            <label for="supabaseUrlInput">Supabase Project URL</label>
+            <input id="supabaseUrlInput" type="url" placeholder="https://seu-projeto.supabase.co" />
+          </div>
+          <div class="field">
+            <label for="supabaseKeyInput">Supabase Anon / Publishable Key</label>
+            <input id="supabaseKeyInput" type="text" placeholder="sb_publishable_... ou eyJ..." />
+          </div>
+          <div class="field">
+            <label for="redirectUrlInput">Redirect URL da Extensão (cole no Supabase)</label>
+            <div class="input-with-btn">
+              <input id="redirectUrlInput" type="text" readonly />
+              <button type="button" id="copyRedirectBtn" class="mini-btn">Copiar</button>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Salvar Config Supabase</button>
+          </div>
+        </form>
+
+        <details class="extra-details" id="autoDomainsDetails">
+          <summary>Domínios com gravação automática (<span id="autoDomainsCount">0</span>)</summary>
+          <div class="extra-body">
+            <label class="checkbox-row">
+              <input type="checkbox" id="promptNewMangaToggle" checked />
+              <span>Perguntar antes de salvar novo mangá</span>
+            </label>
+            <div id="autoDomainsList" class="auto-domains-list"></div>
+          </div>
+        </details>
+
+        <details class="extra-details" id="siteRulesDetails">
+          <summary>Regras de URL aprendidas (<span id="siteRulesCount">0</span>)</summary>
+          <div class="extra-body">
+            <div id="siteRulesList" class="auto-domains-list"></div>
+          </div>
+        </details>
+
+        <details class="extra-details" id="logsDetails">
+          <summary>Logs de erro (<span id="logsCount">0</span>)</summary>
+          <div class="extra-body">
+            <pre id="logsViewer" class="logs-viewer">Nenhum erro registrado.</pre>
+            <div class="form-actions">
+              <button type="button" id="copyLogsBtn" class="btn btn-secondary">Copiar logs</button>
+              <button type="button" id="downloadLogsBtn" class="btn btn-secondary">Baixar .txt</button>
+              <button type="button" id="clearLogsBtn" class="btn btn-secondary">Limpar</button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- SUBTAB: APARÊNCIA & ÍCONES -->
+      <div id="subtab-appearance" class="subtab-panel">
+        <div class="field">
+          <label>Tema da Interface</label>
+          <div id="themesGrid" class="themes-grid"></div>
+        </div>
+
+        <div class="field">
+          <label>Personalizar Ícones dos Botões</label>
+          <div id="iconsConfigList" class="extra-body"></div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" id="resetIconsBtn" class="btn btn-secondary">Restaurar ícones padrão</button>
+        </div>
+      </div>
+
+      <!-- SUBTAB: SINCRONIZAÇÃO -->
+      <div id="subtab-sync" class="subtab-panel">
+        <div class="sync-pref-card">
+          <label class="checkbox-row">
+            <input type="checkbox" id="prefSyncReadings" checked />
+            <span>Sincronizar Leituras e Capítulos</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="prefSyncSearchEngines" checked />
+            <span>Sincronizar Sites de Busca</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="prefAutoSyncChange" checked />
+            <span>Sincronizar automaticamente ao salvar/editar/excluir</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="prefSyncStartup" checked />
+            <span>Sincronizar automaticamente ao abrir a extensão</span>
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" id="syncAllNowBtn" class="btn btn-primary">↻ Sincronizar Tudo Agora</button>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- Modal Cadastrar / Editar Site de Busca -->
@@ -311,73 +422,13 @@
     </div>
   </div>
 
-  <!-- Modal de Configuração Supabase -->
-  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-    <div class="modal">
-      <div class="modal-header">
-        <h2 id="settingsTitle">Sincronização (Supabase)</h2>
-        <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
-      </div>
-      <form id="settingsForm" class="form">
-        <div class="field">
-          <label for="supabaseUrlInput">Supabase Project URL</label>
-          <input id="supabaseUrlInput" type="url" placeholder="https://seu-projeto.supabase.co" />
-        </div>
-        <div class="field">
-          <label for="supabaseKeyInput">Supabase Anon Key</label>
-          <input id="supabaseKeyInput" type="text" placeholder="eyJhbGciOiJIUzI1NiIs..." />
-        </div>
-        <div class="field">
-          <label for="redirectUrlInput">Redirect URL da Extensão (cole no Supabase)</label>
-          <div class="input-with-btn">
-            <input id="redirectUrlInput" type="text" readonly />
-            <button type="button" id="copyRedirectBtn" class="mini-btn">Copiar</button>
-          </div>
-        </div>
-        <div class="form-actions">
-          <button type="button" id="cancelSettingsBtn" class="btn btn-secondary">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Salvar Config</button>
-        </div>
-      </form>
-
-      <details class="extra-details" id="autoDomainsDetails">
-        <summary>Domínios com gravação automática (<span id="autoDomainsCount">0</span>)</summary>
-        <div class="extra-body">
-          <label class="checkbox-row">
-            <input type="checkbox" id="promptNewMangaToggle" checked />
-            <span>Perguntar antes de salvar novo mangá</span>
-          </label>
-          <div id="autoDomainsList" class="auto-domains-list"></div>
-        </div>
-      </details>
-
-      <details class="extra-details" id="siteRulesDetails">
-        <summary>Regras de URL aprendidas (<span id="siteRulesCount">0</span>)</summary>
-        <div class="extra-body">
-          <div id="siteRulesList" class="auto-domains-list"></div>
-        </div>
-      </details>
-
-      <details class="extra-details" id="logsDetails">
-        <summary>Logs de erro (<span id="logsCount">0</span>)</summary>
-        <div class="extra-body">
-          <pre id="logsViewer" class="logs-viewer">Nenhum erro registrado.</pre>
-          <div class="form-actions">
-            <button type="button" id="copyLogsBtn" class="btn btn-secondary">Copiar logs</button>
-            <button type="button" id="downloadLogsBtn" class="btn btn-secondary">Baixar .txt</button>
-            <button type="button" id="clearLogsBtn" class="btn btn-secondary">Limpar</button>
-          </div>
-        </div>
-      </details>
-    </div>
-  </div>
-
   <div id="toast" class="toast hidden" role="status" aria-live="polite">
     <span id="toastText"></span>
     <button id="toastUndoBtn" class="toast-undo hidden" type="button">Desfazer</button>
   </div>
 
   <script src="logger.js"></script>
+  <script src="theme-config.js"></script>
   <script src="site-rules.js"></script>
   <script src="search-engines.js"></script>
   <script src="config.js"></script>

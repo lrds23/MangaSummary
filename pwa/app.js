@@ -1,6 +1,9 @@
 (() => {
   const STORAGE_KEY = 'readings';
   let readings = [];
+  let appIcons = { series: '🏠', chapter: '📖', edit: '✏️', delete: '🗑️', search: '🔍' };
+  let syncPrefs = { syncReadings: true, syncSearchEngines: true, autoSyncOnChange: true, syncOnStartup: true };
+  let lastActiveTab = 'list';
   let toastTimer = null;
 
   const $ = (id) => document.getElementById(id);
@@ -74,15 +77,23 @@
   const coverUrlInput = $('coverUrlInput');
   const notesInput = $('notesInput');
 
-  // Settings Modal
-  const settingsModal = $('settingsModal');
+  // Settings Page Elements
   const closeSettingsBtn = $('closeSettingsBtn');
-  const cancelSettingsBtn = $('cancelSettingsBtn');
   const settingsForm = $('settingsForm');
   const supabaseUrlInput = $('supabaseUrlInput');
   const supabaseKeyInput = $('supabaseKeyInput');
   const redirectUrlInput = $('redirectUrlInput');
   const copyRedirectBtn = $('copyRedirectBtn');
+  const subtabBtns = document.querySelectorAll('.subtab-btn');
+  const subtabPanels = document.querySelectorAll('.subtab-panel');
+  const themesGrid = $('themesGrid');
+  const iconsConfigList = $('iconsConfigList');
+  const resetIconsBtn = $('resetIconsBtn');
+  const prefSyncReadings = $('prefSyncReadings');
+  const prefSyncSearchEngines = $('prefSyncSearchEngines');
+  const prefAutoSyncChange = $('prefAutoSyncChange');
+  const prefSyncStartup = $('prefSyncStartup');
+  const syncAllNowBtn = $('syncAllNowBtn');
 
   const toastEl = $('toast');
   const toastText = $('toastText');
@@ -90,29 +101,28 @@
   let pendingUndoDelete = null;
   let deferredInstallPrompt = null;
 
-  const THEME_KEY = 'app_theme';
   const applyTheme = (theme) => {
-    const t = theme === 'light' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', t);
-    if (themeToggleBtn) themeToggleBtn.textContent = t === 'light' ? '🌙' : '☀️';
+    const valid = globalThis.AppPreferences?.THEMES?.some((t) => t.id === theme) ? theme : 'dark';
+    document.documentElement.setAttribute('data-theme', valid);
+    if (themeToggleBtn) themeToggleBtn.textContent = valid === 'light' || valid === 'sepia' ? '🌙' : '☀️';
   };
 
-  const initTheme = () => {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved) {
-      applyTheme(saved);
-    } else {
-      const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
-      applyTheme(prefersLight ? 'light' : 'dark');
+  const initTheme = async () => {
+    if (globalThis.AppPreferences) {
+      const t = await globalThis.AppPreferences.getTheme();
+      applyTheme(t);
+      appIcons = await globalThis.AppPreferences.getIcons();
+      syncPrefs = await globalThis.AppPreferences.getSyncPrefs();
     }
   };
 
   if (themeToggleBtn) {
-    themeToggleBtn.addEventListener('click', () => {
-      const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    themeToggleBtn.addEventListener('click', async () => {
+      const current = document.documentElement.getAttribute('data-theme') || 'dark';
       const next = current === 'light' ? 'dark' : 'light';
       applyTheme(next);
-      localStorage.setItem(THEME_KEY, next);
+      if (globalThis.AppPreferences) await globalThis.AppPreferences.setTheme(next);
+      if ($('tab-settings').classList.contains('active')) renderThemesGrid();
     });
   }
 
@@ -223,21 +233,26 @@
         return;
       }
       await updateSyncUI('syncing');
-      const result = await window.SupabaseSync.syncReadings(readings);
-      if (result.synced) {
-        readings = result.readings;
-        saveReadings();
-        renderList();
+      let anySynced = false;
+      if (syncPrefs.syncReadings) {
+        const result = await window.SupabaseSync.syncReadings(readings);
+        if (result.synced) {
+          readings = result.readings;
+          saveReadings();
+          renderList();
+          anySynced = true;
+        }
       }
-      if (globalThis.SearchEngines && window.SupabaseSync.syncSearchEngines) {
+      if (syncPrefs.syncSearchEngines && globalThis.SearchEngines && window.SupabaseSync.syncSearchEngines) {
         const localEngines = await globalThis.SearchEngines.getEngines();
         const engRes = await window.SupabaseSync.syncSearchEngines(localEngines);
         if (engRes.synced) {
           await globalThis.SearchEngines.saveEngines(engRes.engines);
           await renderEngines();
+          anySynced = true;
         }
       }
-      if (result.synced && !silent) showToast('Sincronizado com a nuvem!');
+      if (anySynced && !silent) showToast('Sincronizado com a nuvem!');
     } catch (err) {
       if (!silent) showToast(err.message || 'Erro ao sincronizar.');
     } finally {
@@ -245,7 +260,10 @@
     }
   };
 
-  const syncCloudAction = async (fn, source) => {
+  const syncCloudAction = async (fn, source, category = 'readings') => {
+    if (!syncPrefs.autoSyncOnChange) return;
+    if (category === 'readings' && !syncPrefs.syncReadings) return;
+    if (category === 'engines' && !syncPrefs.syncSearchEngines) return;
     try {
       const session = await window.SupabaseSync.getSession();
       if (!session || !session.user) return;
@@ -336,20 +354,140 @@
     syncCloudAction(() => window.SupabaseSync.upsertReading(entry), 'pwa:autoUpsert');
   });
 
-  // Settings Modal
+  // Settings Page
+  const renderThemesGrid = () => {
+    if (!globalThis.AppPreferences || !themesGrid) return;
+    const current = document.documentElement.getAttribute('data-theme') || 'dark';
+    themesGrid.innerHTML = '';
+    for (const t of globalThis.AppPreferences.THEMES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `theme-card${t.id === current ? ' active' : ''}`;
+      const swatch = document.createElement('span');
+      swatch.className = 'theme-swatch';
+      swatch.style.background = t.preview;
+      swatch.style.borderColor = t.accent;
+      const name = document.createElement('span');
+      name.textContent = t.name;
+      btn.append(swatch, name);
+      btn.addEventListener('click', async () => {
+        applyTheme(t.id);
+        await globalThis.AppPreferences.setTheme(t.id);
+        renderThemesGrid();
+      });
+      themesGrid.appendChild(btn);
+    }
+  };
+
+  const renderIconsConfig = () => {
+    if (!globalThis.AppPreferences || !iconsConfigList) return;
+    const labels = {
+      series: 'Página do Mangá',
+      chapter: 'Capítulo Salvo',
+      edit: 'Editar',
+      delete: 'Excluir'
+    };
+    iconsConfigList.innerHTML = '';
+    for (const [key, label] of Object.entries(labels)) {
+      const row = document.createElement('div');
+      row.className = 'icon-config-row';
+      const lbl = document.createElement('span');
+      lbl.className = 'icon-config-label';
+      lbl.textContent = label;
+
+      const presetsWrap = document.createElement('div');
+      presetsWrap.className = 'icon-presets';
+      for (const ico of globalThis.AppPreferences.ICON_PRESETS[key] || []) {
+        const pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.className = `icon-preset-btn${appIcons[key] === ico ? ' active' : ''}`;
+        pBtn.textContent = ico;
+        pBtn.addEventListener('click', async () => {
+          appIcons = await globalThis.AppPreferences.setIcons({ ...appIcons, [key]: ico });
+          renderList();
+          renderEngines();
+          renderIconsConfig();
+        });
+        presetsWrap.appendChild(pBtn);
+      }
+
+      const customInp = document.createElement('input');
+      customInp.type = 'text';
+      customInp.className = 'icon-custom-input';
+      customInp.maxLength = 4;
+      customInp.value = appIcons[key] || '';
+      customInp.title = 'Emoji ou ícone personalizado';
+      customInp.addEventListener('change', async () => {
+        const val = customInp.value.trim();
+        if (!val) return;
+        appIcons = await globalThis.AppPreferences.setIcons({ ...appIcons, [key]: val });
+        renderList();
+        renderEngines();
+        renderIconsConfig();
+      });
+      presetsWrap.appendChild(customInp);
+
+      row.append(lbl, presetsWrap);
+      iconsConfigList.appendChild(row);
+    }
+  };
+
+  const renderSyncPrefsUI = () => {
+    prefSyncReadings.checked = syncPrefs.syncReadings;
+    prefSyncSearchEngines.checked = syncPrefs.syncSearchEngines;
+    prefAutoSyncChange.checked = syncPrefs.autoSyncOnChange;
+    prefSyncStartup.checked = syncPrefs.syncOnStartup;
+  };
+
+  subtabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.subtab;
+      subtabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      subtabPanels.forEach((p) => p.classList.toggle('active', p.id === `subtab-${target}`));
+    });
+  });
+
   const openSettingsModal = async () => {
     const cfg = await window.SupabaseSync.getConfig();
     supabaseUrlInput.value = cfg.url;
     supabaseKeyInput.value = cfg.anonKey;
     redirectUrlInput.value = window.SupabaseSync.getRedirectUrl();
-    settingsModal.classList.remove('hidden');
+    renderThemesGrid();
+    renderIconsConfig();
+    renderSyncPrefsUI();
+    switchTab('settings');
   };
 
-  const closeSettingsModal = () => settingsModal.classList.add('hidden');
+  const closeSettingsModal = () => switchTab(lastActiveTab || 'list');
 
   settingsBtn.addEventListener('click', openSettingsModal);
   closeSettingsBtn.addEventListener('click', closeSettingsModal);
-  cancelSettingsBtn.addEventListener('click', closeSettingsModal);
+
+  resetIconsBtn.addEventListener('click', async () => {
+    if (!globalThis.AppPreferences) return;
+    appIcons = await globalThis.AppPreferences.resetIcons();
+    renderList();
+    renderEngines();
+    renderIconsConfig();
+    showToast('Ícones restaurados!');
+  });
+
+  const saveSyncPrefsFromUI = async () => {
+    if (!globalThis.AppPreferences) return;
+    syncPrefs = await globalThis.AppPreferences.setSyncPrefs({
+      syncReadings: prefSyncReadings.checked,
+      syncSearchEngines: prefSyncSearchEngines.checked,
+      autoSyncOnChange: prefAutoSyncChange.checked,
+      syncOnStartup: prefSyncStartup.checked
+    });
+    showToast('Preferências de sincronização salvas.');
+  };
+
+  [prefSyncReadings, prefSyncSearchEngines, prefAutoSyncChange, prefSyncStartup].forEach((el) => {
+    el.addEventListener('change', saveSyncPrefsFromUI);
+  });
+
+  syncAllNowBtn.addEventListener('click', () => runCloudSync(false));
   copyRedirectBtn.addEventListener('click', async () => {
     await navigator.clipboard.writeText(redirectUrlInput.value);
     showToast('Redirect URL copiada!');
@@ -466,7 +604,7 @@
       seriesBtn.href = seriesHref;
       seriesBtn.target = '_blank';
       seriesBtn.rel = 'noopener noreferrer';
-      seriesBtn.textContent = '🏠';
+      seriesBtn.textContent = appIcons.series || '🏠';
       seriesBtn.title = 'Abrir página inicial do mangá';
       seriesBtn.setAttribute('aria-label', 'Abrir página inicial do mangá');
       quickLinks.appendChild(seriesBtn);
@@ -476,7 +614,7 @@
       chapLinkBtn.href = cardHref;
       chapLinkBtn.target = '_blank';
       chapLinkBtn.rel = 'noopener noreferrer';
-      chapLinkBtn.textContent = '📖';
+      chapLinkBtn.textContent = appIcons.chapter || '📖';
       chapLinkBtn.title = item.chapter ? `Abrir capítulo ${item.chapter}` : 'Abrir capítulo salvo';
       chapLinkBtn.setAttribute('aria-label', chapLinkBtn.title);
       quickLinks.appendChild(chapLinkBtn);
@@ -558,13 +696,13 @@
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'small-icon-btn';
-      editBtn.textContent = '✏️';
+      editBtn.textContent = appIcons.edit || '✏️';
       editBtn.addEventListener('click', () => openEditModal(item));
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'small-icon-btn';
-      delBtn.textContent = '🗑️';
+      delBtn.textContent = appIcons.delete || '🗑️';
       delBtn.addEventListener('click', () => {
         const deletedItem = item;
         const deletedIdx = readings.findIndex((r) => r.id === item.id);
@@ -706,6 +844,9 @@
 
   // Tabs
   const switchTab = (tabName) => {
+    if (tabName !== 'settings') {
+      lastActiveTab = tabName;
+    }
     tabBtns.forEach((btn) => {
       const isTarget = btn.dataset.tab === tabName;
       btn.classList.toggle('active', isTarget);
@@ -797,16 +938,16 @@
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'small-icon-btn';
-      editBtn.textContent = '✏️';
+      editBtn.textContent = appIcons.edit || '✏️';
       editBtn.addEventListener('click', () => openEngineModal(eng));
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'small-icon-btn';
-      delBtn.textContent = '🗑️';
+      delBtn.textContent = appIcons.delete || '🗑️';
       delBtn.addEventListener('click', async () => {
         await globalThis.SearchEngines.removeEngine(eng.id);
-        syncCloudAction(() => window.SupabaseSync.deleteSearchEngine(eng.id), 'pwa:engineDeleteSync');
+        syncCloudAction(() => window.SupabaseSync.deleteSearchEngine(eng.id), 'pwa:engineDeleteSync', 'engines');
         await renderEngines();
         if (multiSearchInput.value.trim()) {
           await renderSearchResults(multiSearchInput.value.trim());
@@ -989,7 +1130,7 @@
 
   // Init
   const init = async () => {
-    initTheme();
+    await initTheme();
     loadReadings();
     if (globalThis.SearchEngines) {
       for (const r of readings) {
@@ -1005,7 +1146,9 @@
     }
     await updateSyncUI();
     handleShareTarget();
-    await runCloudSync(true);
+    if (syncPrefs.syncOnStartup) {
+      await runCloudSync(true);
+    }
     if (globalThis.SearchEngines) {
       for (const r of readings) {
         await globalThis.SearchEngines.registerFromReadingUrl(r.url);

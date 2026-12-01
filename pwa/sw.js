@@ -1,9 +1,10 @@
-const CACHE_NAME = 'leituras-hq-pwa-v15';
+const CACHE_NAME = 'leituras-hq-pwa-v16';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './logger.js',
+  './theme-config.js',
   './site-rules.js',
   './search-engines.js',
   './config.js',
