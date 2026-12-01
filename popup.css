@@ -14,6 +14,75 @@
   --radius: 10px;
 }
 
+[data-theme="light"] {
+  --bg: #f3f5f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --border: #d5dce6;
+  --text: #161b26;
+  --text-muted: #5b657a;
+  --accent: #6842ff;
+  --accent-hover: #5630eb;
+  --accent-soft: rgba(104, 66, 255, 0.12);
+}
+
+[data-theme="light"] .sync-bar {
+  background: #f8f9fc;
+}
+
+[data-theme="light"] .toast {
+  background: #1f2430;
+  color: #fff;
+}
+
+[data-theme="light"] .banner-info {
+  background: rgba(104, 66, 255, 0.1);
+  border-color: rgba(104, 66, 255, 0.35);
+  color: #4c2ec9;
+}
+
+[data-theme="light"] .banner-warn {
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.4);
+  color: #92400e;
+}
+
+[data-theme="light"] .banner-update {
+  background: rgba(22, 163, 74, 0.12);
+  border-color: rgba(22, 163, 74, 0.4);
+  color: #166534;
+}
+
+[data-theme="light"] .banner-link {
+  color: var(--accent);
+}
+
+[data-theme="light"] .badge,
+[data-theme="light"] .pill-type,
+[data-theme="light"] .sync-btn-google {
+  color: #4c2ec9;
+}
+
+[data-theme="light"] .pill-status-Lendo,
+[data-theme="light"] .g-card-host,
+[data-theme="light"] .g-badge-found {
+  color: #15803d;
+}
+
+[data-theme="light"] .pill-status-Completo,
+[data-theme="light"] .g-card-title {
+  color: #1d4ed8;
+}
+
+[data-theme="light"] .pill-status-Planejando,
+[data-theme="light"] .g-badge-unknown {
+  color: #b45309;
+}
+
+[data-theme="light"] .logs-viewer {
+  color: #b91c1c;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -665,7 +734,22 @@ textarea {
   font-size: 12px;
   font-weight: 600;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-  z-index: 100;
+  z-index: 300;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 92vw;
+}
+
+.toast-undo {
+  background: var(--accent);
+  border: none;
+  color: #fff;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .hidden {

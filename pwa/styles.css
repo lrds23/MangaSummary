@@ -13,6 +13,56 @@
   --radius: 10px;
 }
 
+[data-theme="light"] {
+  --bg: #f3f5f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --border: #d5dce6;
+  --text: #161b26;
+  --text-muted: #5b657a;
+  --accent: #6842ff;
+  --accent-hover: #5630eb;
+  --accent-soft: rgba(104, 66, 255, 0.12);
+}
+
+[data-theme="light"] .sync-bar,
+[data-theme="light"] .card,
+[data-theme="light"] .g-card,
+[data-theme="light"] .engine-card,
+[data-theme="light"] .extra-details,
+[data-theme="light"] .list-footer {
+  background: #f8f9fc;
+}
+
+[data-theme="light"] .card:hover,
+[data-theme="light"] .g-card:hover {
+  background: #ffffff;
+}
+
+[data-theme="light"] .badge,
+[data-theme="light"] .pill-type,
+[data-theme="light"] .sync-btn-google {
+  color: #4c2ec9;
+}
+
+[data-theme="light"] .pill-status-Lendo,
+[data-theme="light"] .g-card-host {
+  color: #15803d;
+}
+
+[data-theme="light"] .pill-status-Completo,
+[data-theme="light"] .g-card-title {
+  color: #1d4ed8;
+}
+
+[data-theme="light"] .pill-status-Planejando {
+  color: #b45309;
+}
+
+[data-theme="light"] .card-link-btn:hover {
+  color: #4c2ec9;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -527,6 +577,87 @@ textarea:focus {
   font-size: 13px;
   font-weight: 600;
   z-index: 300;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 92vw;
+}
+
+.toast-undo {
+  background: var(--accent);
+  border: none;
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.status-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.status-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chip {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.tab-ico {
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .container {
+    padding-bottom: 62px;
+  }
+  .tabs {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-bottom: none;
+    z-index: 150;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  .tab-btn {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+    padding: 6px 4px;
+    border-bottom: none;
+    border-top: 2px solid transparent;
+  }
+  .tab-btn.active {
+    border-top-color: var(--accent);
+    border-bottom-color: transparent;
+  }
+  .toast {
+    bottom: 74px;
+  }
 }
 
 .hidden {

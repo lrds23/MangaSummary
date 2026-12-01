@@ -24,7 +24,11 @@
         </div>
       </div>
       <div class="header-actions">
+        <button id="installPwaBtn" class="btn btn-secondary btn-sm hidden" type="button" title="Instalar app">
+          📲 Instalar
+        </button>
         <button id="addNewBtn" class="btn btn-primary btn-sm" type="button">+ Nova</button>
+        <button id="themeToggleBtn" class="icon-btn" type="button" title="Alternar tema claro/escuro">☀️</button>
         <button id="settingsBtn" class="icon-btn" type="button" title="Configurar Supabase">⚙</button>
       </div>
     </header>
@@ -43,19 +47,26 @@
 
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="list" type="button" role="tab" aria-selected="true">
-        Minha Lista
+        <span class="tab-ico">📚</span><span>Minha Lista</span>
       </button>
       <button class="tab-btn" data-tab="search" type="button" role="tab" aria-selected="false">
-        Buscar
+        <span class="tab-ico">🔍</span><span>Buscar</span>
       </button>
       <button class="tab-btn" data-tab="sites" type="button" role="tab" aria-selected="false">
-        Sites <span id="enginesCountBadge" class="badge">0</span>
+        <span class="tab-ico">🌐</span><span>Sites</span> <span id="enginesCountBadge" class="badge">0</span>
       </button>
     </nav>
 
     <div id="tab-list" class="tab-panel active">
     <section class="filters">
       <input id="searchInput" type="search" placeholder="Buscar por nome, publicadora, autor ou gênero..." />
+      <div class="status-chips" id="statusChips" role="group" aria-label="Filtro rápido por status">
+        <button type="button" class="chip active" data-status="">Todos</button>
+        <button type="button" class="chip" data-status="Lendo">Lendo</button>
+        <button type="button" class="chip" data-status="Completo">Completo</button>
+        <button type="button" class="chip" data-status="Planejando">Planejando</button>
+        <button type="button" class="chip" data-status="Em Pausa">Em Pausa</button>
+      </div>
       <div class="filter-row">
         <select id="filterType" aria-label="Filtrar por tipo">
           <option value="">Todos os tipos</option>
@@ -287,7 +298,10 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="toastUndoBtn" class="toast-undo hidden" type="button">Desfazer</button>
+  </div>
 
   <script src="logger.js"></script>
   <script src="site-rules.js"></script>

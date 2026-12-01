@@ -17,6 +17,9 @@
         </div>
       </div>
       <div class="header-actions">
+        <button id="themeToggleBtn" class="icon-btn" title="Alternar tema claro/escuro" type="button">
+          ☀️
+        </button>
         <button id="reExtractBtn" class="icon-btn" title="Re-extrair dados da aba atual" type="button">
           ↻
         </button>
@@ -367,7 +370,10 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="toastUndoBtn" class="toast-undo hidden" type="button">Desfazer</button>
+  </div>
 
   <script src="logger.js"></script>
   <script src="site-rules.js"></script>

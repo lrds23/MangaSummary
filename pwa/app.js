@@ -6,8 +6,11 @@
   const $ = (id) => document.getElementById(id);
 
   const totalCount = $('totalCount');
+  const installPwaBtn = $('installPwaBtn');
   const addNewBtn = $('addNewBtn');
+  const themeToggleBtn = $('themeToggleBtn');
   const settingsBtn = $('settingsBtn');
+  const statusChips = document.querySelectorAll('#statusChips .chip');
 
   const syncDot = $('syncDot');
   const syncStatusText = $('syncStatusText');
@@ -82,12 +85,79 @@
   const copyRedirectBtn = $('copyRedirectBtn');
 
   const toastEl = $('toast');
+  const toastText = $('toastText');
+  const toastUndoBtn = $('toastUndoBtn');
+  let pendingUndoDelete = null;
+  let deferredInstallPrompt = null;
 
-  const showToast = (msg) => {
-    toastEl.textContent = msg;
+  const THEME_KEY = 'app_theme';
+  const applyTheme = (theme) => {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+    if (themeToggleBtn) themeToggleBtn.textContent = t === 'light' ? '🌙' : '☀️';
+  };
+
+  const initTheme = () => {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved) {
+      applyTheme(saved);
+    } else {
+      const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+      applyTheme(prefersLight ? 'light' : 'dark');
+    }
+  };
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      const next = current === 'light' ? 'dark' : 'light';
+      applyTheme(next);
+      localStorage.setItem(THEME_KEY, next);
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installPwaBtn) installPwaBtn.classList.remove('hidden');
+  });
+
+  if (installPwaBtn) {
+    installPwaBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installPwaBtn.classList.add('hidden');
+    });
+  }
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (installPwaBtn) installPwaBtn.classList.add('hidden');
+    showToast('App instalado com sucesso!');
+  });
+
+  const showToast = (msg, undoCallback = null) => {
+    toastText.textContent = msg;
+    if (undoCallback) {
+      toastUndoBtn.classList.remove('hidden');
+      toastUndoBtn.onclick = () => {
+        clearTimeout(toastTimer);
+        toastEl.classList.add('hidden');
+        undoCallback();
+      };
+    } else {
+      toastUndoBtn.classList.add('hidden');
+      toastUndoBtn.onclick = null;
+    }
     toastEl.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2400);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.add('hidden');
+      toastUndoBtn.classList.add('hidden');
+      toastUndoBtn.onclick = null;
+    }, undoCallback ? 4500 : 2400);
   };
 
   const normalizeText = (str) =>
@@ -496,11 +566,32 @@
       delBtn.className = 'small-icon-btn';
       delBtn.textContent = '🗑️';
       delBtn.addEventListener('click', () => {
+        const deletedItem = item;
+        const deletedIdx = readings.findIndex((r) => r.id === item.id);
         readings = readings.filter((r) => r.id !== item.id);
         saveReadings();
         renderList();
-        syncCloudAction(() => window.SupabaseSync.deleteReading(item.id), 'pwa:deleteSync');
-        showToast('Leitura removida.');
+
+        if (pendingUndoDelete) {
+          clearTimeout(pendingUndoDelete.timer);
+          syncCloudAction(() => window.SupabaseSync.deleteReading(pendingUndoDelete.id), 'pwa:deleteSync');
+        }
+
+        const timer = setTimeout(() => {
+          pendingUndoDelete = null;
+          syncCloudAction(() => window.SupabaseSync.deleteReading(deletedItem.id), 'pwa:deleteSync');
+        }, 4500);
+
+        pendingUndoDelete = { id: deletedItem.id, timer };
+
+        showToast(`"${deletedItem.title}" removida.`, () => {
+          clearTimeout(timer);
+          pendingUndoDelete = null;
+          readings.splice(Math.max(0, deletedIdx), 0, deletedItem);
+          saveReadings();
+          renderList();
+          showToast('Exclusão desfeita!');
+        });
       });
 
       btnsDiv.appendChild(editBtn);
@@ -516,8 +607,21 @@
 
   searchInput.addEventListener('input', renderList);
   filterType.addEventListener('change', renderList);
-  filterStatus.addEventListener('change', renderList);
+  filterStatus.addEventListener('change', () => {
+    statusChips.forEach((chip) => {
+      chip.classList.toggle('active', chip.dataset.status === filterStatus.value);
+    });
+    renderList();
+  });
   sortBy.addEventListener('change', renderList);
+
+  statusChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      filterStatus.value = chip.dataset.status;
+      statusChips.forEach((c) => c.classList.toggle('active', c === chip));
+      renderList();
+    });
+  });
 
   // Export & Import
   const downloadFile = (filename, content, mimeType) => {
@@ -841,8 +945,51 @@
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
+  // Handle Android Web Share Target (?share_title=...&share_text=...&share_url=...)
+  const handleShareTarget = () => {
+    const params = new URLSearchParams(window.location.search);
+    const sUrl = params.get('share_url') || '';
+    const sText = params.get('share_text') || '';
+    const sTitle = params.get('share_title') || '';
+    if (!sUrl && !sText && !sTitle) return;
+
+    const urlMatch = `${sUrl} ${sText}`.match(/https?:\/\/[^\s]+/i);
+    const sharedUrl = urlMatch ? urlMatch[0] : '';
+    const chapMatch = sharedUrl.match(
+      /(?:chapter|cap[ií]tulo|cap|chap|ch|epis[oó]dio|episode|ep)[\/=\-_]+(\d+(?:[.,]\d+)?)/i
+    );
+    const sharedChap = chapMatch ? chapMatch[1].replace(',', '.') : '';
+    const cleanTitle = (sTitle || sText.replace(sharedUrl, ''))
+      .replace(/\s*[-–—|:]?\s*(?:Chapter|Cap[ií]tulo|Cap\.?|Ch\.?)\s*\d+.*$/i, '')
+      .trim();
+
+    window.history.replaceState(null, '', window.location.pathname);
+
+    if (sharedUrl) {
+      const baseUrl = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(sharedUrl) : sharedUrl;
+      const normTitle = normalizeText(cleanTitle);
+      const existing = readings.find(
+        (r) => r.url === baseUrl || r.url === sharedUrl || (normTitle && normalizeText(r.title) === normTitle)
+      );
+      if (existing) {
+        openEditModal({
+          ...existing,
+          chapter: sharedChap || existing.chapter,
+          url: baseUrl || existing.url
+        });
+      } else {
+        openEditModal(null);
+        titleInput.value = cleanTitle;
+        urlInput.value = baseUrl;
+        chapterInput.value = sharedChap;
+      }
+      showToast('Link compartilhado carregado!');
+    }
+  };
+
   // Init
   const init = async () => {
+    initTheme();
     loadReadings();
     if (globalThis.SearchEngines) {
       for (const r of readings) {
@@ -857,6 +1004,7 @@
       showToast('Erro ao finalizar login Google.');
     }
     await updateSyncUI();
+    handleShareTarget();
     await runCloudSync(true);
     if (globalThis.SearchEngines) {
       for (const r of readings) {

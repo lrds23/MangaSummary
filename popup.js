@@ -15,6 +15,7 @@
 
   const reExtractBtn = $('reExtractBtn');
   const openFullTabBtn = $('openFullTabBtn');
+  const themeToggleBtn = $('themeToggleBtn');
 
   const extractBanner = $('extractBanner');
   const extractBannerText = $('extractBannerText');
@@ -56,6 +57,9 @@
   const importJsonBtn = $('importJsonBtn');
   const importFileInput = $('importFileInput');
   const toastEl = $('toast');
+  const toastText = $('toastText');
+  const toastUndoBtn = $('toastUndoBtn');
+  let pendingUndoDelete = null;
 
   // Sync & Settings Elements
   const settingsBtn = $('settingsBtn');
@@ -122,13 +126,53 @@
   let lastGeneratedUrls = [];
 
   // Helpers
-  const showToast = (msg) => {
-    toastEl.textContent = msg;
+  const THEME_KEY = 'app_theme';
+  const applyTheme = (theme) => {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+    if (themeToggleBtn) themeToggleBtn.textContent = t === 'light' ? '🌙' : '☀️';
+  };
+
+  const initTheme = async () => {
+    const stored = await chrome.storage.local.get(THEME_KEY);
+    const saved = stored[THEME_KEY];
+    if (saved) {
+      applyTheme(saved);
+    } else {
+      const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+      applyTheme(prefersLight ? 'light' : 'dark');
+    }
+  };
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', async () => {
+      const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      const next = current === 'light' ? 'dark' : 'light';
+      applyTheme(next);
+      await chrome.storage.local.set({ [THEME_KEY]: next });
+    });
+  }
+
+  const showToast = (msg, undoCallback = null) => {
+    toastText.textContent = msg;
+    if (undoCallback) {
+      toastUndoBtn.classList.remove('hidden');
+      toastUndoBtn.onclick = () => {
+        clearTimeout(toastTimer);
+        toastEl.classList.add('hidden');
+        undoCallback();
+      };
+    } else {
+      toastUndoBtn.classList.add('hidden');
+      toastUndoBtn.onclick = null;
+    }
     toastEl.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastEl.classList.add('hidden');
-    }, 2400);
+      toastUndoBtn.classList.add('hidden');
+      toastUndoBtn.onclick = null;
+    }, undoCallback ? 4500 : 2400);
   };
 
   const normalizeText = (str) =>
@@ -998,11 +1042,32 @@
       delBtn.title = 'Excluir';
       delBtn.textContent = '🗑️';
       delBtn.addEventListener('click', async () => {
+        const deletedItem = item;
+        const deletedIdx = readings.findIndex((r) => r.id === item.id);
         readings = readings.filter((r) => r.id !== item.id);
         await saveReadings();
-        syncCloudAction(() => window.SupabaseSync.deleteReading(item.id), 'popup:deleteSync');
         renderList();
-        showToast('Leitura removida.');
+
+        if (pendingUndoDelete) {
+          clearTimeout(pendingUndoDelete.timer);
+          syncCloudAction(() => window.SupabaseSync.deleteReading(pendingUndoDelete.id), 'popup:deleteSync');
+        }
+
+        const timer = setTimeout(() => {
+          pendingUndoDelete = null;
+          syncCloudAction(() => window.SupabaseSync.deleteReading(deletedItem.id), 'popup:deleteSync');
+        }, 4500);
+
+        pendingUndoDelete = { id: deletedItem.id, timer };
+
+        showToast(`"${deletedItem.title}" removida.`, async () => {
+          clearTimeout(timer);
+          pendingUndoDelete = null;
+          readings.splice(Math.max(0, deletedIdx), 0, deletedItem);
+          await saveReadings();
+          renderList();
+          showToast('Exclusão desfeita!');
+        });
       });
 
       btnsDiv.appendChild(editBtn);
@@ -1441,6 +1506,7 @@
       switchTab('list');
     }
 
+    await initTheme();
     await loadReadings();
     await renderEngines();
     await updateSyncUI();
