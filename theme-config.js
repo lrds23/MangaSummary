@@ -1,14 +1,15 @@
 (() => {
-  const THEME_KEY = 'app_theme';
+  const PALETTE_KEY = 'app_palette';
+  const MODE_KEY = 'app_mode';
   const ICONS_KEY = 'app_icons';
   const SYNC_PREFS_KEY = 'sync_prefs';
+  const APPEARANCE_TS_KEY = 'app_appearance_updated_at';
 
-  const THEMES = [
-    { id: 'dark', name: 'Escuro Padrão', preview: '#0f1117', accent: '#7c5cff' },
-    { id: 'light', name: 'Claro Suave', preview: '#ebeef4', accent: '#6842ff' },
-    { id: 'midnight', name: 'Meia-Noite', preview: '#07090f', accent: '#3b82f6' },
-    { id: 'sepia', name: 'Sépia Leitura', preview: '#efe6d5', accent: '#b45309' },
-    { id: 'sakura', name: 'Sakura Mangá', preview: '#1a1118', accent: '#ec4899' }
+  const PALETTES = [
+    { id: 'default', name: 'Padrão (Roxo)', dark: '#0f1117', light: '#ebeef4', accent: '#7c5cff' },
+    { id: 'midnight', name: 'Oceano (Azul)', dark: '#05060a', light: '#e2e8f4', accent: '#3b82f6' },
+    { id: 'sepia', name: 'Sépia Leitura', dark: '#1c1610', light: '#efe6d5', accent: '#d97706' },
+    { id: 'sakura', name: 'Sakura (Rosa)', dark: '#140d14', light: '#f3e8ee', accent: '#ec4899' }
   ];
 
   const DEFAULT_ICONS = {
@@ -30,6 +31,7 @@
   const DEFAULT_SYNC_PREFS = {
     syncReadings: true,
     syncSearchEngines: true,
+    syncAppearance: true,
     autoSyncOnChange: true,
     syncOnStartup: true
   };
@@ -64,9 +66,14 @@
     }
   };
 
-  const getTheme = async () => {
-    const saved = await storageGet(THEME_KEY);
-    if (saved && THEMES.some((t) => t.id === saved)) return saved;
+  const getPalette = async () => {
+    const saved = await storageGet(PALETTE_KEY);
+    return saved && PALETTES.some((p) => p.id === saved) ? saved : 'default';
+  };
+
+  const getMode = async () => {
+    const saved = await storageGet(MODE_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
     const prefersLight =
       typeof window !== 'undefined' &&
       window.matchMedia &&
@@ -74,11 +81,33 @@
     return prefersLight ? 'light' : 'dark';
   };
 
-  const setTheme = async (themeId) => {
-    const valid = THEMES.some((t) => t.id === themeId) ? themeId : 'dark';
-    document.documentElement.setAttribute('data-theme', valid);
-    await storageSet(THEME_KEY, valid);
-    return valid;
+  const applyToDom = (palette, mode) => {
+    const p = PALETTES.some((x) => x.id === palette) ? palette : 'default';
+    const m = mode === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-palette', p);
+    document.documentElement.setAttribute('data-mode', m);
+    return { palette: p, mode: m };
+  };
+
+  const touchAppearanceTimestamp = async (ts = Date.now()) => {
+    await storageSet(APPEARANCE_TS_KEY, ts);
+    return ts;
+  };
+
+  const setPalette = async (paletteId, updateTs = true) => {
+    const mode = await getMode();
+    const { palette } = applyToDom(paletteId, mode);
+    await storageSet(PALETTE_KEY, palette);
+    if (updateTs) await touchAppearanceTimestamp();
+    return palette;
+  };
+
+  const setMode = async (mode, updateTs = true) => {
+    const palette = await getPalette();
+    const { mode: m } = applyToDom(palette, mode);
+    await storageSet(MODE_KEY, m);
+    if (updateTs) await touchAppearanceTimestamp();
+    return m;
   };
 
   const getIcons = async () => {
@@ -86,15 +115,39 @@
     return { ...DEFAULT_ICONS, ...(saved && typeof saved === 'object' ? saved : {}) };
   };
 
-  const setIcons = async (icons) => {
+  const setIcons = async (icons, updateTs = true) => {
     const merged = { ...DEFAULT_ICONS, ...(icons || {}) };
     await storageSet(ICONS_KEY, merged);
+    if (updateTs) await touchAppearanceTimestamp();
     return merged;
   };
 
   const resetIcons = async () => {
     await storageSet(ICONS_KEY, DEFAULT_ICONS);
+    await touchAppearanceTimestamp();
     return { ...DEFAULT_ICONS };
+  };
+
+  const getAppearanceSnapshot = async () => ({
+    palette: await getPalette(),
+    mode: await getMode(),
+    icons: await getIcons(),
+    updatedAt: (await storageGet(APPEARANCE_TS_KEY)) || 0
+  });
+
+  const applyAppearanceSnapshot = async (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    const p = snap.palette || 'default';
+    const m = snap.mode || 'dark';
+    applyToDom(p, m);
+    await storageSet(PALETTE_KEY, p);
+    await storageSet(MODE_KEY, m);
+    if (snap.icons) {
+      await storageSet(ICONS_KEY, { ...DEFAULT_ICONS, ...snap.icons });
+    }
+    if (snap.updatedAt) {
+      await storageSet(APPEARANCE_TS_KEY, snap.updatedAt);
+    }
   };
 
   const getSyncPrefs = async () => {
@@ -109,15 +162,20 @@
   };
 
   globalThis.AppPreferences = {
-    THEMES,
+    PALETTES,
     DEFAULT_ICONS,
     ICON_PRESETS,
     DEFAULT_SYNC_PREFS,
-    getTheme,
-    setTheme,
+    getPalette,
+    setPalette,
+    getMode,
+    setMode,
+    applyToDom,
     getIcons,
     setIcons,
     resetIcons,
+    getAppearanceSnapshot,
+    applyAppearanceSnapshot,
     getSyncPrefs,
     setSyncPrefs
   };

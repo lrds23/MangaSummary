@@ -2,7 +2,13 @@
   const STORAGE_KEY = 'readings';
   let readings = [];
   let appIcons = { series: '🏠', chapter: '📖', edit: '✏️', delete: '🗑️', search: '🔍' };
-  let syncPrefs = { syncReadings: true, syncSearchEngines: true, autoSyncOnChange: true, syncOnStartup: true };
+  let syncPrefs = {
+    syncReadings: true,
+    syncSearchEngines: true,
+    syncAppearance: true,
+    autoSyncOnChange: true,
+    syncOnStartup: true
+  };
   let lastActiveTab = 'list';
   let toastTimer = null;
 
@@ -91,6 +97,7 @@
   const resetIconsBtn = $('resetIconsBtn');
   const prefSyncReadings = $('prefSyncReadings');
   const prefSyncSearchEngines = $('prefSyncSearchEngines');
+  const prefSyncAppearance = $('prefSyncAppearance');
   const prefAutoSyncChange = $('prefAutoSyncChange');
   const prefSyncStartup = $('prefSyncStartup');
   const syncAllNowBtn = $('syncAllNowBtn');
@@ -101,28 +108,40 @@
   let pendingUndoDelete = null;
   let deferredInstallPrompt = null;
 
-  const applyTheme = (theme) => {
-    const valid = globalThis.AppPreferences?.THEMES?.some((t) => t.id === theme) ? theme : 'dark';
-    document.documentElement.setAttribute('data-theme', valid);
-    if (themeToggleBtn) themeToggleBtn.textContent = valid === 'light' || valid === 'sepia' ? '🌙' : '☀️';
+  const applyModeIcon = (mode) => {
+    if (themeToggleBtn) themeToggleBtn.textContent = mode === 'light' ? '🌙' : '☀️';
   };
 
   const initTheme = async () => {
     if (globalThis.AppPreferences) {
-      const t = await globalThis.AppPreferences.getTheme();
-      applyTheme(t);
+      const palette = await globalThis.AppPreferences.getPalette();
+      const mode = await globalThis.AppPreferences.getMode();
+      globalThis.AppPreferences.applyToDom(palette, mode);
+      applyModeIcon(mode);
       appIcons = await globalThis.AppPreferences.getIcons();
       syncPrefs = await globalThis.AppPreferences.getSyncPrefs();
     }
   };
 
+  const pushAppearanceIfEnabled = () => {
+    if (!globalThis.AppPreferences || !window.SupabaseSync?.pushAppearance) return;
+    syncCloudAction(async () => {
+      const snap = await globalThis.AppPreferences.getAppearanceSnapshot();
+      await window.SupabaseSync.pushAppearance(snap);
+    }, 'pwa:pushAppearance', 'appearance');
+  };
+
   if (themeToggleBtn) {
     themeToggleBtn.addEventListener('click', async () => {
-      const current = document.documentElement.getAttribute('data-theme') || 'dark';
-      const next = current === 'light' ? 'dark' : 'light';
-      applyTheme(next);
-      if (globalThis.AppPreferences) await globalThis.AppPreferences.setTheme(next);
-      if ($('tab-settings').classList.contains('active')) renderThemesGrid();
+      const currentMode = document.documentElement.getAttribute('data-mode') === 'light' ? 'light' : 'dark';
+      const nextMode = currentMode === 'light' ? 'dark' : 'light';
+      if (globalThis.AppPreferences) {
+        await globalThis.AppPreferences.setMode(nextMode);
+      } else {
+        document.documentElement.setAttribute('data-mode', nextMode);
+      }
+      applyModeIcon(nextMode);
+      pushAppearanceIfEnabled();
     });
   }
 
@@ -252,6 +271,22 @@
           anySynced = true;
         }
       }
+      if (syncPrefs.syncAppearance && globalThis.AppPreferences && window.SupabaseSync.syncAppearance) {
+        const localSnap = await globalThis.AppPreferences.getAppearanceSnapshot();
+        const appRes = await window.SupabaseSync.syncAppearance(localSnap);
+        if (appRes.synced && appRes.appearance) {
+          await globalThis.AppPreferences.applyAppearanceSnapshot(appRes.appearance);
+          applyModeIcon(appRes.appearance.mode);
+          appIcons = await globalThis.AppPreferences.getIcons();
+          renderList();
+          renderEngines();
+          if ($('tab-settings').classList.contains('active')) {
+            renderThemesGrid();
+            renderIconsConfig();
+          }
+          anySynced = true;
+        }
+      }
       if (anySynced && !silent) showToast('Sincronizado com a nuvem!');
     } catch (err) {
       if (!silent) showToast(err.message || 'Erro ao sincronizar.');
@@ -264,6 +299,7 @@
     if (!syncPrefs.autoSyncOnChange) return;
     if (category === 'readings' && !syncPrefs.syncReadings) return;
     if (category === 'engines' && !syncPrefs.syncSearchEngines) return;
+    if (category === 'appearance' && !syncPrefs.syncAppearance) return;
     try {
       const session = await window.SupabaseSync.getSession();
       if (!session || !session.user) return;
@@ -357,23 +393,24 @@
   // Settings Page
   const renderThemesGrid = () => {
     if (!globalThis.AppPreferences || !themesGrid) return;
-    const current = document.documentElement.getAttribute('data-theme') || 'dark';
+    const currentPalette = document.documentElement.getAttribute('data-palette') || 'default';
+    const currentMode = document.documentElement.getAttribute('data-mode') === 'light' ? 'light' : 'dark';
     themesGrid.innerHTML = '';
-    for (const t of globalThis.AppPreferences.THEMES) {
+    for (const p of globalThis.AppPreferences.PALETTES) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `theme-card${t.id === current ? ' active' : ''}`;
+      btn.className = `theme-card${p.id === currentPalette ? ' active' : ''}`;
       const swatch = document.createElement('span');
       swatch.className = 'theme-swatch';
-      swatch.style.background = t.preview;
-      swatch.style.borderColor = t.accent;
+      swatch.style.background = currentMode === 'light' ? p.light : p.dark;
+      swatch.style.borderColor = p.accent;
       const name = document.createElement('span');
-      name.textContent = t.name;
+      name.textContent = p.name;
       btn.append(swatch, name);
       btn.addEventListener('click', async () => {
-        applyTheme(t.id);
-        await globalThis.AppPreferences.setTheme(t.id);
+        await globalThis.AppPreferences.setPalette(p.id);
         renderThemesGrid();
+        pushAppearanceIfEnabled();
       });
       themesGrid.appendChild(btn);
     }
@@ -407,6 +444,7 @@
           renderList();
           renderEngines();
           renderIconsConfig();
+          pushAppearanceIfEnabled();
         });
         presetsWrap.appendChild(pBtn);
       }
@@ -424,6 +462,7 @@
         renderList();
         renderEngines();
         renderIconsConfig();
+        pushAppearanceIfEnabled();
       });
       presetsWrap.appendChild(customInp);
 
@@ -435,6 +474,7 @@
   const renderSyncPrefsUI = () => {
     prefSyncReadings.checked = syncPrefs.syncReadings;
     prefSyncSearchEngines.checked = syncPrefs.syncSearchEngines;
+    prefSyncAppearance.checked = syncPrefs.syncAppearance;
     prefAutoSyncChange.checked = syncPrefs.autoSyncOnChange;
     prefSyncStartup.checked = syncPrefs.syncOnStartup;
   };
@@ -469,22 +509,31 @@
     renderList();
     renderEngines();
     renderIconsConfig();
+    pushAppearanceIfEnabled();
     showToast('Ícones restaurados!');
   });
 
-  const saveSyncPrefsFromUI = async () => {
+  const saveSyncPrefsFromUI = async (triggerSync = false) => {
     if (!globalThis.AppPreferences) return;
     syncPrefs = await globalThis.AppPreferences.setSyncPrefs({
       syncReadings: prefSyncReadings.checked,
       syncSearchEngines: prefSyncSearchEngines.checked,
+      syncAppearance: prefSyncAppearance.checked,
       autoSyncOnChange: prefAutoSyncChange.checked,
       syncOnStartup: prefSyncStartup.checked
     });
-    showToast('Preferências de sincronização salvas.');
+    if (triggerSync) {
+      await runCloudSync(false);
+    } else {
+      showToast('Preferências de sincronização salvas.');
+    }
   };
 
-  [prefSyncReadings, prefSyncSearchEngines, prefAutoSyncChange, prefSyncStartup].forEach((el) => {
-    el.addEventListener('change', saveSyncPrefsFromUI);
+  [prefSyncReadings, prefSyncSearchEngines, prefSyncAppearance].forEach((el) => {
+    el.addEventListener('change', () => saveSyncPrefsFromUI(el.checked));
+  });
+  [prefAutoSyncChange, prefSyncStartup].forEach((el) => {
+    el.addEventListener('change', () => saveSyncPrefsFromUI(false));
   });
 
   syncAllNowBtn.addEventListener('click', () => runCloudSync(false));

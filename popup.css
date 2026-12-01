@@ -14,7 +14,8 @@
   --radius: 10px;
 }
 
-[data-theme="light"] {
+/* Light Mode Base */
+[data-mode="light"] {
   --bg: #dfe4ec;
   --surface: #ebeef4;
   --surface-2: #e1e6ef;
@@ -26,65 +27,65 @@
   --accent-soft: rgba(104, 66, 255, 0.12);
 }
 
-[data-theme="light"] .sync-bar {
+[data-mode="light"] .sync-bar {
   background: #e5e9f1;
 }
 
-[data-theme="light"] .toast {
+[data-mode="light"] .toast {
   background: #1f2430;
   color: #fff;
 }
 
-[data-theme="light"] .banner-info {
+[data-mode="light"] .banner-info {
   background: rgba(104, 66, 255, 0.1);
   border-color: rgba(104, 66, 255, 0.35);
   color: #4c2ec9;
 }
 
-[data-theme="light"] .banner-warn {
+[data-mode="light"] .banner-warn {
   background: rgba(217, 119, 6, 0.12);
   border-color: rgba(217, 119, 6, 0.4);
   color: #92400e;
 }
 
-[data-theme="light"] .banner-update {
+[data-mode="light"] .banner-update {
   background: rgba(22, 163, 74, 0.12);
   border-color: rgba(22, 163, 74, 0.4);
   color: #166534;
 }
 
-[data-theme="light"] .banner-link {
+[data-mode="light"] .banner-link {
   color: var(--accent);
 }
 
-[data-theme="light"] .badge,
-[data-theme="light"] .pill-type,
-[data-theme="light"] .sync-btn-google {
-  color: #4c2ec9;
+[data-mode="light"] .badge,
+[data-mode="light"] .pill-type,
+[data-mode="light"] .sync-btn-google {
+  color: var(--accent);
 }
 
-[data-theme="light"] .pill-status-Lendo,
-[data-theme="light"] .g-card-host,
-[data-theme="light"] .g-badge-found {
+[data-mode="light"] .pill-status-Lendo,
+[data-mode="light"] .g-card-host,
+[data-mode="light"] .g-badge-found {
   color: #15803d;
 }
 
-[data-theme="light"] .pill-status-Completo,
-[data-theme="light"] .g-card-title {
+[data-mode="light"] .pill-status-Completo,
+[data-mode="light"] .g-card-title {
   color: #1d4ed8;
 }
 
-[data-theme="light"] .pill-status-Planejando,
-[data-theme="light"] .g-badge-unknown {
+[data-mode="light"] .pill-status-Planejando,
+[data-mode="light"] .g-badge-unknown {
   color: #b45309;
 }
 
-[data-theme="light"] .logs-viewer {
+[data-mode="light"] .logs-viewer {
   color: #b91c1c;
 }
 
-/* Theme: Midnight AMOLED */
-[data-theme="midnight"] {
+/* Palette: Midnight / Ocean Blue */
+[data-palette="midnight"][data-mode="dark"] {
   --bg: #05060a;
   --surface: #0b0e17;
   --surface-2: #141928;
@@ -95,13 +96,34 @@
   --accent-hover: #2563eb;
   --accent-soft: rgba(59, 130, 246, 0.16);
 }
+[data-palette="midnight"][data-mode="dark"] .sync-bar { background: #080a11; }
 
-[data-theme="midnight"] .sync-bar {
-  background: #080a11;
+[data-palette="midnight"][data-mode="light"] {
+  --bg: #d9e2f0;
+  --surface: #e6ecf6;
+  --surface-2: #dce4f0;
+  --border: #bcc8dc;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.12);
 }
+[data-palette="midnight"][data-mode="light"] .sync-bar { background: #dfe7f3; }
 
-/* Theme: Sepia Reading */
-[data-theme="sepia"] {
+/* Palette: Sepia Reading */
+[data-palette="sepia"][data-mode="dark"] {
+  --bg: #17120c;
+  --surface: #211a12;
+  --surface-2: #2c2318;
+  --border: #453726;
+  --text: #f5ebd9;
+  --text-muted: #b8a58b;
+  --accent: #d97706;
+  --accent-hover: #b45309;
+  --accent-soft: rgba(217, 119, 6, 0.18);
+}
+[data-palette="sepia"][data-mode="dark"] .sync-bar { background: #1b150e; }
+
+[data-palette="sepia"][data-mode="light"] {
   --bg: #e5dbc7;
   --surface: #efe6d5;
   --surface-2: #e4d8c2;
@@ -112,31 +134,10 @@
   --accent-hover: #92400e;
   --accent-soft: rgba(180, 83, 9, 0.14);
 }
+[data-palette="sepia"][data-mode="light"] .sync-bar { background: #e9decb; }
 
-[data-theme="sepia"] .sync-bar {
-  background: #e9decb;
-}
-
-[data-theme="sepia"] .banner-info,
-[data-theme="sepia"] .badge,
-[data-theme="sepia"] .pill-type,
-[data-theme="sepia"] .sync-btn-google {
-  color: #92400e;
-}
-
-[data-theme="sepia"] .pill-status-Lendo,
-[data-theme="sepia"] .g-card-host,
-[data-theme="sepia"] .g-badge-found {
-  color: #15803d;
-}
-
-[data-theme="sepia"] .pill-status-Completo,
-[data-theme="sepia"] .g-card-title {
-  color: #1d4ed8;
-}
-
-/* Theme: Sakura Manga */
-[data-theme="sakura"] {
+/* Palette: Sakura Pink */
+[data-palette="sakura"][data-mode="dark"] {
   --bg: #140d14;
   --surface: #1e131e;
   --surface-2: #2b1b2b;
@@ -147,10 +148,20 @@
   --accent-hover: #db2777;
   --accent-soft: rgba(236, 72, 153, 0.18);
 }
+[data-palette="sakura"][data-mode="dark"] .sync-bar { background: #180f18; }
 
-[data-theme="sakura"] .sync-bar {
-  background: #180f18;
+[data-palette="sakura"][data-mode="light"] {
+  --bg: #ebd9e2;
+  --surface: #f4e8ee;
+  --surface-2: #eadce3;
+  --border: #d4bac7;
+  --text: #2d1824;
+  --text-muted: #6f4c5f;
+  --accent: #db2777;
+  --accent-hover: #be185d;
+  --accent-soft: rgba(219, 39, 119, 0.12);
 }
+[data-palette="sakura"][data-mode="light"] .sync-bar { background: #eee0e7; }
 
 * {
   box-sizing: border-box;
