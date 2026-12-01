@@ -836,6 +836,15 @@ textarea:focus {
   overflow-x: auto;
   padding-bottom: 2px;
   scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  cursor: grab;
+  user-select: none;
+}
+
+.status-chips.is-dragging {
+  cursor: grabbing;
 }
 
 .status-chips::-webkit-scrollbar {
@@ -843,6 +852,7 @@ textarea:focus {
 }
 
 .chip {
+  flex: 0 0 auto;
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text-muted);
