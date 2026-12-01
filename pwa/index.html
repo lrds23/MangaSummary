@@ -96,6 +96,7 @@
           <option value="updated">Recentes</option>
           <option value="title">Nome A–Z</option>
           <option value="chapter">Maior Cap.</option>
+          <option value="rating">Maior Nota ★</option>
         </select>
       </div>
     </section>
@@ -113,6 +114,8 @@
     <footer class="list-footer">
       <button type="button" id="exportJsonBtn" class="footer-btn">Exportar JSON</button>
       <button type="button" id="exportCsvBtn" class="footer-btn">Exportar CSV</button>
+      <button type="button" id="exportMdBtn" class="footer-btn">Exportar MD</button>
+      <button type="button" id="printPdfBtn" class="footer-btn">PDF / Imprimir</button>
       <button type="button" id="importJsonBtn" class="footer-btn">Importar JSON</button>
       <input type="file" id="importFileInput" accept=".json,.xml,application/json,text/xml" class="hidden" />
     </footer>
@@ -130,6 +133,11 @@
           />
           <button type="submit" class="btn btn-primary btn-sm">Buscar</button>
         </form>
+
+        <div id="searchHistoryBar" class="search-history-bar hidden">
+          <div id="searchHistoryChips" class="search-history-chips"></div>
+          <button type="button" id="clearSearchHistoryBtn" class="mini-btn">Limpar</button>
+        </div>
 
         <div id="searchResultsHeader" class="results-header hidden">
           <span id="searchResultsCount" class="search-hint"></span>
@@ -254,6 +262,10 @@
               <span>Sincronizar Aparência (Tema, Modo e Ícones)</span>
             </label>
             <label class="checkbox-row">
+              <input type="checkbox" id="prefSyncRules" checked />
+              <span>Sincronizar Regras de URL, Domínios e Buscas</span>
+            </label>
+            <label class="checkbox-row">
               <input type="checkbox" id="prefAutoSyncChange" checked />
               <span>Sincronizar automaticamente ao salvar/editar/excluir</span>
             </label>
@@ -372,6 +384,16 @@
         <div class="field">
           <label for="coverUrlInput">URL da Capa</label>
           <input id="coverUrlInput" type="url" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label>Avaliação</label>
+          <div id="ratingPicker" class="rating-picker" role="group" aria-label="Avaliação de 1 a 5 estrelas">
+            <button type="button" class="star-btn" data-value="1" aria-label="1 estrela">★</button>
+            <button type="button" class="star-btn" data-value="2" aria-label="2 estrelas">★</button>
+            <button type="button" class="star-btn" data-value="3" aria-label="3 estrelas">★</button>
+            <button type="button" class="star-btn" data-value="4" aria-label="4 estrelas">★</button>
+            <button type="button" class="star-btn" data-value="5" aria-label="5 estrelas">★</button>
+          </div>
         </div>
         <div class="field">
           <label for="notesInput">Notas</label>

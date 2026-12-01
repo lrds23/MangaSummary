@@ -6,6 +6,7 @@
     syncReadings: true,
     syncSearchEngines: true,
     syncAppearance: true,
+    syncRules: true,
     autoSyncOnChange: true,
     syncOnStartup: true
   };
@@ -42,6 +43,8 @@
 
   const exportJsonBtn = $('exportJsonBtn');
   const exportCsvBtn = $('exportCsvBtn');
+  const exportMdBtn = $('exportMdBtn');
+  const printPdfBtn = $('printPdfBtn');
   const importJsonBtn = $('importJsonBtn');
   const importFileInput = $('importFileInput');
   const importMalBtn = $('importMalBtn');
@@ -60,6 +63,9 @@
   const enginesCountBadge = $('enginesCountBadge');
   const multiSearchForm = $('multiSearchForm');
   const multiSearchInput = $('multiSearchInput');
+  const searchHistoryBar = $('searchHistoryBar');
+  const searchHistoryChips = $('searchHistoryChips');
+  const clearSearchHistoryBtn = $('clearSearchHistoryBtn');
   const searchResultsHeader = $('searchResultsHeader');
   const searchResultsCount = $('searchResultsCount');
   const openAllResultsBtn = $('openAllResultsBtn');
@@ -97,7 +103,9 @@
   const genresInput = $('genresInput');
   const tagsInput = $('tagsInput');
   const coverUrlInput = $('coverUrlInput');
+  const ratingPicker = $('ratingPicker');
   const notesInput = $('notesInput');
+  let currentEditRating = 0;
 
   // Settings Page Elements
   const closeSettingsBtn = $('closeSettingsBtn');
@@ -114,6 +122,7 @@
   const prefSyncReadings = $('prefSyncReadings');
   const prefSyncSearchEngines = $('prefSyncSearchEngines');
   const prefSyncAppearance = $('prefSyncAppearance');
+  const prefSyncRules = $('prefSyncRules');
   const prefAutoSyncChange = $('prefAutoSyncChange');
   const prefSyncStartup = $('prefSyncStartup');
   const syncAllNowBtn = $('syncAllNowBtn');
@@ -305,6 +314,15 @@
           anySynced = true;
         }
       }
+      if (syncPrefs.syncRules && window.SupabaseSync.syncRulesMetadata) {
+        const localRules = getRulesSnapshot();
+        const rulesRes = await window.SupabaseSync.syncRulesMetadata(localRules);
+        if (rulesRes.synced && rulesRes.source === 'remote' && rulesRes.rules) {
+          applyRulesSnapshot(rulesRes.rules);
+          renderSearchHistory();
+          anySynced = true;
+        }
+      }
       if (anySynced && !silent) showToast('Sincronizado com a nuvem!');
     } catch (err) {
       if (!silent) showToast(err.message || 'Erro ao sincronizar.');
@@ -318,6 +336,7 @@
     if (category === 'readings' && !syncPrefs.syncReadings) return;
     if (category === 'engines' && !syncPrefs.syncSearchEngines) return;
     if (category === 'appearance' && !syncPrefs.syncAppearance) return;
+    if (category === 'rules' && !syncPrefs.syncRules) return;
     try {
       const session = await window.SupabaseSync.getSession();
       if (!session || !session.user) return;
@@ -332,6 +351,24 @@
       await updateSyncUI();
     }
   };
+
+  const setRatingPicker = (val) => {
+    currentEditRating = Math.max(0, Math.min(5, Number(val) || 0));
+    if (!ratingPicker) return;
+    ratingPicker.querySelectorAll('.star-btn').forEach((btn) => {
+      const starVal = Number(btn.dataset.value);
+      btn.classList.toggle('active', starVal <= currentEditRating);
+    });
+  };
+
+  if (ratingPicker) {
+    ratingPicker.querySelectorAll('.star-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = Number(btn.dataset.value);
+        setRatingPicker(val === currentEditRating ? 0 : val);
+      });
+    });
+  }
 
   // Edit Modal
   const openEditModal = (item = null) => {
@@ -348,6 +385,7 @@
       genresInput.value = item.genres || '';
       if (tagsInput) tagsInput.value = item.tags || '';
       coverUrlInput.value = item.coverUrl || '';
+      setRatingPicker(item.rating || 0);
       notesInput.value = item.notes || '';
     } else {
       editModalTitle.textContent = 'Nova Leitura';
@@ -355,6 +393,7 @@
       entryIdInput.value = '';
       typeInput.value = 'Mangá';
       statusInput.value = 'Lendo';
+      setRatingPicker(0);
     }
     editModal.classList.remove('hidden');
   };
@@ -385,6 +424,7 @@
       genres: genresInput.value.trim(),
       tags: tagsInput ? tagsInput.value.trim() : '',
       coverUrl: coverUrlInput.value.trim(),
+      rating: currentEditRating,
       notes: notesInput.value.trim(),
       updatedAt: now
     };
@@ -508,6 +548,7 @@
     prefSyncReadings.checked = syncPrefs.syncReadings;
     prefSyncSearchEngines.checked = syncPrefs.syncSearchEngines;
     prefSyncAppearance.checked = syncPrefs.syncAppearance;
+    if (prefSyncRules) prefSyncRules.checked = syncPrefs.syncRules !== false;
     prefAutoSyncChange.checked = syncPrefs.autoSyncOnChange;
     prefSyncStartup.checked = syncPrefs.syncOnStartup;
   };
@@ -609,6 +650,7 @@
       syncReadings: prefSyncReadings.checked,
       syncSearchEngines: prefSyncSearchEngines.checked,
       syncAppearance: prefSyncAppearance.checked,
+      syncRules: prefSyncRules ? prefSyncRules.checked : true,
       autoSyncOnChange: prefAutoSyncChange.checked,
       syncOnStartup: prefSyncStartup.checked
     });
@@ -619,9 +661,11 @@
     }
   };
 
-  [prefSyncReadings, prefSyncSearchEngines, prefSyncAppearance].forEach((el) => {
-    el.addEventListener('change', () => saveSyncPrefsFromUI(el.checked));
-  });
+  [prefSyncReadings, prefSyncSearchEngines, prefSyncAppearance, prefSyncRules]
+    .filter(Boolean)
+    .forEach((el) => {
+      el.addEventListener('change', () => saveSyncPrefsFromUI(el.checked));
+    });
   [prefAutoSyncChange, prefSyncStartup].forEach((el) => {
     el.addEventListener('change', () => saveSyncPrefsFromUI(false));
   });
@@ -870,6 +914,7 @@
         if (favDiff !== 0) return favDiff;
         if (sortMode === 'title') return (a.title || '').localeCompare(b.title || '', 'pt-BR');
         if (sortMode === 'chapter') return (parseFloat(b.chapter) || 0) - (parseFloat(a.chapter) || 0);
+        if (sortMode === 'rating') return (b.rating || 0) - (a.rating || 0);
         return (b.updatedAt || 0) - (a.updatedAt || 0);
       });
 
@@ -970,6 +1015,13 @@
       statusPill.className = `pill pill-status-${item.status || 'Lendo'}`;
       statusPill.textContent = item.status || 'Lendo';
       metaDiv.appendChild(statusPill);
+
+      if (item.rating > 0) {
+        const ratingPill = document.createElement('span');
+        ratingPill.className = 'pill pill-rating';
+        ratingPill.textContent = `★ ${item.rating}`;
+        metaDiv.appendChild(ratingPill);
+      }
 
       if (item.publisher) {
         const pubPill = document.createElement('span');
@@ -1183,6 +1235,23 @@
     showToast('CSV exportado!');
   });
 
+  if (exportMdBtn) {
+    exportMdBtn.addEventListener('click', () => {
+      if (!readings.length) return showToast('Lista vazia.');
+      if (!globalThis.ReadingExtras?.generateMarkdownExport) return;
+      const md = globalThis.ReadingExtras.generateMarkdownExport(readings);
+      const date = new Date().toISOString().slice(0, 10);
+      downloadFile(`leituras-hq-${date}.md`, md, 'text/markdown;charset=utf-8');
+      showToast('Markdown exportado!');
+    });
+  }
+
+  if (printPdfBtn) {
+    printPdfBtn.addEventListener('click', () => {
+      window.print();
+    });
+  }
+
   const mergeImportedReadings = async (imported) => {
     if (globalThis.ReadingExtras?.saveAutoBackup) {
       await globalThis.ReadingExtras.saveAutoBackup(readings, 'Pré-importação');
@@ -1206,6 +1275,7 @@
         genres: String(item.genres || ''),
         tags: String(item.tags || ''),
         coverUrl: String(item.coverUrl || ''),
+        rating: Math.max(0, Math.min(5, Number(item.rating) || 0)),
         notes: String(item.notes || ''),
         isFavorite: Boolean(item.isFavorite),
         history: Array.isArray(item.history) ? item.history : [],
@@ -1219,6 +1289,7 @@
           ...cleanItem,
           id: existing.id,
           tags: cleanItem.tags || existing.tags || '',
+          rating: cleanItem.rating || existing.rating || 0,
           isFavorite: existing.isFavorite || cleanItem.isFavorite,
           history: existing.history?.length ? existing.history : cleanItem.history
         };
@@ -1511,8 +1582,106 @@
     showToast('Site de busca salvo!');
   });
 
+  const SEARCH_HISTORY_KEY = 'search_history';
+  const AUTO_DOMAINS_KEY = 'auto_track_domains';
+  const SITE_RULES_KEY = 'site_url_rules';
+  const RULES_TS_KEY = 'rules_updated_at';
+  const MAX_SEARCH_HISTORY = 15;
+
+  const readJsonLocal = (key, fallback) => {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
+  const getSearchHistory = () => {
+    const list = readJsonLocal(SEARCH_HISTORY_KEY, []);
+    return Array.isArray(list) ? list : [];
+  };
+
+  const getRulesSnapshot = () => ({
+    autoDomains: readJsonLocal(AUTO_DOMAINS_KEY, []),
+    siteRules: readJsonLocal(SITE_RULES_KEY, {}),
+    searchHistory: getSearchHistory(),
+    updatedAt: Number(localStorage.getItem(RULES_TS_KEY) || 0)
+  });
+
+  const applyRulesSnapshot = (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (Array.isArray(snap.autoDomains)) {
+      localStorage.setItem(AUTO_DOMAINS_KEY, JSON.stringify(snap.autoDomains));
+    }
+    if (snap.siteRules && typeof snap.siteRules === 'object') {
+      localStorage.setItem(SITE_RULES_KEY, JSON.stringify(snap.siteRules));
+    }
+    if (Array.isArray(snap.searchHistory)) {
+      localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(snap.searchHistory.slice(0, MAX_SEARCH_HISTORY)));
+    }
+    if (snap.updatedAt) {
+      localStorage.setItem(RULES_TS_KEY, String(snap.updatedAt));
+    }
+  };
+
+  const pushRulesMetadataIfEnabled = () => {
+    if (!window.SupabaseSync?.pushRulesMetadata) return;
+    syncCloudAction(
+      () => window.SupabaseSync.pushRulesMetadata(getRulesSnapshot()),
+      'pwa:pushRules',
+      'rules'
+    );
+  };
+
+  const renderSearchHistory = () => {
+    if (!searchHistoryBar || !searchHistoryChips) return;
+    const history = getSearchHistory();
+    searchHistoryChips.innerHTML = '';
+    if (!history.length) {
+      searchHistoryBar.classList.add('hidden');
+      return;
+    }
+    searchHistoryBar.classList.remove('hidden');
+    const frag = document.createDocumentFragment();
+    for (const term of history) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'search-history-chip';
+      chip.textContent = term;
+      chip.title = term;
+      chip.addEventListener('click', async () => {
+        multiSearchInput.value = term;
+        await renderSearchResults(term);
+      });
+      frag.appendChild(chip);
+    }
+    searchHistoryChips.appendChild(frag);
+  };
+
+  const addSearchHistoryTerm = (term) => {
+    const clean = (term || '').trim();
+    if (!clean) return;
+    const prev = getSearchHistory().filter((t) => t.toLowerCase() !== clean.toLowerCase());
+    const next = [clean, ...prev].slice(0, MAX_SEARCH_HISTORY);
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
+    localStorage.setItem(RULES_TS_KEY, String(Date.now()));
+    renderSearchHistory();
+    pushRulesMetadataIfEnabled();
+  };
+
+  if (clearSearchHistoryBtn) {
+    clearSearchHistoryBtn.addEventListener('click', () => {
+      localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify([]));
+      localStorage.setItem(RULES_TS_KEY, String(Date.now()));
+      renderSearchHistory();
+      pushRulesMetadataIfEnabled();
+    });
+  }
+
   multiSearchForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    addSearchHistoryTerm(multiSearchInput.value);
     await renderSearchResults(multiSearchInput.value);
   });
 
@@ -1578,6 +1747,7 @@
       await renderEngines();
     }
     renderList();
+    renderSearchHistory();
     try {
       await window.SupabaseSync.handleWebOAuthCallback();
     } catch {

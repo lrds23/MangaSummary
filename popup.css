@@ -1581,3 +1581,127 @@ textarea {
 .history-item-link:hover {
   text-decoration: underline;
 }
+
+/* Search History Bar */
+.search-history-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.search-history-bar.hidden {
+  display: none;
+}
+
+.search-history-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-history-chip {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.search-history-chip:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* Star Rating Picker & Pill */
+.rating-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.star-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: transform 0.12s, color 0.12s, opacity 0.12s;
+}
+
+.star-btn:hover {
+  transform: scale(1.15);
+  opacity: 0.85;
+  color: #fbbf24;
+}
+
+.star-btn.active {
+  color: #fbbf24;
+  opacity: 1;
+}
+
+.pill-rating {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.list-footer {
+  flex-wrap: wrap;
+}
+
+/* Print / PDF Layout */
+@media print {
+  body {
+    width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .sticky-top,
+  .tabs,
+  .filters,
+  .list-footer,
+  .card-actions,
+  .toast {
+    display: none !important;
+  }
+
+  .app {
+    padding: 0 !important;
+  }
+
+  .card {
+    background: #ffffff !important;
+    border-color: #d1d5db !important;
+    color: #111111 !important;
+    break-inside: avoid;
+  }
+
+  .card-title {
+    color: #111111 !important;
+  }
+
+  .card-sub,
+  .pill {
+    color: #374151 !important;
+    border-color: #d1d5db !important;
+    background: #f3f4f6 !important;
+  }
+}

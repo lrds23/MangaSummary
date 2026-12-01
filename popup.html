@@ -180,6 +180,16 @@
               <label for="notesInput">Notas</label>
               <textarea id="notesInput" rows="2" placeholder="Anotações pessoais..."></textarea>
             </div>
+            <div class="field">
+              <label>Avaliação</label>
+              <div id="ratingPicker" class="rating-picker" role="group" aria-label="Avaliação de 1 a 5 estrelas">
+                <button type="button" class="star-btn" data-value="1" title="1 estrela">★</button>
+                <button type="button" class="star-btn" data-value="2" title="2 estrelas">★</button>
+                <button type="button" class="star-btn" data-value="3" title="3 estrelas">★</button>
+                <button type="button" class="star-btn" data-value="4" title="4 estrelas">★</button>
+                <button type="button" class="star-btn" data-value="5" title="5 estrelas">★</button>
+              </div>
+            </div>
           </div>
         </details>
 
@@ -220,6 +230,7 @@
             <option value="updated">Recentes</option>
             <option value="title">Nome A–Z</option>
             <option value="chapter">Maior Cap.</option>
+            <option value="rating">Maior Nota ★</option>
           </select>
         </div>
         <div class="filter-quick-row">
@@ -242,6 +253,8 @@
       <footer class="list-footer">
         <button type="button" id="exportJsonBtn" class="footer-btn">Exportar JSON</button>
         <button type="button" id="exportCsvBtn" class="footer-btn">Exportar CSV</button>
+        <button type="button" id="exportMdBtn" class="footer-btn">Exportar MD</button>
+        <button type="button" id="printPdfBtn" class="footer-btn">PDF / Imprimir</button>
         <button type="button" id="importJsonBtn" class="footer-btn">Importar JSON/XML</button>
         <input type="file" id="importFileInput" accept=".json,.xml,application/json,text/xml" class="hidden" />
       </footer>
@@ -258,6 +271,11 @@
         />
         <button type="submit" class="btn btn-primary btn-sm">Buscar</button>
       </form>
+
+      <div id="searchHistoryBar" class="search-history-bar hidden">
+        <div id="searchHistoryChips" class="search-history-chips"></div>
+        <button type="button" id="clearSearchHistoryBtn" class="mini-btn" title="Limpar histórico de buscas">Limpar</button>
+      </div>
 
       <div id="searchResultsHeader" class="results-header hidden">
         <span id="searchResultsCount" class="sync-text"></span>
@@ -421,6 +439,10 @@
           <label class="checkbox-row">
             <input type="checkbox" id="prefSyncAppearance" checked />
             <span>Sincronizar Aparência (Tema, Modo e Ícones)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="prefSyncRules" checked />
+            <span>Sincronizar Regras de URL, Domínios e Buscas</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="prefAutoSyncChange" checked />

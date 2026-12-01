@@ -211,6 +211,7 @@
     cover_url: item.coverUrl || '',
     notes: item.notes || '',
     tags: item.tags || '',
+    rating: Number(item.rating) || 0,
     is_favorite: Boolean(item.isFavorite),
     history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
     created_at: item.createdAt || Date.now(),
@@ -230,6 +231,7 @@
     coverUrl: row.cover_url || '',
     notes: row.notes || '',
     tags: row.tags || '',
+    rating: Number(row.rating) || 0,
     isFavorite: Boolean(row.is_favorite),
     history: Array.isArray(row.history) ? row.history : [],
     createdAt: Number(row.created_at) || Date.now(),
@@ -588,6 +590,51 @@
     return { synced: true, appearance: localSnapshot, source: 'equal' };
   };
 
+  // Rules & Search History Sync via Supabase Auth user_metadata
+  const pushRulesMetadata = async (snapshot) => {
+    const ctx = await ensureValidSession();
+    if (!ctx || !snapshot) return false;
+    const res = await fetch(`${ctx.cfg.url}/auth/v1/user`, {
+      method: 'PUT',
+      headers: {
+        apikey: ctx.cfg.anonKey,
+        Authorization: `Bearer ${ctx.session.access_token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        data: { manga_summary_rules: snapshot }
+      })
+    });
+    if (!res.ok) return false;
+    const updatedUser = await res.json();
+    ctx.session.user = updatedUser;
+    await saveSession(ctx.session);
+    return true;
+  };
+
+  const syncRulesMetadata = async (localSnapshot) => {
+    const ctx = await ensureValidSession();
+    if (!ctx) return { synced: false, rules: localSnapshot };
+
+    const user = await fetchUser(ctx.cfg.url, ctx.cfg.anonKey, ctx.session.access_token);
+    ctx.session.user = user;
+    await saveSession(ctx.session);
+
+    const remote = user?.user_metadata?.manga_summary_rules || null;
+    const localTs = Number(localSnapshot?.updatedAt || 0);
+    const remoteTs = Number(remote?.updatedAt || 0);
+
+    if (remote && remoteTs > localTs) {
+      return { synced: true, rules: remote, source: 'remote' };
+    }
+    if (!remote || localTs > remoteTs) {
+      const toPush = { ...localSnapshot, updatedAt: localTs || Date.now() };
+      await pushRulesMetadata(toPush);
+      return { synced: true, rules: toPush, source: 'local' };
+    }
+    return { synced: true, rules: localSnapshot, source: 'equal' };
+  };
+
   window.SupabaseSync = {
     getConfig,
     saveConfig,
@@ -605,6 +652,8 @@
     deleteSearchEngine,
     syncSearchEngines,
     pushAppearance,
-    syncAppearance
+    syncAppearance,
+    pushRulesMetadata,
+    syncRulesMetadata
   };
 })();

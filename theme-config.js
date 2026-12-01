@@ -32,6 +32,7 @@
     syncReadings: true,
     syncSearchEngines: true,
     syncAppearance: true,
+    syncRules: true,
     autoSyncOnChange: true,
     syncOnStartup: true
   };

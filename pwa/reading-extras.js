@@ -231,6 +231,30 @@
     }
   };
 
+  const generateMarkdownExport = (readings) => {
+    const list = Array.isArray(readings) ? readings : [];
+    const date = new Date().toLocaleDateString('pt-BR');
+    const lines = [`# Minhas Leituras — Manga Summary (${date})`, ''];
+    const groups = {};
+    for (const r of list) {
+      const st = r.status || 'Lendo';
+      if (!groups[st]) groups[st] = [];
+      groups[st].push(r);
+    }
+    for (const [status, items] of Object.entries(groups)) {
+      lines.push(`## ${status} (${items.length})`, '');
+      for (const it of items) {
+        const fav = it.isFavorite ? '⭐ ' : '';
+        const stars = it.rating ? ` — ${'★'.repeat(it.rating)}` : '';
+        const chap = it.chapter ? `Cap. ${it.chapter}` : 'Sem cap.';
+        const meta = [it.type, it.publisher, it.tags].filter(Boolean).join(' • ');
+        lines.push(`- ${fav}[**${it.title}**](${it.url}) — ${chap}${stars}${meta ? ` _(${meta})_` : ''}`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
+  };
+
   globalThis.ReadingExtras = {
     recordHistory,
     computeStats,
@@ -238,6 +262,7 @@
     fetchAniListMangaList,
     getAutoBackups,
     saveAutoBackup,
-    maybeDailyBackup
+    maybeDailyBackup,
+    generateMarkdownExport
   };
 })();

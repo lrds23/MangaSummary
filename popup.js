@@ -9,9 +9,11 @@
     syncReadings: true,
     syncSearchEngines: true,
     syncAppearance: true,
+    syncRules: true,
     autoSyncOnChange: true,
     syncOnStartup: true
   };
+  let currentRating = 0;
   let lastActiveTab = 'save';
   let toastTimer = null;
 
@@ -44,6 +46,8 @@
   const tagsInput = $('tagsInput');
   const coverUrlInput = $('coverUrlInput');
   const notesInput = $('notesInput');
+  const ratingPicker = $('ratingPicker');
+  const starBtns = ratingPicker ? ratingPicker.querySelectorAll('.star-btn') : [];
 
   const coverPreviewImg = $('coverPreviewImg');
   const coverPlaceholder = $('coverPlaceholder');
@@ -70,6 +74,8 @@
 
   const exportJsonBtn = $('exportJsonBtn');
   const exportCsvBtn = $('exportCsvBtn');
+  const exportMdBtn = $('exportMdBtn');
+  const printPdfBtn = $('printPdfBtn');
   const importJsonBtn = $('importJsonBtn');
   const importFileInput = $('importFileInput');
   const importMalBtn = $('importMalBtn');
@@ -102,6 +108,7 @@
   const prefSyncReadings = $('prefSyncReadings');
   const prefSyncSearchEngines = $('prefSyncSearchEngines');
   const prefSyncAppearance = $('prefSyncAppearance');
+  const prefSyncRules = $('prefSyncRules');
   const prefAutoSyncChange = $('prefAutoSyncChange');
   const prefSyncStartup = $('prefSyncStartup');
   const syncAllNowBtn = $('syncAllNowBtn');
@@ -139,9 +146,14 @@
   let forceSaveAsNew = false;
 
   // Search Engines Tab & Modal Elements
+  const SEARCH_HISTORY_KEY = 'search_history';
+  const RULES_UPDATED_AT_KEY = 'rules_updated_at';
   const enginesCountBadge = $('enginesCountBadge');
   const multiSearchForm = $('multiSearchForm');
   const multiSearchInput = $('multiSearchInput');
+  const searchHistoryBar = $('searchHistoryBar');
+  const searchHistoryChips = $('searchHistoryChips');
+  const clearSearchHistoryBtn = $('clearSearchHistoryBtn');
   const searchResultsHeader = $('searchResultsHeader');
   const searchResultsCount = $('searchResultsCount');
   const openAllResultsBtn = $('openAllResultsBtn');
@@ -372,12 +384,42 @@
     }
   };
 
+  const getRulesMetadataSnapshot = async () => {
+    const stored = await chrome.storage.local.get([
+      AUTO_DOMAINS_KEY,
+      'site_url_rules',
+      SEARCH_HISTORY_KEY,
+      RULES_UPDATED_AT_KEY
+    ]);
+    return {
+      autoDomains: Array.isArray(stored[AUTO_DOMAINS_KEY]) ? stored[AUTO_DOMAINS_KEY] : [],
+      siteRules:
+        stored.site_url_rules && typeof stored.site_url_rules === 'object' ? stored.site_url_rules : {},
+      searchHistory: Array.isArray(stored[SEARCH_HISTORY_KEY]) ? stored[SEARCH_HISTORY_KEY] : [],
+      updatedAt: Number(stored[RULES_UPDATED_AT_KEY]) || 0
+    };
+  };
+
+  const pushRulesIfEnabled = async () => {
+    await chrome.storage.local.set({ [RULES_UPDATED_AT_KEY]: Date.now() });
+    if (!window.SupabaseSync?.pushRulesMetadata) return;
+    syncCloudAction(
+      async () => {
+        const snap = await getRulesMetadataSnapshot();
+        await window.SupabaseSync.pushRulesMetadata(snap);
+      },
+      'popup:pushRules',
+      'rules'
+    );
+  };
+
   const syncCloudAction = async (fn, source, category = 'readings') => {
     if (!window.SupabaseSync) return;
     if (!syncPrefs.autoSyncOnChange) return;
     if (category === 'readings' && !syncPrefs.syncReadings) return;
     if (category === 'engines' && !syncPrefs.syncSearchEngines) return;
     if (category === 'appearance' && !syncPrefs.syncAppearance) return;
+    if (category === 'rules' && !syncPrefs.syncRules) return;
     try {
       const session = await window.SupabaseSync.getSession();
       if (!session || !session.user) return;
@@ -438,6 +480,30 @@
           anySynced = true;
         }
       }
+      if (syncPrefs.syncRules && window.SupabaseSync.syncRulesMetadata) {
+        const localRulesSnap = await getRulesMetadataSnapshot();
+        const rulesRes = await window.SupabaseSync.syncRulesMetadata(localRulesSnap);
+        if (rulesRes.synced && rulesRes.rules) {
+          if (rulesRes.source === 'remote') {
+            const r = rulesRes.rules;
+            await chrome.storage.local.set({
+              [AUTO_DOMAINS_KEY]: Array.isArray(r.autoDomains) ? r.autoDomains : [],
+              site_url_rules: r.siteRules && typeof r.siteRules === 'object' ? r.siteRules : {},
+              [SEARCH_HISTORY_KEY]: Array.isArray(r.searchHistory) ? r.searchHistory : [],
+              [RULES_UPDATED_AT_KEY]: Number(r.updatedAt) || Date.now()
+            });
+            if (globalThis.SiteRules) {
+              siteRulesCache = await globalThis.SiteRules.getAllRules();
+            }
+            await renderSearchHistory();
+            if ($('tab-settings').classList.contains('active')) {
+              await refreshAutoDomainsUI();
+              await refreshSiteRulesUI();
+            }
+          }
+          anySynced = true;
+        }
+      }
       if (anySynced && !silent) showToast('Sincronizado com a nuvem!');
     } catch (err) {
       if (globalThis.AppLogger) {
@@ -482,6 +548,7 @@
       rmBtn.addEventListener('click', async () => {
         const next = domains.filter((d) => d !== domain);
         await chrome.storage.local.set({ [AUTO_DOMAINS_KEY]: next });
+        await pushRulesIfEnabled();
         await refreshAutoDomainsUI();
         showToast(`${domain} removido.`);
       });
@@ -516,6 +583,8 @@
       rmBtn.title = 'Remover regra';
       rmBtn.addEventListener('click', async () => {
         await globalThis.SiteRules.removeRule(host);
+        siteRulesCache = await globalThis.SiteRules.getAllRules();
+        await pushRulesIfEnabled();
         await refreshSiteRulesUI();
         showToast(`Regra de ${host} removida.`);
       });
@@ -611,6 +680,7 @@
     prefSyncReadings.checked = syncPrefs.syncReadings;
     prefSyncSearchEngines.checked = syncPrefs.syncSearchEngines;
     prefSyncAppearance.checked = syncPrefs.syncAppearance;
+    if (prefSyncRules) prefSyncRules.checked = syncPrefs.syncRules !== false;
     prefAutoSyncChange.checked = syncPrefs.autoSyncOnChange;
     prefSyncStartup.checked = syncPrefs.syncOnStartup;
   };
@@ -742,6 +812,7 @@
       syncReadings: prefSyncReadings.checked,
       syncSearchEngines: prefSyncSearchEngines.checked,
       syncAppearance: prefSyncAppearance.checked,
+      syncRules: prefSyncRules ? prefSyncRules.checked : true,
       autoSyncOnChange: prefAutoSyncChange.checked,
       syncOnStartup: prefSyncStartup.checked
     });
@@ -752,9 +823,11 @@
     }
   };
 
-  [prefSyncReadings, prefSyncSearchEngines, prefSyncAppearance].forEach((el) => {
-    el.addEventListener('change', () => saveSyncPrefsFromUI(el.checked));
-  });
+  [prefSyncReadings, prefSyncSearchEngines, prefSyncAppearance, prefSyncRules]
+    .filter(Boolean)
+    .forEach((el) => {
+      el.addEventListener('change', () => saveSyncPrefsFromUI(el.checked));
+    });
   [prefAutoSyncChange, prefSyncStartup].forEach((el) => {
     el.addEventListener('change', () => saveSyncPrefsFromUI(false));
   });
@@ -826,6 +899,21 @@
   });
 
   // Form Population & Reset
+  const setRatingUI = (val) => {
+    currentRating = Math.max(0, Math.min(5, Number(val) || 0));
+    starBtns.forEach((btn) => {
+      const v = Number(btn.dataset.value);
+      btn.classList.toggle('active', v <= currentRating);
+    });
+  };
+
+  starBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = Number(btn.dataset.value);
+      setRatingUI(val === currentRating ? 0 : val);
+    });
+  });
+
   const clearForm = () => {
     entryIdInput.value = '';
     titleInput.value = '';
@@ -839,6 +927,7 @@
     if (tagsInput) tagsInput.value = '';
     coverUrlInput.value = '';
     notesInput.value = '';
+    setRatingUI(0);
     saveBtn.textContent = 'Salvar Leitura';
     updateCoverPreview('');
     setBanner('', '');
@@ -857,6 +946,7 @@
     if (tagsInput) tagsInput.value = item.tags || '';
     coverUrlInput.value = item.coverUrl || '';
     notesInput.value = item.notes || '';
+    setRatingUI(item.rating || 0);
     saveBtn.textContent = item.id ? 'Atualizar Leitura' : 'Salvar Leitura';
     updateCoverPreview(item.coverUrl || '');
   };
@@ -961,8 +1051,9 @@
       }
 
       if (data.chapter && data.url && globalThis.SiteRules) {
-        await globalThis.SiteRules.learnFromUrl(data.url, data.chapter);
+        const learned = await globalThis.SiteRules.learnFromUrl(data.url, data.chapter);
         siteRulesCache = await globalThis.SiteRules.getAllRules();
+        if (learned) await pushRulesIfEnabled();
       }
 
       const baseSeriesUrl = globalThis.SiteRules
@@ -1076,6 +1167,7 @@
       [AUTO_DOMAINS_KEY]: autoDomains,
       [IGNORED_DOMAINS_KEY]: nextIgnored
     });
+    await pushRulesIfEnabled();
     autoTrackBanner.classList.add('hidden');
     showToast(`Auto-gravação ativada para ${currentTabHost}!`);
     if (titleInput.value.trim() && urlInput.value.trim()) {
@@ -1155,6 +1247,7 @@
       tags: tagsInput ? tagsInput.value.trim() : '',
       coverUrl: coverUrlInput.value.trim(),
       notes: notesInput.value.trim(),
+      rating: currentRating,
       isFavorite: Boolean(matchedExisting?.isFavorite),
       history: nextHistory,
       updatedAt: now
@@ -1183,7 +1276,8 @@
     await saveReadings();
     forceSaveAsNew = false;
     if (globalThis.SiteRules && entryData.chapter) {
-      await globalThis.SiteRules.learnFromUrl(entryData.url, entryData.chapter);
+      const learned = await globalThis.SiteRules.learnFromUrl(entryData.url, entryData.chapter);
+      if (learned) await pushRulesIfEnabled();
     }
     if (globalThis.SearchEngines) {
       const reg = await globalThis.SearchEngines.registerFromReadingUrl(entryData.url);
@@ -1238,6 +1332,9 @@
         const ca = parseFloat(a.chapter) || 0;
         const cb = parseFloat(b.chapter) || 0;
         return cb - ca;
+      }
+      if (sortMode === 'rating') {
+        return (b.rating || 0) - (a.rating || 0);
       }
       return (b.updatedAt || 0) - (a.updatedAt || 0);
     });
@@ -1321,6 +1418,13 @@
         pubPill.className = 'pill';
         pubPill.textContent = item.publisher;
         metaDiv.appendChild(pubPill);
+      }
+
+      if (item.rating > 0) {
+        const ratingPill = document.createElement('span');
+        ratingPill.className = 'pill pill-rating';
+        ratingPill.textContent = `★ ${item.rating}`;
+        metaDiv.appendChild(ratingPill);
       }
 
       for (const tag of parseTags(item.tags)) {
@@ -2015,9 +2119,58 @@
     showToast('Site de busca salvo!');
   });
 
+  const getSearchHistory = async () => {
+    const res = await chrome.storage.local.get(SEARCH_HISTORY_KEY);
+    return Array.isArray(res[SEARCH_HISTORY_KEY]) ? res[SEARCH_HISTORY_KEY] : [];
+  };
+
+  const renderSearchHistory = async () => {
+    if (!searchHistoryBar || !searchHistoryChips) return;
+    const list = await getSearchHistory();
+    searchHistoryChips.innerHTML = '';
+    if (!list.length) {
+      searchHistoryBar.classList.add('hidden');
+      return;
+    }
+    searchHistoryBar.classList.remove('hidden');
+    for (const term of list) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'search-history-chip';
+      chip.textContent = term;
+      chip.title = term;
+      chip.addEventListener('click', () => {
+        multiSearchInput.value = term;
+        renderSearchResults(term);
+      });
+      searchHistoryChips.appendChild(chip);
+    }
+  };
+
+  const saveSearchHistory = async (term) => {
+    const clean = (term || '').trim();
+    if (!clean) return;
+    const list = await getSearchHistory();
+    const next = [clean, ...list.filter((t) => t.toLowerCase() !== clean.toLowerCase())].slice(0, 15);
+    await chrome.storage.local.set({ [SEARCH_HISTORY_KEY]: next });
+    await renderSearchHistory();
+    await pushRulesIfEnabled();
+  };
+
+  if (clearSearchHistoryBtn) {
+    clearSearchHistoryBtn.addEventListener('click', async () => {
+      await chrome.storage.local.set({ [SEARCH_HISTORY_KEY]: [] });
+      await renderSearchHistory();
+      await pushRulesIfEnabled();
+      showToast('Histórico de buscas limpo.');
+    });
+  }
+
   multiSearchForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    await renderSearchResults(multiSearchInput.value);
+    const term = multiSearchInput.value;
+    await saveSearchHistory(term);
+    await renderSearchResults(term);
   });
 
   // Export & Import
@@ -2059,6 +2212,33 @@
     showToast('CSV exportado!');
   });
 
+  if (exportMdBtn) {
+    exportMdBtn.addEventListener('click', () => {
+      if (readings.length === 0) {
+        showToast('Lista vazia.');
+        return;
+      }
+      if (!globalThis.ReadingExtras?.generateMarkdownExport) {
+        showToast('Exportador Markdown indisponível.');
+        return;
+      }
+      const md = globalThis.ReadingExtras.generateMarkdownExport(readings);
+      const date = new Date().toISOString().slice(0, 10);
+      downloadFile(`leituras-hq-${date}.md`, md, 'text/markdown;charset=utf-8');
+      showToast('Markdown exportado!');
+    });
+  }
+
+  if (printPdfBtn) {
+    printPdfBtn.addEventListener('click', () => {
+      if (readings.length === 0) {
+        showToast('Lista vazia.');
+        return;
+      }
+      window.print();
+    });
+  }
+
   importJsonBtn.addEventListener('click', () => {
     importFileInput.click();
   });
@@ -2094,6 +2274,7 @@
         tags: String(item.tags || ''),
         coverUrl: String(item.coverUrl || ''),
         notes: String(item.notes || ''),
+        rating: Math.max(0, Math.min(5, Number(item.rating) || 0)),
         isFavorite: existing ? Boolean(existing.isFavorite) : Boolean(item.isFavorite),
         history: Array.isArray(existing?.history) && existing.history.length
           ? existing.history
@@ -2193,6 +2374,7 @@
       globalThis.ReadingExtras.maybeDailyBackup(readings);
     }
     await renderEngines();
+    await renderSearchHistory();
     await updateSyncUI();
     if (syncPrefs.syncOnStartup) {
       runCloudSync(true);
