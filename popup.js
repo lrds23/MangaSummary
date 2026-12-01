@@ -2174,21 +2174,6 @@
         }
       }
 
-      if (item.latestChapter) {
-        const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
-        const latNum = parseFloat(String(item.latestChapter).replace(',', '.'));
-        if (!Number.isNaN(latNum) && (Number.isNaN(curNum) || latNum > curNum)) {
-          const newChapLink = document.createElement('a');
-          newChapLink.className = 'pill pill-new-chap';
-          newChapLink.href = item.latestChapterUrl || cardHref;
-          newChapLink.target = '_blank';
-          newChapLink.rel = 'noopener noreferrer';
-          newChapLink.textContent = `🆕 Cap. ${item.latestChapter}`;
-          newChapLink.title = `Abrir novo capítulo (${item.latestChapter})`;
-          metaDiv.appendChild(newChapLink);
-        }
-      }
-
       const isStalled = Boolean(globalThis.ReadingExtras?.isStalledReading?.(item, 30));
       if (isStalled) {
         const days = globalThis.ReadingExtras.getDaysSinceUpdate(item);
@@ -2329,6 +2314,21 @@
       });
       chapGroup.appendChild(plusBtn);
       actionsDiv.appendChild(chapGroup);
+
+      if (item.latestChapter) {
+        const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
+        const latNum = parseFloat(String(item.latestChapter).replace(',', '.'));
+        if (!Number.isNaN(latNum) && (Number.isNaN(curNum) || latNum > curNum)) {
+          const newChapLink = document.createElement('a');
+          newChapLink.className = 'pill pill-new-chap';
+          newChapLink.href = item.latestChapterUrl || cardHref;
+          newChapLink.target = '_blank';
+          newChapLink.rel = 'noopener noreferrer';
+          newChapLink.textContent = `🆕 Cap. ${item.latestChapter}`;
+          newChapLink.title = `Abrir novo capítulo (${item.latestChapter})`;
+          actionsDiv.appendChild(newChapLink);
+        }
+      }
 
       const btnsDiv = document.createElement('div');
       btnsDiv.className = 'card-btns';

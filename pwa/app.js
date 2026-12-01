@@ -2114,22 +2114,6 @@
         metaDiv.appendChild(genrePill);
       }
 
-      if (item.latestChapter) {
-        const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
-        const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
-        if (!Number.isNaN(latestNum) && latestNum > (Number.isNaN(curNum) ? 0 : curNum)) {
-          const newPill = document.createElement('a');
-          newPill.className = 'pill pill-new-chap';
-          newPill.href = globalThis.SiteRules
-            ? globalThis.SiteRules.ensureChapterUrl(item.url, item.latestChapter, null)
-            : item.url;
-          newPill.target = '_blank';
-          newPill.rel = 'noopener noreferrer';
-          newPill.textContent = `🆕 Cap. ${item.latestChapter}`;
-          metaDiv.appendChild(newPill);
-        }
-      }
-
       const isStalled = globalThis.ReadingExtras?.isStalledReading
         ? globalThis.ReadingExtras.isStalledReading(item, 30)
         : false;
@@ -2265,6 +2249,25 @@
       });
       chapGroup.appendChild(plusBtn);
       actionsDiv.appendChild(chapGroup);
+
+      if (item.latestChapter) {
+        const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
+        const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
+        if (!Number.isNaN(latestNum) && latestNum > (Number.isNaN(curNum) ? 0 : curNum)) {
+          const newPill = document.createElement('a');
+          newPill.className = 'pill pill-new-chap';
+          newPill.href =
+            item.latestChapterUrl ||
+            (globalThis.SiteRules
+              ? globalThis.SiteRules.ensureChapterUrl(item.url, item.latestChapter, null)
+              : item.url);
+          newPill.target = '_blank';
+          newPill.rel = 'noopener noreferrer';
+          newPill.textContent = `🆕 Cap. ${item.latestChapter}`;
+          newPill.title = `Abrir novo capítulo (${item.latestChapter})`;
+          actionsDiv.appendChild(newPill);
+        }
+      }
 
       const btnsDiv = document.createElement('div');
       btnsDiv.className = 'card-btns';
