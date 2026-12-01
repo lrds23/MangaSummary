@@ -1,0 +1,748 @@
+(() => {
+  const STORAGE_KEY = 'readings';
+
+  // State
+  let readings = [];
+  let toastTimer = null;
+
+  // DOM Elements
+  const $ = (id) => document.getElementById(id);
+
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  const tabPanels = document.querySelectorAll('.tab-panel');
+  const listCountBadge = $('listCountBadge');
+
+  const reExtractBtn = $('reExtractBtn');
+  const openFullTabBtn = $('openFullTabBtn');
+
+  const extractBanner = $('extractBanner');
+  const extractBannerText = $('extractBannerText');
+  const saveAsNewBtn = $('saveAsNewBtn');
+
+  const form = $('readingForm');
+  const entryIdInput = $('entryId');
+  const titleInput = $('titleInput');
+  const chapterInput = $('chapterInput');
+  const typeInput = $('typeInput');
+  const urlInput = $('urlInput');
+  const publisherInput = $('publisherInput');
+  const statusInput = $('statusInput');
+  const authorInput = $('authorInput');
+  const genresInput = $('genresInput');
+  const coverUrlInput = $('coverUrlInput');
+  const notesInput = $('notesInput');
+
+  const coverPreviewImg = $('coverPreviewImg');
+  const coverPlaceholder = $('coverPlaceholder');
+
+  const decChapterBtn = $('decChapterBtn');
+  const incChapterBtn = $('incChapterBtn');
+  const copyUrlBtn = $('copyUrlBtn');
+  const resetBtn = $('resetBtn');
+  const saveBtn = $('saveBtn');
+
+  const searchInput = $('searchInput');
+  const filterType = $('filterType');
+  const filterStatus = $('filterStatus');
+  const sortBy = $('sortBy');
+  const listContainer = $('listContainer');
+  const emptyState = $('emptyState');
+
+  const exportJsonBtn = $('exportJsonBtn');
+  const exportCsvBtn = $('exportCsvBtn');
+  const importJsonBtn = $('importJsonBtn');
+  const importFileInput = $('importFileInput');
+  const toastEl = $('toast');
+
+  // Sync & Settings Elements
+  const settingsBtn = $('settingsBtn');
+  const settingsModal = $('settingsModal');
+  const closeSettingsBtn = $('closeSettingsBtn');
+  const cancelSettingsBtn = $('cancelSettingsBtn');
+  const settingsForm = $('settingsForm');
+  const supabaseUrlInput = $('supabaseUrlInput');
+  const supabaseKeyInput = $('supabaseKeyInput');
+  const redirectUrlInput = $('redirectUrlInput');
+  const copyRedirectBtn = $('copyRedirectBtn');
+
+  const syncDot = $('syncDot');
+  const syncStatusText = $('syncStatusText');
+  const googleLoginBtn = $('googleLoginBtn');
+  const syncNowBtn = $('syncNowBtn');
+  const logoutBtn = $('logoutBtn');
+
+  // Helpers
+  const showToast = (msg) => {
+    toastEl.textContent = msg;
+    toastEl.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.add('hidden');
+    }, 2400);
+  };
+
+  const normalizeText = (str) =>
+    (str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  const generateId = () =>
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+
+  const updateCoverPreview = (url) => {
+    if (url && /^https?:\/\//i.test(url)) {
+      coverPreviewImg.src = url;
+      coverPreviewImg.classList.remove('hidden');
+      coverPlaceholder.classList.add('hidden');
+      coverPreviewImg.onerror = () => {
+        coverPreviewImg.classList.add('hidden');
+        coverPlaceholder.classList.remove('hidden');
+      };
+    } else {
+      coverPreviewImg.src = '';
+      coverPreviewImg.classList.add('hidden');
+      coverPlaceholder.classList.remove('hidden');
+    }
+  };
+
+  const setBanner = (type, text, showSaveAsNew = false) => {
+    if (!text) {
+      extractBanner.classList.add('hidden');
+      return;
+    }
+    extractBanner.className = `banner banner-${type}`;
+    extractBannerText.textContent = text;
+    saveAsNewBtn.classList.toggle('hidden', !showSaveAsNew);
+    extractBanner.classList.remove('hidden');
+  };
+
+  // Storage
+  const loadReadings = async () => {
+    const res = await chrome.storage.local.get(STORAGE_KEY);
+    readings = Array.isArray(res[STORAGE_KEY]) ? res[STORAGE_KEY] : [];
+    listCountBadge.textContent = String(readings.length);
+  };
+
+  const saveReadings = async () => {
+    await chrome.storage.local.set({ [STORAGE_KEY]: readings });
+    listCountBadge.textContent = String(readings.length);
+  };
+
+  // Supabase Sync UI & Actions
+  const updateSyncUI = async (stateOverride = null) => {
+    if (!window.SupabaseSync) return;
+    const cfg = await window.SupabaseSync.getConfig();
+    const session = await window.SupabaseSync.getSession();
+
+    if (stateOverride === 'syncing') {
+      syncDot.className = 'sync-dot syncing';
+      syncStatusText.textContent = 'Sincronizando...';
+      return;
+    }
+
+    if (session && session.user) {
+      syncDot.className = 'sync-dot online';
+      syncStatusText.textContent = session.user.email || 'Conectado';
+      googleLoginBtn.classList.add('hidden');
+      syncNowBtn.classList.remove('hidden');
+      logoutBtn.classList.remove('hidden');
+    } else {
+      syncDot.className = 'sync-dot offline';
+      syncStatusText.textContent = cfg.isConfigured ? 'Desconectado' : 'Modo local (configure ⚙)';
+      googleLoginBtn.classList.remove('hidden');
+      syncNowBtn.classList.add('hidden');
+      logoutBtn.classList.add('hidden');
+    }
+  };
+
+  const runCloudSync = async (silent = false) => {
+    if (!window.SupabaseSync) return;
+    try {
+      const ctx = await window.SupabaseSync.ensureValidSession();
+      if (!ctx) {
+        await updateSyncUI();
+        return;
+      }
+      await updateSyncUI('syncing');
+      const result = await window.SupabaseSync.syncReadings(readings);
+      if (result.synced) {
+        readings = result.readings;
+        await saveReadings();
+        renderList();
+        if (!silent) showToast('Sincronizado com a nuvem!');
+      }
+    } catch (err) {
+      if (!silent) showToast(err.message || 'Erro ao sincronizar.');
+    } finally {
+      await updateSyncUI();
+    }
+  };
+
+  const openSettingsModal = async () => {
+    const cfg = await window.SupabaseSync.getConfig();
+    supabaseUrlInput.value = cfg.url;
+    supabaseKeyInput.value = cfg.anonKey;
+    redirectUrlInput.value = window.SupabaseSync.getRedirectUrl();
+    settingsModal.classList.remove('hidden');
+  };
+
+  const closeSettingsModal = () => {
+    settingsModal.classList.add('hidden');
+  };
+
+  settingsBtn.addEventListener('click', openSettingsModal);
+  closeSettingsBtn.addEventListener('click', closeSettingsModal);
+  cancelSettingsBtn.addEventListener('click', closeSettingsModal);
+  copyRedirectBtn.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(redirectUrlInput.value);
+    showToast('Redirect URL copiada!');
+  });
+
+  settingsForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await window.SupabaseSync.saveConfig(supabaseUrlInput.value, supabaseKeyInput.value);
+    closeSettingsModal();
+    await updateSyncUI();
+    showToast('Configuração do Supabase salva!');
+  });
+
+  googleLoginBtn.addEventListener('click', async () => {
+    const cfg = await window.SupabaseSync.getConfig();
+    if (!cfg.isConfigured) {
+      await openSettingsModal();
+      showToast('Informe a URL e Anon Key do Supabase.');
+      return;
+    }
+    try {
+      await updateSyncUI('syncing');
+      await window.SupabaseSync.signInWithGoogle();
+      await runCloudSync(false);
+    } catch (err) {
+      await updateSyncUI();
+      showToast(err.message || 'Falha no login Google.');
+    }
+  });
+
+  syncNowBtn.addEventListener('click', () => runCloudSync(false));
+
+  logoutBtn.addEventListener('click', async () => {
+    await window.SupabaseSync.signOut();
+    await updateSyncUI();
+    showToast('Desconectado.');
+  });
+
+  // Tabs
+  const switchTab = (tabName) => {
+    tabBtns.forEach((btn) => {
+      const isTarget = btn.dataset.tab === tabName;
+      btn.classList.toggle('active', isTarget);
+      btn.setAttribute('aria-selected', String(isTarget));
+    });
+    tabPanels.forEach((panel) => {
+      panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+    });
+    if (tabName === 'list') {
+      renderList();
+    }
+  };
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // Form Population & Reset
+  const clearForm = () => {
+    entryIdInput.value = '';
+    titleInput.value = '';
+    chapterInput.value = '';
+    typeInput.value = 'Mangá';
+    urlInput.value = '';
+    publisherInput.value = '';
+    statusInput.value = 'Lendo';
+    authorInput.value = '';
+    genresInput.value = '';
+    coverUrlInput.value = '';
+    notesInput.value = '';
+    saveBtn.textContent = 'Salvar Leitura';
+    updateCoverPreview('');
+    setBanner('', '');
+  };
+
+  const populateForm = (item) => {
+    entryIdInput.value = item.id || '';
+    titleInput.value = item.title || '';
+    chapterInput.value = item.chapter || '';
+    typeInput.value = item.type || 'Mangá';
+    urlInput.value = item.url || '';
+    publisherInput.value = item.publisher || '';
+    statusInput.value = item.status || 'Lendo';
+    authorInput.value = item.author || '';
+    genresInput.value = item.genres || '';
+    coverUrlInput.value = item.coverUrl || '';
+    notesInput.value = item.notes || '';
+    saveBtn.textContent = item.id ? 'Atualizar Leitura' : 'Salvar Leitura';
+    updateCoverPreview(item.coverUrl || '');
+  };
+
+  // Find existing reading matching extracted title or url
+  const findExistingMatch = (extracted) => {
+    const normTitle = normalizeText(extracted.title);
+    return readings.find((r) => {
+      if (extracted.url && r.url === extracted.url) return true;
+      if (normTitle && normalizeText(r.title) === normTitle) return true;
+      return false;
+    });
+  };
+
+  // Extract metadata from active tab
+  const extractFromActiveTab = async () => {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab || !tab.id || !tab.url) {
+        setBanner('warn', 'Nenhuma aba ativa encontrada.');
+        return;
+      }
+
+      if (!/^https?:\/\//i.test(tab.url)) {
+        setBanner('warn', 'Página interna do navegador — preencha manualmente.');
+        return;
+      }
+
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ['extractor.js']
+      });
+
+      const data = results && results[0] && results[0].result;
+      if (!data) {
+        urlInput.value = tab.url;
+        titleInput.value = tab.title || '';
+        setBanner('warn', 'Não foi possível extrair detalhes. Preencha manualmente.');
+        return;
+      }
+
+      const existing = findExistingMatch(data);
+      if (existing) {
+        populateForm({
+          ...existing,
+          url: data.url || existing.url,
+          chapter: data.chapter || existing.chapter,
+          publisher: existing.publisher || data.publisher,
+          author: existing.author || data.author,
+          genres: existing.genres || data.genres,
+          coverUrl: existing.coverUrl || data.coverUrl
+        });
+        const capInfo = existing.chapter ? `Cap. ${existing.chapter}` : 'salva';
+        setBanner('update', `Obra já na lista (${capInfo}). Salvando atualizará.`, true);
+      } else {
+        populateForm({
+          id: '',
+          url: data.url || tab.url,
+          title: data.title || tab.title || '',
+          chapter: data.chapter || '',
+          type: data.type || 'Mangá',
+          publisher: data.publisher || '',
+          status: 'Lendo',
+          author: data.author || '',
+          genres: data.genres || '',
+          coverUrl: data.coverUrl || '',
+          notes: ''
+        });
+        setBanner('info', 'Dados extraídos automaticamente do site.');
+      }
+    } catch (err) {
+      setBanner('warn', 'Site bloqueou leitura automática — preencha manualmente.');
+    }
+  };
+
+  // Chapter Stepper
+  const stepChapter = (delta) => {
+    const raw = (chapterInput.value || '').trim().replace(',', '.');
+    if (!raw) {
+      chapterInput.value = delta > 0 ? '1' : '0';
+      return;
+    }
+    const num = parseFloat(raw);
+    if (Number.isNaN(num)) return;
+    const next = Math.max(0, Math.round((num + delta) * 100) / 100);
+    chapterInput.value = String(next);
+  };
+
+  decChapterBtn.addEventListener('click', () => stepChapter(-1));
+  incChapterBtn.addEventListener('click', () => stepChapter(1));
+
+  coverUrlInput.addEventListener('input', () => {
+    updateCoverPreview(coverUrlInput.value.trim());
+  });
+
+  copyUrlBtn.addEventListener('click', async () => {
+    const val = urlInput.value.trim();
+    if (!val) return;
+    await navigator.clipboard.writeText(val);
+    showToast('Link copiado!');
+  });
+
+  saveAsNewBtn.addEventListener('click', () => {
+    entryIdInput.value = '';
+    saveBtn.textContent = 'Salvar Leitura';
+    setBanner('info', 'Modo novo registro ativado.');
+  });
+
+  resetBtn.addEventListener('click', clearForm);
+  reExtractBtn.addEventListener('click', () => {
+    switchTab('save');
+    extractFromActiveTab();
+  });
+
+  openFullTabBtn.addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?full=1') });
+  });
+
+  // Save Form Submit
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = titleInput.value.trim();
+    const url = urlInput.value.trim();
+    if (!title || !url) {
+      showToast('Preencha Nome e Link.');
+      return;
+    }
+
+    const now = Date.now();
+    const existingId = entryIdInput.value.trim();
+    const entryData = {
+      id: existingId || generateId(),
+      title,
+      chapter: chapterInput.value.trim(),
+      type: typeInput.value,
+      url,
+      publisher: publisherInput.value.trim(),
+      status: statusInput.value,
+      author: authorInput.value.trim(),
+      genres: genresInput.value.trim(),
+      coverUrl: coverUrlInput.value.trim(),
+      notes: notesInput.value.trim(),
+      updatedAt: now
+    };
+
+    const idx = readings.findIndex((r) => r.id === entryData.id);
+    if (idx >= 0) {
+      entryData.createdAt = readings[idx].createdAt || now;
+      readings[idx] = entryData;
+      showToast('Leitura atualizada!');
+    } else {
+      entryData.createdAt = now;
+      readings.unshift(entryData);
+      showToast('Leitura salva!');
+    }
+
+    await saveReadings();
+    if (window.SupabaseSync) {
+      window.SupabaseSync.upsertReading(entryData).catch(() => {});
+    }
+    entryIdInput.value = entryData.id;
+    saveBtn.textContent = 'Atualizar Leitura';
+    setBanner('update', 'Salvo na sua lista.', true);
+    renderList();
+  });
+
+  // Render List
+  const renderList = () => {
+    const query = normalizeText(searchInput.value);
+    const fType = filterType.value;
+    const fStatus = filterStatus.value;
+    const sortMode = sortBy.value;
+
+    let filtered = readings.filter((item) => {
+      if (fType && item.type !== fType) return false;
+      if (fStatus && item.status !== fStatus) return false;
+      if (query) {
+        const hay = normalizeText(
+          `${item.title} ${item.publisher} ${item.author} ${item.genres} ${item.notes}`
+        );
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      if (sortMode === 'title') {
+        return (a.title || '').localeCompare(b.title || '', 'pt-BR');
+      }
+      if (sortMode === 'chapter') {
+        const ca = parseFloat(a.chapter) || 0;
+        const cb = parseFloat(b.chapter) || 0;
+        return cb - ca;
+      }
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+
+    listContainer.innerHTML = '';
+    if (filtered.length === 0) {
+      emptyState.classList.remove('hidden');
+      return;
+    }
+    emptyState.classList.add('hidden');
+
+    const frag = document.createDocumentFragment();
+    for (const item of filtered) {
+      const card = document.createElement('article');
+      card.className = 'card';
+
+      // Cover
+      const coverDiv = document.createElement('div');
+      coverDiv.className = 'card-cover';
+      if (item.coverUrl && /^https?:\/\//i.test(item.coverUrl)) {
+        const img = document.createElement('img');
+        img.src = item.coverUrl;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.onerror = () => {
+          coverDiv.textContent = '📖';
+        };
+        coverDiv.appendChild(img);
+      } else {
+        coverDiv.textContent = '📖';
+      }
+      card.appendChild(coverDiv);
+
+      // Body
+      const bodyDiv = document.createElement('div');
+      bodyDiv.className = 'card-body';
+
+      const titleLink = document.createElement('a');
+      titleLink.className = 'card-title';
+      titleLink.href = item.url;
+      titleLink.target = '_blank';
+      titleLink.rel = 'noopener noreferrer';
+      titleLink.textContent = item.title;
+      titleLink.title = item.title;
+      bodyDiv.appendChild(titleLink);
+
+      const metaDiv = document.createElement('div');
+      metaDiv.className = 'card-meta';
+
+      const typePill = document.createElement('span');
+      typePill.className = 'pill pill-type';
+      typePill.textContent = item.type || 'Mangá';
+      metaDiv.appendChild(typePill);
+
+      const statusPill = document.createElement('span');
+      statusPill.className = `pill pill-status-${item.status || 'Lendo'}`;
+      statusPill.textContent = item.status || 'Lendo';
+      metaDiv.appendChild(statusPill);
+
+      if (item.publisher) {
+        const pubPill = document.createElement('span');
+        pubPill.className = 'pill';
+        pubPill.textContent = item.publisher;
+        metaDiv.appendChild(pubPill);
+      }
+      bodyDiv.appendChild(metaDiv);
+
+      if (item.author || item.genres) {
+        const subDiv = document.createElement('div');
+        subDiv.className = 'card-sub';
+        subDiv.textContent = [item.author, item.genres].filter(Boolean).join(' • ');
+        bodyDiv.appendChild(subDiv);
+      }
+
+      card.appendChild(bodyDiv);
+
+      // Actions
+      const actionsDiv = document.createElement('div');
+      actionsDiv.className = 'card-actions';
+
+      const chapGroup = document.createElement('div');
+      chapGroup.className = 'chap-group';
+
+      const chapBadge = document.createElement('span');
+      chapBadge.className = 'chap-badge';
+      chapBadge.textContent = item.chapter ? `Cap. ${item.chapter}` : 'Cap. —';
+      chapGroup.appendChild(chapBadge);
+
+      const plusBtn = document.createElement('button');
+      plusBtn.type = 'button';
+      plusBtn.className = 'plus-one-btn';
+      plusBtn.title = 'Avançar +1 capítulo';
+      plusBtn.textContent = '+1';
+      plusBtn.addEventListener('click', async () => {
+        const current = parseFloat((item.chapter || '0').replace(',', '.'));
+        const next = Number.isNaN(current) ? 1 : Math.round((current + 1) * 100) / 100;
+        item.chapter = String(next);
+        item.updatedAt = Date.now();
+        await saveReadings();
+        if (window.SupabaseSync) {
+          window.SupabaseSync.upsertReading(item).catch(() => {});
+        }
+        renderList();
+        showToast(`${item.title}: Cap. ${item.chapter}`);
+      });
+      chapGroup.appendChild(plusBtn);
+      actionsDiv.appendChild(chapGroup);
+
+      const btnsDiv = document.createElement('div');
+      btnsDiv.className = 'card-btns';
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'small-icon-btn';
+      editBtn.title = 'Editar';
+      editBtn.textContent = '✏️';
+      editBtn.addEventListener('click', () => {
+        populateForm(item);
+        setBanner('update', 'Editando registro salvo.');
+        switchTab('save');
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'small-icon-btn delete';
+      delBtn.title = 'Excluir';
+      delBtn.textContent = '🗑️';
+      delBtn.addEventListener('click', async () => {
+        readings = readings.filter((r) => r.id !== item.id);
+        await saveReadings();
+        if (window.SupabaseSync) {
+          window.SupabaseSync.deleteReading(item.id).catch(() => {});
+        }
+        renderList();
+        showToast('Leitura removida.');
+      });
+
+      btnsDiv.appendChild(editBtn);
+      btnsDiv.appendChild(delBtn);
+      actionsDiv.appendChild(btnsDiv);
+
+      card.appendChild(actionsDiv);
+      frag.appendChild(card);
+    }
+
+    listContainer.appendChild(frag);
+  };
+
+  searchInput.addEventListener('input', renderList);
+  filterType.addEventListener('change', renderList);
+  filterStatus.addEventListener('change', renderList);
+  sortBy.addEventListener('change', renderList);
+
+  // Export & Import
+  const downloadFile = (filename, content, mimeType) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  exportJsonBtn.addEventListener('click', () => {
+    if (readings.length === 0) {
+      showToast('Lista vazia.');
+      return;
+    }
+    const date = new Date().toISOString().slice(0, 10);
+    downloadFile(`leituras-hq-${date}.json`, JSON.stringify(readings, null, 2), 'application/json');
+    showToast('JSON exportado!');
+  });
+
+  exportCsvBtn.addEventListener('click', () => {
+    if (readings.length === 0) {
+      showToast('Lista vazia.');
+      return;
+    }
+    const headers = ['Nome', 'Capítulo', 'Tipo', 'Status', 'Publicadora', 'Autor', 'Gêneros', 'Link', 'Notas'];
+    const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+    const rows = readings.map((r) =>
+      [r.title, r.chapter, r.type, r.status, r.publisher, r.author, r.genres, r.url, r.notes].map(esc).join(',')
+    );
+    const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\r\n');
+    const date = new Date().toISOString().slice(0, 10);
+    downloadFile(`leituras-hq-${date}.csv`, csv, 'text/csv;charset=utf-8');
+    showToast('CSV exportado!');
+  });
+
+  importJsonBtn.addEventListener('click', () => {
+    importFileInput.click();
+  });
+
+  importFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const imported = JSON.parse(text);
+      if (!Array.isArray(imported)) {
+        showToast('Arquivo JSON inválido.');
+        return;
+      }
+
+      let added = 0;
+      let updated = 0;
+      for (const item of imported) {
+        if (!item || !item.title || !item.url) continue;
+        const idx = readings.findIndex(
+          (r) => r.id === item.id || normalizeText(r.title) === normalizeText(item.title)
+        );
+        const cleanItem = {
+          id: item.id || generateId(),
+          title: String(item.title),
+          chapter: String(item.chapter || ''),
+          type: String(item.type || 'Mangá'),
+          url: String(item.url),
+          publisher: String(item.publisher || ''),
+          status: String(item.status || 'Lendo'),
+          author: String(item.author || ''),
+          genres: String(item.genres || ''),
+          coverUrl: String(item.coverUrl || ''),
+          notes: String(item.notes || ''),
+          createdAt: item.createdAt || Date.now(),
+          updatedAt: item.updatedAt || Date.now()
+        };
+        if (idx >= 0) {
+          readings[idx] = { ...readings[idx], ...cleanItem, id: readings[idx].id };
+          updated++;
+        } else {
+          readings.push(cleanItem);
+          added++;
+        }
+      }
+
+      await saveReadings();
+      await runCloudSync(true);
+      renderList();
+      showToast(`Importado: ${added} novos, ${updated} atualizados.`);
+    } catch {
+      showToast('Erro ao ler arquivo JSON.');
+    } finally {
+      importFileInput.value = '';
+    }
+  });
+
+  // Init
+  const init = async () => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('full') === '1') {
+      document.body.classList.add('full-page');
+      openFullTabBtn.classList.add('hidden');
+      switchTab('list');
+    }
+
+    await loadReadings();
+    await updateSyncUI();
+    runCloudSync(true);
+    if (params.get('full') !== '1') {
+      await extractFromActiveTab();
+    }
+  };
+
+  init();
+})();

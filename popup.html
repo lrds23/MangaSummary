@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leituras &amp; Capítulos — Mangá e HQ Tracker</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">Leituras HQ</h1>
+          <p class="brand-sub">Mangás, Manhwas, Manhuas &amp; HQs</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="reExtractBtn" class="icon-btn" title="Re-extrair dados da aba atual" type="button">
+          ↻
+        </button>
+        <button id="openFullTabBtn" class="icon-btn" title="Abrir em aba inteira" type="button">
+          ⤢
+        </button>
+        <button id="settingsBtn" class="icon-btn" title="Configurar Supabase e Sincronização" type="button">
+          ⚙
+        </button>
+      </div>
+    </header>
+
+    <div class="sync-bar" id="syncBar">
+      <div class="sync-info">
+        <span id="syncDot" class="sync-dot offline"></span>
+        <span id="syncStatusText" class="sync-text">Modo local</span>
+      </div>
+      <div class="sync-actions">
+        <button id="googleLoginBtn" class="sync-btn sync-btn-google" type="button">Entrar com Google</button>
+        <button id="syncNowBtn" class="sync-btn hidden" type="button" title="Sincronizar agora">↻ Sync</button>
+        <button id="logoutBtn" class="sync-btn hidden" type="button">Sair</button>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="save" type="button" role="tab" aria-selected="true">
+        Salvar Atual
+      </button>
+      <button class="tab-btn" data-tab="list" type="button" role="tab" aria-selected="false">
+        Minha Lista <span id="listCountBadge" class="badge">0</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: SALVAR / ATUALIZAR -->
+    <section id="tab-save" class="tab-panel active">
+      <div id="extractBanner" class="banner banner-info hidden">
+        <span id="extractBannerText"></span>
+        <button id="saveAsNewBtn" class="banner-link hidden" type="button">Salvar como novo</button>
+      </div>
+
+      <form id="readingForm" class="form" autocomplete="off">
+        <input type="hidden" id="entryId" />
+
+        <div class="top-preview">
+          <div class="cover-box" id="coverPreviewBox">
+            <img id="coverPreviewImg" alt="Capa" class="hidden" />
+            <span id="coverPlaceholder" class="cover-placeholder">📖</span>
+          </div>
+          <div class="top-fields">
+            <div class="field">
+              <label for="titleInput">Nome da Obra *</label>
+              <input id="titleInput" type="text" placeholder="Ex: Solo Leveling, One Piece..." required />
+            </div>
+
+            <div class="row-2">
+              <div class="field">
+                <label for="chapterInput">Capítulo</label>
+                <div class="stepper">
+                  <button type="button" id="decChapterBtn" class="step-btn" title="Capítulo -1">−</button>
+                  <input id="chapterInput" type="text" inputmode="decimal" placeholder="Ex: 120" />
+                  <button type="button" id="incChapterBtn" class="step-btn" title="Capítulo +1">+</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="typeInput">Tipo</label>
+                <select id="typeInput">
+                  <option value="Mangá">Mangá</option>
+                  <option value="Manhwa">Manhwa</option>
+                  <option value="Manhua">Manhua</option>
+                  <option value="Webtoon">Webtoon</option>
+                  <option value="HQ / Comic">HQ / Comic</option>
+                  <option value="Novel">Novel</option>
+                  <option value="Outro">Outro</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="urlInput">Link *</label>
+          <div class="input-with-btn">
+            <input id="urlInput" type="url" placeholder="https://..." required />
+            <button type="button" id="copyUrlBtn" class="mini-btn" title="Copiar link">Copiar</button>
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="publisherInput">Publicadora / Site</label>
+            <input id="publisherInput" type="text" placeholder="Ex: MangaDex, WEBTOON..." />
+          </div>
+
+          <div class="field">
+            <label for="statusInput">Status</label>
+            <select id="statusInput">
+              <option value="Lendo">Lendo</option>
+              <option value="Completo">Completo</option>
+              <option value="Planejando">Planejando</option>
+              <option value="Em Pausa">Em Pausa</option>
+              <option value="Dropado">Dropado</option>
+            </select>
+          </div>
+        </div>
+
+        <details class="extra-details">
+          <summary>Mais detalhes (Autor, Gêneros, Capa, Notas)</summary>
+          <div class="extra-body">
+            <div class="row-2">
+              <div class="field">
+                <label for="authorInput">Autor / Artista</label>
+                <input id="authorInput" type="text" placeholder="Opcional" />
+              </div>
+              <div class="field">
+                <label for="genresInput">Gêneros</label>
+                <input id="genresInput" type="text" placeholder="Ação, Fantasia..." />
+              </div>
+            </div>
+            <div class="field">
+              <label for="coverUrlInput">URL da Capa</label>
+              <input id="coverUrlInput" type="url" placeholder="https://..." />
+            </div>
+            <div class="field">
+              <label for="notesInput">Notas</label>
+              <textarea id="notesInput" rows="2" placeholder="Anotações pessoais..."></textarea>
+            </div>
+          </div>
+        </details>
+
+        <div class="form-actions">
+          <button type="button" id="resetBtn" class="btn btn-secondary">Limpar</button>
+          <button type="submit" id="saveBtn" class="btn btn-primary">Salvar Leitura</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- TAB 2: MINHA LISTA -->
+    <section id="tab-list" class="tab-panel">
+      <div class="filters">
+        <input id="searchInput" type="search" placeholder="Buscar por nome, publicadora, autor ou gênero..." />
+        <div class="filter-row">
+          <select id="filterType" aria-label="Filtrar por tipo">
+            <option value="">Todos os tipos</option>
+            <option value="Mangá">Mangá</option>
+            <option value="Manhwa">Manhwa</option>
+            <option value="Manhua">Manhua</option>
+            <option value="Webtoon">Webtoon</option>
+            <option value="HQ / Comic">HQ / Comic</option>
+            <option value="Novel">Novel</option>
+            <option value="Outro">Outro</option>
+          </select>
+          <select id="filterStatus" aria-label="Filtrar por status">
+            <option value="">Todos os status</option>
+            <option value="Lendo">Lendo</option>
+            <option value="Completo">Completo</option>
+            <option value="Planejando">Planejando</option>
+            <option value="Em Pausa">Em Pausa</option>
+            <option value="Dropado">Dropado</option>
+          </select>
+          <select id="sortBy" aria-label="Ordenar por">
+            <option value="updated">Recentes</option>
+            <option value="title">Nome A–Z</option>
+            <option value="chapter">Maior Cap.</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="listContainer" class="cards-list"></div>
+
+      <div id="emptyState" class="empty-state hidden">
+        <p class="empty-icon">📚</p>
+        <p class="empty-title">Nenhuma leitura encontrada</p>
+        <p class="empty-desc">Abra um site de mangá, manhwa ou HQ e salve na aba "Salvar Atual".</p>
+      </div>
+
+      <footer class="list-footer">
+        <button type="button" id="exportJsonBtn" class="footer-btn">Exportar JSON</button>
+        <button type="button" id="exportCsvBtn" class="footer-btn">Exportar CSV</button>
+        <button type="button" id="importJsonBtn" class="footer-btn">Importar JSON</button>
+        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+      </footer>
+    </section>
+  </div>
+
+  <!-- Modal de Configuração Supabase -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="settingsTitle">Sincronização (Supabase)</h2>
+        <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <form id="settingsForm" class="form">
+        <div class="field">
+          <label for="supabaseUrlInput">Supabase Project URL</label>
+          <input id="supabaseUrlInput" type="url" placeholder="https://seu-projeto.supabase.co" />
+        </div>
+        <div class="field">
+          <label for="supabaseKeyInput">Supabase Anon Key</label>
+          <input id="supabaseKeyInput" type="text" placeholder="eyJhbGciOiJIUzI1NiIs..." />
+        </div>
+        <div class="field">
+          <label for="redirectUrlInput">Redirect URL da Extensão (cole no Supabase)</label>
+          <div class="input-with-btn">
+            <input id="redirectUrlInput" type="text" readonly />
+            <button type="button" id="copyRedirectBtn" class="mini-btn">Copiar</button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" id="cancelSettingsBtn" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Config</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="supabase-client.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

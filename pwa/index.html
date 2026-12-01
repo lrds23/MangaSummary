@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#7c5cff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Leituras HQ — Minha Lista</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon48.png" />
+  <link rel="apple-touch-icon" href="icons/icon128.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">Leituras HQ</h1>
+          <p class="brand-sub">Lista sincronizada • <span id="totalCount">0</span> obras</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="addNewBtn" class="btn btn-primary btn-sm" type="button">+ Nova</button>
+        <button id="settingsBtn" class="icon-btn" type="button" title="Configurar Supabase">⚙</button>
+      </div>
+    </header>
+
+    <div class="sync-bar">
+      <div class="sync-info">
+        <span id="syncDot" class="sync-dot offline"></span>
+        <span id="syncStatusText" class="sync-text">Modo local</span>
+      </div>
+      <div class="sync-actions">
+        <button id="googleLoginBtn" class="sync-btn sync-btn-google" type="button">Entrar com Google</button>
+        <button id="syncNowBtn" class="sync-btn hidden" type="button">↻ Sync</button>
+        <button id="logoutBtn" class="sync-btn hidden" type="button">Sair</button>
+      </div>
+    </div>
+
+    <section class="filters">
+      <input id="searchInput" type="search" placeholder="Buscar por nome, publicadora, autor ou gênero..." />
+      <div class="filter-row">
+        <select id="filterType" aria-label="Filtrar por tipo">
+          <option value="">Todos os tipos</option>
+          <option value="Mangá">Mangá</option>
+          <option value="Manhwa">Manhwa</option>
+          <option value="Manhua">Manhua</option>
+          <option value="Webtoon">Webtoon</option>
+          <option value="HQ / Comic">HQ / Comic</option>
+          <option value="Novel">Novel</option>
+          <option value="Outro">Outro</option>
+        </select>
+        <select id="filterStatus" aria-label="Filtrar por status">
+          <option value="">Todos os status</option>
+          <option value="Lendo">Lendo</option>
+          <option value="Completo">Completo</option>
+          <option value="Planejando">Planejando</option>
+          <option value="Em Pausa">Em Pausa</option>
+          <option value="Dropado">Dropado</option>
+        </select>
+        <select id="sortBy" aria-label="Ordenar por">
+          <option value="updated">Recentes</option>
+          <option value="title">Nome A–Z</option>
+          <option value="chapter">Maior Cap.</option>
+        </select>
+      </div>
+    </section>
+
+    <main id="listContainer" class="cards-list"></main>
+
+    <div id="emptyState" class="empty-state hidden">
+      <p class="empty-icon">📚</p>
+      <p class="empty-title">Nenhuma leitura encontrada</p>
+      <p class="empty-desc">Adicione uma leitura clicando em "+ Nova" ou faça login com Google para sincronizar.</p>
+    </div>
+
+    <footer class="list-footer">
+      <button type="button" id="exportJsonBtn" class="footer-btn">Exportar JSON</button>
+      <button type="button" id="exportCsvBtn" class="footer-btn">Exportar CSV</button>
+      <button type="button" id="importJsonBtn" class="footer-btn">Importar JSON</button>
+      <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+    </footer>
+  </div>
+
+  <!-- Modal Adicionar / Editar Leitura -->
+  <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="editModalTitle">Nova Leitura</h2>
+        <button id="closeEditModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <form id="readingForm" class="form" autocomplete="off">
+        <input type="hidden" id="entryId" />
+        <div class="field">
+          <label for="titleInput">Nome da Obra *</label>
+          <input id="titleInput" type="text" required placeholder="Ex: Solo Leveling, One Piece..." />
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="chapterInput">Capítulo</label>
+            <input id="chapterInput" type="text" inputmode="decimal" placeholder="Ex: 120" />
+          </div>
+          <div class="field">
+            <label for="typeInput">Tipo</label>
+            <select id="typeInput">
+              <option value="Mangá">Mangá</option>
+              <option value="Manhwa">Manhwa</option>
+              <option value="Manhua">Manhua</option>
+              <option value="Webtoon">Webtoon</option>
+              <option value="HQ / Comic">HQ / Comic</option>
+              <option value="Novel">Novel</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="urlInput">Link *</label>
+          <input id="urlInput" type="url" required placeholder="https://..." />
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="publisherInput">Publicadora / Site</label>
+            <input id="publisherInput" type="text" placeholder="Ex: MangaDex, WEBTOON..." />
+          </div>
+          <div class="field">
+            <label for="statusInput">Status</label>
+            <select id="statusInput">
+              <option value="Lendo">Lendo</option>
+              <option value="Completo">Completo</option>
+              <option value="Planejando">Planejando</option>
+              <option value="Em Pausa">Em Pausa</option>
+              <option value="Dropado">Dropado</option>
+            </select>
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="authorInput">Autor / Artista</label>
+            <input id="authorInput" type="text" placeholder="Opcional" />
+          </div>
+          <div class="field">
+            <label for="genresInput">Gêneros</label>
+            <input id="genresInput" type="text" placeholder="Ação, Fantasia..." />
+          </div>
+        </div>
+        <div class="field">
+          <label for="coverUrlInput">URL da Capa</label>
+          <input id="coverUrlInput" type="url" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label for="notesInput">Notas</label>
+          <textarea id="notesInput" rows="2" placeholder="Anotações pessoais..."></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="button" id="cancelEditBtn" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Configuração Supabase -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="settingsTitle">Sincronização (Supabase)</h2>
+        <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <form id="settingsForm" class="form">
+        <div class="field">
+          <label for="supabaseUrlInput">Supabase Project URL</label>
+          <input id="supabaseUrlInput" type="url" placeholder="https://seu-projeto.supabase.co" />
+        </div>
+        <div class="field">
+          <label for="supabaseKeyInput">Supabase Anon Key</label>
+          <input id="supabaseKeyInput" type="text" placeholder="eyJhbGciOiJIUzI1NiIs..." />
+        </div>
+        <div class="field">
+          <label for="redirectUrlInput">Redirect URL deste Web App (cole no Supabase)</label>
+          <div class="input-with-btn">
+            <input id="redirectUrlInput" type="text" readonly />
+            <button type="button" id="copyRedirectBtn" class="mini-btn">Copiar</button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" id="cancelSettingsBtn" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Config</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="supabase-client.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

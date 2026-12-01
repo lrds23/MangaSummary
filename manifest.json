@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Leituras & Capítulos — Mangá e HQ Tracker",
+  "short_name": "Leituras HQ",
+  "version": "1.0.0",
+  "description": "Guarde links, capítulos e metadados (tipo, publicadora, autor, gêneros) de mangás, manhwas, manhuas e HQs extraindo automaticamente os dados do site.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "identity"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Salvar ou ver leituras",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

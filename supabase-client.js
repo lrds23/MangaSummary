@@ -1,0 +1,375 @@
+(() => {
+  const isExtension =
+    typeof chrome !== 'undefined' &&
+    typeof chrome.storage !== 'undefined' &&
+    typeof chrome.storage.local !== 'undefined';
+
+  const CONFIG_KEY = 'supabase_config';
+  const SESSION_KEY = 'supabase_session';
+  const PENDING_DELETES_KEY = 'pending_deletes';
+
+  const storageGet = async (key) => {
+    if (isExtension) {
+      const res = await chrome.storage.local.get(key);
+      return res[key] ?? null;
+    }
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const storageSet = async (key, val) => {
+    if (isExtension) {
+      await chrome.storage.local.set({ [key]: val });
+      return;
+    }
+    if (val === null || val === undefined) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(val));
+    }
+  };
+
+  const getConfig = async () => {
+    const saved = await storageGet(CONFIG_KEY);
+    const fallback = window.APP_CONFIG || {};
+    const url = ((saved && saved.url) || fallback.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const anonKey = ((saved && saved.anonKey) || fallback.SUPABASE_ANON_KEY || '').trim();
+    return { url, anonKey, isConfigured: Boolean(url && anonKey) };
+  };
+
+  const saveConfig = async (url, anonKey) => {
+    await storageSet(CONFIG_KEY, {
+      url: (url || '').trim().replace(/\/+$/, ''),
+      anonKey: (anonKey || '').trim()
+    });
+  };
+
+  const getSession = async () => storageGet(SESSION_KEY);
+  const saveSession = async (session) => storageSet(SESSION_KEY, session);
+
+  const getPendingDeletes = async () => (await storageGet(PENDING_DELETES_KEY)) || [];
+  const savePendingDeletes = async (ids) => storageSet(PENDING_DELETES_KEY, ids);
+
+  const addPendingDelete = async (id) => {
+    const ids = await getPendingDeletes();
+    if (!ids.includes(id)) {
+      ids.push(id);
+      await savePendingDeletes(ids);
+    }
+  };
+
+  const parseHashParams = (hashOrUrl) => {
+    const idx = hashOrUrl.indexOf('#');
+    const hash = idx >= 0 ? hashOrUrl.slice(idx + 1) : hashOrUrl;
+    const params = new URLSearchParams(hash);
+    const access_token = params.get('access_token');
+    if (!access_token) return null;
+    const refresh_token = params.get('refresh_token') || '';
+    const expires_in = parseInt(params.get('expires_in') || '3600', 10);
+    return {
+      access_token,
+      refresh_token,
+      expires_at: Date.now() + expires_in * 1000
+    };
+  };
+
+  const fetchUser = async (url, anonKey, accessToken) => {
+    const res = await fetch(`${url}/auth/v1/user`, {
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${accessToken}`
+      }
+    });
+    if (!res.ok) throw new Error('Falha ao obter usuário');
+    return res.json();
+  };
+
+  const ensureValidSession = async () => {
+    const cfg = await getConfig();
+    if (!cfg.isConfigured) return null;
+    let session = await getSession();
+    if (!session || !session.access_token) return null;
+
+    if (session.expires_at && Date.now() > session.expires_at - 60000) {
+      if (!session.refresh_token) {
+        await saveSession(null);
+        return null;
+      }
+      const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: {
+          apikey: cfg.anonKey,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ refresh_token: session.refresh_token })
+      });
+      if (!res.ok) {
+        await saveSession(null);
+        return null;
+      }
+      const data = await res.json();
+      session = {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || session.refresh_token,
+        expires_at: Date.now() + (data.expires_in || 3600) * 1000,
+        user: data.user || session.user
+      };
+      await saveSession(session);
+    }
+    return { cfg, session };
+  };
+
+  const getRedirectUrl = () => {
+    if (isExtension && chrome.identity && chrome.identity.getRedirectURL) {
+      return chrome.identity.getRedirectURL();
+    }
+    return window.location.origin + window.location.pathname;
+  };
+
+  const signInWithGoogle = async () => {
+    const cfg = await getConfig();
+    if (!cfg.isConfigured) {
+      throw new Error('Configure a URL e Anon Key do Supabase primeiro.');
+    }
+
+    const redirectTo = getRedirectUrl();
+    const authUrl = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+
+    if (isExtension && chrome.identity && chrome.identity.launchWebAuthFlow) {
+      const responseUrl = await new Promise((resolve, reject) => {
+        chrome.identity.launchWebAuthFlow({ url: authUrl, interactive: true }, (cbUrl) => {
+          if (chrome.runtime.lastError || !cbUrl) {
+            reject(new Error(chrome.runtime.lastError?.message || 'Login cancelado'));
+            return;
+          }
+          resolve(cbUrl);
+        });
+      });
+
+      const parsed = parseHashParams(responseUrl);
+      if (!parsed) throw new Error('Token não retornado pelo Google/Supabase.');
+      const user = await fetchUser(cfg.url, cfg.anonKey, parsed.access_token);
+      const session = { ...parsed, user };
+      await saveSession(session);
+      return session;
+    }
+
+    // Web / PWA: redirect in same window
+    window.location.href = authUrl;
+    return null;
+  };
+
+  const handleWebOAuthCallback = async () => {
+    if (isExtension || !window.location.hash) return null;
+    const parsed = parseHashParams(window.location.hash);
+    if (!parsed) return null;
+
+    const cfg = await getConfig();
+    if (!cfg.isConfigured) return null;
+
+    const user = await fetchUser(cfg.url, cfg.anonKey, parsed.access_token);
+    const session = { ...parsed, user };
+    await saveSession(session);
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    return session;
+  };
+
+  const signOut = async () => {
+    const ctx = await ensureValidSession();
+    if (ctx) {
+      try {
+        await fetch(`${ctx.cfg.url}/auth/v1/logout`, {
+          method: 'POST',
+          headers: {
+            apikey: ctx.cfg.anonKey,
+            Authorization: `Bearer ${ctx.session.access_token}`
+          }
+        });
+      } catch {
+        // Ignore network errors on logout
+      }
+    }
+    await saveSession(null);
+  };
+
+  // Row mappers
+  const toDbRow = (item, userId) => ({
+    id: item.id,
+    user_id: userId,
+    title: item.title,
+    chapter: item.chapter || '',
+    type: item.type || 'Mangá',
+    url: item.url,
+    publisher: item.publisher || '',
+    status: item.status || 'Lendo',
+    author: item.author || '',
+    genres: item.genres || '',
+    cover_url: item.coverUrl || '',
+    notes: item.notes || '',
+    created_at: item.createdAt || Date.now(),
+    updated_at: item.updatedAt || Date.now()
+  });
+
+  const fromDbRow = (row) => ({
+    id: row.id,
+    title: row.title,
+    chapter: row.chapter || '',
+    type: row.type || 'Mangá',
+    url: row.url,
+    publisher: row.publisher || '',
+    status: row.status || 'Lendo',
+    author: row.author || '',
+    genres: row.genres || '',
+    coverUrl: row.cover_url || '',
+    notes: row.notes || '',
+    createdAt: Number(row.created_at) || Date.now(),
+    updatedAt: Number(row.updated_at) || Date.now()
+  });
+
+  const upsertReading = async (item) => {
+    const ctx = await ensureValidSession();
+    if (!ctx) return false;
+    const userId = ctx.session.user?.id;
+    if (!userId) return false;
+
+    const res = await fetch(`${ctx.cfg.url}/rest/v1/readings`, {
+      method: 'POST',
+      headers: {
+        apikey: ctx.cfg.anonKey,
+        Authorization: `Bearer ${ctx.session.access_token}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify(toDbRow(item, userId))
+    });
+    if (!res.ok) throw new Error('Erro ao salvar na nuvem');
+    return true;
+  };
+
+  const upsertBatch = async (items) => {
+    if (!items.length) return true;
+    const ctx = await ensureValidSession();
+    if (!ctx) return false;
+    const userId = ctx.session.user?.id;
+    if (!userId) return false;
+
+    const rows = items.map((it) => toDbRow(it, userId));
+    const res = await fetch(`${ctx.cfg.url}/rest/v1/readings`, {
+      method: 'POST',
+      headers: {
+        apikey: ctx.cfg.anonKey,
+        Authorization: `Bearer ${ctx.session.access_token}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify(rows)
+    });
+    if (!res.ok) throw new Error('Erro ao sincronizar lote');
+    return true;
+  };
+
+  const deleteReading = async (id) => {
+    const ctx = await ensureValidSession();
+    if (!ctx) {
+      await addPendingDelete(id);
+      return false;
+    }
+    const res = await fetch(`${ctx.cfg.url}/rest/v1/readings?id=eq.${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: {
+        apikey: ctx.cfg.anonKey,
+        Authorization: `Bearer ${ctx.session.access_token}`
+      }
+    });
+    if (!res.ok) {
+      await addPendingDelete(id);
+      return false;
+    }
+    return true;
+  };
+
+  const syncReadings = async (localReadings) => {
+    const ctx = await ensureValidSession();
+    if (!ctx) return { synced: false, readings: localReadings };
+
+    // 1. Flush pending deletes
+    const pendingDeletes = await getPendingDeletes();
+    if (pendingDeletes.length > 0) {
+      const remaining = [];
+      for (const id of pendingDeletes) {
+        const res = await fetch(`${ctx.cfg.url}/rest/v1/readings?id=eq.${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: {
+            apikey: ctx.cfg.anonKey,
+            Authorization: `Bearer ${ctx.session.access_token}`
+          }
+        });
+        if (!res.ok) remaining.push(id);
+      }
+      await savePendingDeletes(remaining);
+    }
+
+    // 2. Fetch remote
+    const res = await fetch(`${ctx.cfg.url}/rest/v1/readings?select=*&order=updated_at.desc`, {
+      headers: {
+        apikey: ctx.cfg.anonKey,
+        Authorization: `Bearer ${ctx.session.access_token}`
+      }
+    });
+    if (!res.ok) throw new Error('Falha ao buscar leituras da nuvem');
+    const remoteRows = await res.json();
+    const remoteMap = new Map(remoteRows.map((r) => [r.id, fromDbRow(r)]));
+
+    // 3. Merge local & remote by ID (newest updatedAt wins)
+    const pendingDeleteSet = new Set(await getPendingDeletes());
+    const mergedMap = new Map();
+    const toPush = [];
+
+    for (const [id, remoteItem] of remoteMap.entries()) {
+      if (!pendingDeleteSet.has(id)) {
+        mergedMap.set(id, remoteItem);
+      }
+    }
+
+    for (const localItem of localReadings) {
+      if (pendingDeleteSet.has(localItem.id)) continue;
+      const remoteItem = mergedMap.get(localItem.id);
+      if (!remoteItem) {
+        mergedMap.set(localItem.id, localItem);
+        toPush.push(localItem);
+      } else if ((localItem.updatedAt || 0) > (remoteItem.updatedAt || 0)) {
+        mergedMap.set(localItem.id, localItem);
+        toPush.push(localItem);
+      }
+    }
+
+    if (toPush.length > 0) {
+      await upsertBatch(toPush);
+    }
+
+    const merged = Array.from(mergedMap.values()).sort(
+      (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+    );
+
+    return { synced: true, readings: merged };
+  };
+
+  window.SupabaseSync = {
+    getConfig,
+    saveConfig,
+    getSession,
+    ensureValidSession,
+    getRedirectUrl,
+    signInWithGoogle,
+    handleWebOAuthCallback,
+    signOut,
+    upsertReading,
+    upsertBatch,
+    deleteReading,
+    syncReadings
+  };
+})();

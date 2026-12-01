@@ -1,0 +1,23 @@
+{
+  "name": "Leituras HQ — Mangá e HQ Tracker",
+  "short_name": "Leituras HQ",
+  "description": "Sua lista sincronizada de mangás, manhwas, manhuas, webtoons e HQs.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1117",
+  "theme_color": "#7c5cff",
+  "icons": [
+    {
+      "src": "icons/icon48.png",
+      "sizes": "48x48",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon128.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
