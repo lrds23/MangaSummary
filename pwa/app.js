@@ -421,6 +421,30 @@
         subDiv.textContent = [item.author, item.genres].filter(Boolean).join(' • ');
         bodyDiv.appendChild(subDiv);
       }
+
+      const quickLinks = document.createElement('div');
+      quickLinks.className = 'card-quick-links';
+
+      const seriesHref = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(item.url) : item.url;
+      const seriesBtn = document.createElement('a');
+      seriesBtn.className = 'card-link-btn';
+      seriesBtn.href = seriesHref;
+      seriesBtn.target = '_blank';
+      seriesBtn.rel = 'noopener noreferrer';
+      seriesBtn.textContent = '🏠 Obra';
+      seriesBtn.title = 'Abrir página inicial do mangá';
+      quickLinks.appendChild(seriesBtn);
+
+      const chapLinkBtn = document.createElement('a');
+      chapLinkBtn.className = 'card-link-btn';
+      chapLinkBtn.href = cardHref;
+      chapLinkBtn.target = '_blank';
+      chapLinkBtn.rel = 'noopener noreferrer';
+      chapLinkBtn.textContent = item.chapter ? `📖 Cap. ${item.chapter}` : '📖 Ler';
+      chapLinkBtn.title = 'Abrir capítulo salvo';
+      quickLinks.appendChild(chapLinkBtn);
+
+      bodyDiv.appendChild(quickLinks);
       card.appendChild(bodyDiv);
 
       const actionsDiv = document.createElement('div');

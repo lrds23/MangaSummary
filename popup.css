@@ -1050,3 +1050,15 @@ textarea {
   height: 15px;
   accent-color: var(--accent);
 }
+
+.quick-links-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.quick-link-btn {
+  padding: 6px 8px;
+  font-size: 11px;
+  text-align: center;
+}

@@ -38,6 +38,8 @@
 
   const decChapterBtn = $('decChapterBtn');
   const incChapterBtn = $('incChapterBtn');
+  const openSeriesUrlBtn = $('openSeriesUrlBtn');
+  const openChapterUrlBtn = $('openChapterUrlBtn');
   const copyUrlBtn = $('copyUrlBtn');
   const resetBtn = $('resetBtn');
   const saveBtn = $('saveBtn');
@@ -667,6 +669,25 @@
 
   decChapterBtn.addEventListener('click', () => stepChapter(-1));
   incChapterBtn.addEventListener('click', () => stepChapter(1));
+
+  openSeriesUrlBtn.addEventListener('click', () => {
+    const raw = urlInput.value.trim();
+    if (!raw) return showToast('Nenhuma URL informada.');
+    const target = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(raw) : raw;
+    chrome.tabs.create({ url: target });
+  });
+
+  openChapterUrlBtn.addEventListener('click', async () => {
+    const raw = urlInput.value.trim();
+    if (!raw) return showToast('Nenhuma URL informada.');
+    const chap = chapterInput.value.trim();
+    let target = raw;
+    if (chap && globalThis.SiteRules) {
+      const rule = await globalThis.SiteRules.getRuleForUrl(raw);
+      target = globalThis.SiteRules.ensureChapterUrl(raw, chap, rule);
+    }
+    chrome.tabs.create({ url: target });
+  });
 
   coverUrlInput.addEventListener('input', () => {
     updateCoverPreview(coverUrlInput.value.trim());
