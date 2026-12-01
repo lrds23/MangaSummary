@@ -1,4 +1,4 @@
-importScripts('logger.js');
+importScripts('logger.js', 'site-rules.js', 'search-engines.js');
 
 const CONFIG_KEY = 'supabase_config';
 const SESSION_KEY = 'supabase_session';
@@ -26,12 +26,14 @@ const isNonReadingPage = (rawUrl) => {
   try {
     const u = new URL(rawUrl);
     const path = u.pathname.replace(/\/+$/, '') || '/';
-    const hasChapterQuery = /[?&](?:chapter|cap|ch|ep|episode)=/i.test(u.search);
-    if (path === '/' && !hasChapterQuery) return true;
+    const hasHashRoute = /^#\/.+/.test(u.hash || '');
+    const hasQuery = Boolean(u.search && u.search.length > 1);
+    if (path === '/' && !hasQuery && !hasHashRoute) return true;
     if (
-      /^\/(?:home|index(?:\.html?)?|latest|popular|trending|updates|genres?|tags?|search|login|register|signup|account|profile|bookmarks?|library|history|about|contact|dmca|privacy|terms)$/i.test(
+      /^\/(?:home|index(?:\.html?)?|latest|popular|trending|updates|comics|series|manga|manhwa|manhua|webtoons?|genres?|tags?|search|login|register|signup|account|profile|bookmarks?|library|history|about|contact|dmca|privacy|terms)$/i.test(
         path
-      )
+      ) &&
+      !hasQuery
     ) {
       return true;
     }
@@ -159,6 +161,14 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
   ]);
   const autoDomains = Array.isArray(stored[AUTO_DOMAINS_KEY]) ? stored[AUTO_DOMAINS_KEY] : [];
   const ignoredDomains = Array.isArray(stored[IGNORED_DOMAINS_KEY]) ? stored[IGNORED_DOMAINS_KEY] : [];
+  const existingReadings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+
+  // Auto-capture search URL pattern when user searches on a saved/tracked reading site
+  const readingHosts = existingReadings.map((r) => getHostname(r.url)).filter(Boolean);
+  const knownHosts = Array.from(new Set([...autoDomains, ...readingHosts]));
+  if (knownHosts.includes(host)) {
+    globalThis.SearchEngines.captureFromUrl(tabUrl, knownHosts).catch(() => {});
+  }
 
   if (!autoDomains.includes(host)) {
     if (
@@ -177,6 +187,17 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
   await new Promise((r) => setTimeout(r, 1200));
 
   try {
+    const rule = await globalThis.SiteRules.getRuleForUrl(tabUrl);
+    if (rule && rule.regex) {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        func: (r) => {
+          globalThis.__MANGA_SITE_RULE__ = r;
+        },
+        args: [rule.regex]
+      });
+    }
+
     const results = await chrome.scripting.executeScript({
       target: { tabId },
       files: ['extractor.js']
@@ -184,11 +205,15 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
     const data = results && results[0] && results[0].result;
     if (!data || !data.title || !data.chapter) return;
 
+    await globalThis.SiteRules.learnFromUrl(data.url || tabUrl, data.chapter);
+    await globalThis.SearchEngines.registerFromReadingUrl(data.url || tabUrl);
+
     const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
-    const normTitle = normalizeText(data.title);
-    const idx = readings.findIndex(
-      (r) => r.url === data.url || (normTitle && normalizeText(r.title) === normTitle)
-    );
+    const matched = globalThis.SiteRules.findMatchingReading(readings, {
+      url: data.url || tabUrl,
+      title: data.title
+    });
+    const idx = matched ? readings.findIndex((r) => r.id === matched.id) : -1;
 
     const now = Date.now();
     let savedItem;
@@ -236,7 +261,10 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
 
     await pushItemToSupabase(savedItem);
   } catch (err) {
-    await globalThis.AppLogger.logError('background:autoTrack', err, tabUrl);
+    const msg = err?.message || '';
+    if (!msg.includes('No tab with id')) {
+      await globalThis.AppLogger.logError('background:autoTrack', err, tabUrl);
+    }
   }
 };
 

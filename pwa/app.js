@@ -27,6 +27,23 @@
   const importJsonBtn = $('importJsonBtn');
   const importFileInput = $('importFileInput');
 
+  // Tabs & Search Engines Elements
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  const tabPanels = document.querySelectorAll('.tab-panel');
+  const enginesCountBadge = $('enginesCountBadge');
+  const multiSearchForm = $('multiSearchForm');
+  const multiSearchInput = $('multiSearchInput');
+  const enginesList = $('enginesList');
+  const enginesEmptyState = $('enginesEmptyState');
+  const engineFormDetails = $('engineFormDetails');
+  const engineForm = $('engineForm');
+  const engineIdInput = $('engineIdInput');
+  const engineNameInput = $('engineNameInput');
+  const engineTemplateInput = $('engineTemplateInput');
+  const insertPlaceholderBtn = $('insertPlaceholderBtn');
+  const cancelEngineBtn = $('cancelEngineBtn');
+  const saveEngineBtn = $('saveEngineBtn');
+
   // Edit Modal Elements
   const editModal = $('editModal');
   const editModalTitle = $('editModalTitle');
@@ -225,6 +242,10 @@
     saveReadings();
     renderList();
     closeEditModal();
+    if (globalThis.SearchEngines) {
+      await globalThis.SearchEngines.registerFromReadingUrl(entry.url);
+      await renderEngines();
+    }
     syncCloudAction(() => window.SupabaseSync.upsertReading(entry), 'pwa:autoUpsert');
   });
 
@@ -514,6 +535,164 @@
     }
   });
 
+  // Tabs
+  const switchTab = (tabName) => {
+    tabBtns.forEach((btn) => {
+      const isTarget = btn.dataset.tab === tabName;
+      btn.classList.toggle('active', isTarget);
+      btn.setAttribute('aria-selected', String(isTarget));
+    });
+    tabPanels.forEach((panel) => {
+      panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+    });
+    if (tabName === 'search') renderEngines();
+  };
+
+  tabBtns.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+  // Search Engines
+  const resetEngineForm = () => {
+    engineIdInput.value = '';
+    engineNameInput.value = '';
+    engineTemplateInput.value = '';
+    saveEngineBtn.textContent = 'Salvar Site';
+  };
+
+  const renderEngines = async () => {
+    if (!globalThis.SearchEngines) return;
+    const engines = await globalThis.SearchEngines.getEngines();
+    enginesCountBadge.textContent = String(engines.length);
+    enginesList.innerHTML = '';
+
+    if (!engines.length) {
+      enginesEmptyState.classList.remove('hidden');
+      return;
+    }
+    enginesEmptyState.classList.add('hidden');
+
+    const frag = document.createDocumentFragment();
+    for (const eng of engines) {
+      const card = document.createElement('div');
+      card.className = 'engine-card';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'engine-check';
+      cb.checked = eng.enabled !== false;
+      cb.addEventListener('change', async () => {
+        await globalThis.SearchEngines.toggleEngine(eng.id, cb.checked);
+      });
+      card.appendChild(cb);
+
+      const info = document.createElement('div');
+      info.className = 'engine-info';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'engine-name';
+      nameEl.textContent = eng.name || eng.host;
+      const urlEl = document.createElement('span');
+      urlEl.className = 'engine-url';
+      urlEl.textContent = eng.template;
+      info.appendChild(nameEl);
+      info.appendChild(urlEl);
+      card.appendChild(info);
+
+      const actions = document.createElement('div');
+      actions.className = 'engine-actions';
+
+      const goBtn = document.createElement('button');
+      goBtn.type = 'button';
+      goBtn.className = 'small-icon-btn';
+      goBtn.textContent = '🔎';
+      goBtn.title = `Buscar apenas em ${eng.name || eng.host}`;
+      goBtn.addEventListener('click', () => {
+        const term = multiSearchInput.value.trim();
+        if (!term) {
+          multiSearchInput.focus();
+          return showToast('Digite um termo para buscar.');
+        }
+        const targetUrl = globalThis.SearchEngines.buildSearchUrl(eng.template, term);
+        if (targetUrl) window.open(targetUrl, '_blank', 'noopener');
+      });
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'small-icon-btn';
+      editBtn.textContent = '✏️';
+      editBtn.addEventListener('click', () => {
+        engineIdInput.value = eng.id;
+        engineNameInput.value = eng.name || '';
+        engineTemplateInput.value = eng.template || '';
+        saveEngineBtn.textContent = 'Atualizar Site';
+        engineFormDetails.open = true;
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'small-icon-btn';
+      delBtn.textContent = '🗑️';
+      delBtn.addEventListener('click', async () => {
+        await globalThis.SearchEngines.removeEngine(eng.id);
+        await renderEngines();
+        showToast('Site removido.');
+      });
+
+      actions.appendChild(goBtn);
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      card.appendChild(actions);
+      frag.appendChild(card);
+    }
+    enginesList.appendChild(frag);
+  };
+
+  insertPlaceholderBtn.addEventListener('click', () => {
+    const ph = globalThis.SearchEngines.PLACEHOLDER;
+    if (!engineTemplateInput.value.includes(ph)) {
+      engineTemplateInput.value += ph;
+    }
+    engineTemplateInput.focus();
+  });
+
+  cancelEngineBtn.addEventListener('click', resetEngineForm);
+
+  engineForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = engineNameInput.value.trim();
+    const template = engineTemplateInput.value.trim();
+    if (!name || !template) return;
+
+    await globalThis.SearchEngines.upsertEngine({
+      id: engineIdInput.value.trim() || undefined,
+      name,
+      template
+    });
+    resetEngineForm();
+    engineFormDetails.open = false;
+    await renderEngines();
+    showToast('Site de busca salvo!');
+  });
+
+  multiSearchForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const term = multiSearchInput.value.trim();
+    if (!term) return;
+    const engines = await globalThis.SearchEngines.getEngines();
+    const active = engines.filter((eng) => eng.enabled !== false && eng.template);
+    if (!active.length) return showToast('Marque ou cadastre ao menos um site.');
+
+    let blocked = false;
+    for (const eng of active) {
+      const targetUrl = globalThis.SearchEngines.buildSearchUrl(eng.template, term);
+      if (targetUrl) {
+        const win = window.open(targetUrl, '_blank', 'noopener');
+        if (!win) blocked = true;
+      }
+    }
+    if (blocked) {
+      showToast('Navegador bloqueou múltiplas abas — libere pop-ups para este site.');
+    }
+  });
+
   // Register Service Worker
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -522,6 +701,12 @@
   // Init
   const init = async () => {
     loadReadings();
+    if (globalThis.SearchEngines) {
+      for (const r of readings) {
+        await globalThis.SearchEngines.registerFromReadingUrl(r.url);
+      }
+      await renderEngines();
+    }
     renderList();
     try {
       await window.SupabaseSync.handleWebOAuthCallback();
@@ -530,6 +715,12 @@
     }
     await updateSyncUI();
     await runCloudSync(true);
+    if (globalThis.SearchEngines) {
+      for (const r of readings) {
+        await globalThis.SearchEngines.registerFromReadingUrl(r.url);
+      }
+      await renderEngines();
+    }
   };
 
   init();

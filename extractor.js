@@ -116,6 +116,20 @@
     }
   });
 
+  // Generic modern 2-child key/value blocks (Tailwind / Next.js / React reader sites)
+  const KNOWN_META_LABELS =
+    /^(?:type|tipo|format|formato|origin|pa[ií]s|status|author|autor|artist|artista|writer|roteirista|publisher|publicadora|editora|serialization|revista|magazine|studio|est[uú]dio|scan|scanlator|genres?|g[êe]neros?|tags?|released|lan[çc]amento)$/i;
+
+  document.querySelectorAll('div, li').forEach((el) => {
+    if (el.children.length === 2) {
+      const k = cleanText(el.children[0].textContent).replace(/[:：]$/, '');
+      if (k && k.length <= 28 && KNOWN_META_LABELS.test(k)) {
+        const v = cleanText(el.children[1].textContent);
+        if (v && v.length <= 200) addInfoPair(k, v);
+      }
+    }
+  });
+
   const getFromInfoMap = (keys) => {
     for (const k of keys) {
       for (const [mapKey, mapVal] of Object.entries(infoMap)) {
@@ -129,6 +143,17 @@
 
   // 1. Extract Chapter
   const extractChapter = () => {
+    // 0. Check learned per-site URL rule first, if injected
+    if (globalThis.__MANGA_SITE_RULE__) {
+      try {
+        const learnedRe = new RegExp(globalThis.__MANGA_SITE_RULE__, 'i');
+        const m = url.match(learnedRe);
+        if (m && m[1]) return m[1].replace(',', '.');
+      } catch {
+        // Ignore invalid regex
+      }
+    }
+
     // Check active select option first (very accurate on reader pages)
     const selectSelectors = [
       'select[class*="chapter"] option:checked',
@@ -351,25 +376,52 @@
 
   // 6. Extract Genres
   const extractGenres = () => {
-    const genreEls = document.querySelectorAll(
-      '.genres-content a, .mgen a, [class*="genre"] a, a[href*="/genre/"], a[href*="/genres/"]'
-    );
     const set = new Set();
-    genreEls.forEach((el) => {
-      const txt = cleanText(el.textContent);
-      if (txt && txt.length < 30 && !/^(more|ver mais|\+)$/i.test(txt)) {
+    const addGenreCandidate = (raw) => {
+      const txt = cleanText(raw);
+      if (
+        txt &&
+        txt.length >= 2 &&
+        txt.length < 32 &&
+        !/^(more|ver mais|\+|genres?|g[êe]neros?|tags?|all|todos)$/i.test(txt)
+      ) {
         set.add(txt);
       }
-    });
+    };
+
+    const genreEls = document.querySelectorAll(
+      '.genres-content a, .mgen a, [class*="genre"] a, [class*="genre"] button, [class*="genre"] span, [class*="tag"] a, [rel="tag"], a[href*="/genre/"], a[href*="/genres/"], a[href*="genre="], a[href*="genres="], a[href*="/tag/"]'
+    );
+    genreEls.forEach((el) => addGenreCandidate(el.textContent));
+
+    // Look for a heading/label "Genres" / "Gêneros" and read chips from its sibling or parent container
+    if (set.size === 0) {
+      const labelNodes = document.querySelectorAll('h2, h3, h4, h5, span, p, strong, b, label');
+      for (const node of labelNodes) {
+        const txt = cleanText(node.textContent).replace(/[:：]$/, '');
+        if (/^(?:genres?|g[êe]neros?|tags?)$/i.test(txt)) {
+          const container = node.nextElementSibling || node.parentElement;
+          if (container) {
+            container.querySelectorAll('a, button, span').forEach((chip) => {
+              if (chip !== node && chip.children.length === 0) {
+                addGenreCandidate(chip.textContent);
+              }
+            });
+          }
+          if (set.size > 0) break;
+        }
+      }
+    }
+
     if (set.size > 0) {
-      return Array.from(set).slice(0, 6).join(', ');
+      return Array.from(set).slice(0, 8).join(', ');
     }
 
     const infoGenres = getFromInfoMap(['genre', 'genres', 'gênero', 'gêneros', 'genero', 'generos', 'tags']);
     if (infoGenres) return infoGenres;
 
     if (primaryLd && primaryLd.genre) {
-      if (Array.isArray(primaryLd.genre)) return primaryLd.genre.slice(0, 6).join(', ');
+      if (Array.isArray(primaryLd.genre)) return primaryLd.genre.slice(0, 8).join(', ');
       if (typeof primaryLd.genre === 'string') return cleanText(primaryLd.genre);
     }
     return '';
@@ -378,24 +430,59 @@
   const genres = extractGenres();
 
   // 7. Extract Cover Image
-  const extractCover = () => {
-    const ogImg = getMeta(['meta[property="og:image"]', 'meta[name="twitter:image"]']);
-    if (ogImg && /^https?:\/\//i.test(ogImg)) return ogImg;
+  const isBadCoverUrl = (src) => {
+    if (!src || /^data:/i.test(src) || /\.svg(?:\?|$)/i.test(src)) return true;
+    return /(?:logo|favicon|avatar|badge|discord|patreon|paypal|ko-fi|banner|placeholder|default[-_]?og)/i.test(
+      src
+    );
+  };
 
+  const resolveUrl = (src) => {
+    try {
+      return new URL(src, window.location.href).href;
+    } catch {
+      return '';
+    }
+  };
+
+  const extractCover = () => {
+    // 1. Prefer explicit cover/poster DOM elements on series pages
     const imgSelectors = [
       '.summary_image img',
       '.thumb img',
       '.series-thumb img',
       '.manga-cover img',
-      'img[itemprop="image"]'
+      'img[itemprop="image"]',
+      'img[alt*="poster" i]',
+      'img[alt*="cover" i]'
     ];
     for (const sel of imgSelectors) {
       const img = document.querySelector(sel);
       if (img) {
-        const src = img.getAttribute('data-src') || img.getAttribute('src');
-        if (src && /^https?:\/\//i.test(src)) return src;
+        const rawSrc = img.getAttribute('data-src') || img.getAttribute('src');
+        const resolved = resolveUrl(rawSrc);
+        if (resolved && /^https?:\/\//i.test(resolved) && !isBadCoverUrl(resolved)) {
+          return resolved;
+        }
       }
     }
+
+    // 2. JSON-LD image
+    if (primaryLd && primaryLd.image) {
+      const ldImg = typeof primaryLd.image === 'string' ? primaryLd.image : primaryLd.image?.url;
+      const resolved = resolveUrl(ldImg);
+      if (resolved && /^https?:\/\//i.test(resolved) && !isBadCoverUrl(resolved)) {
+        return resolved;
+      }
+    }
+
+    // 3. Fallback to og:image / twitter:image (filtering out site-wide logos/banners)
+    const ogImg = getMeta(['meta[property="og:image"]', 'meta[name="twitter:image"]']);
+    const resolvedOg = resolveUrl(ogImg);
+    if (resolvedOg && /^https?:\/\//i.test(resolvedOg) && !isBadCoverUrl(resolvedOg)) {
+      return resolvedOg;
+    }
+
     return '';
   };
 
