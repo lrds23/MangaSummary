@@ -128,12 +128,18 @@ body.full-page .app {
   min-height: 540px;
 }
 
-/* Header */
+/* Header + Sync Sticky Wrapper */
+.sticky-top {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+}
+
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
+  padding: 8px 14px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -145,13 +151,13 @@ body.full-page .app {
 }
 
 .brand-icon {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 7px;
 }
 
 .brand-title {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -170,11 +176,11 @@ body.full-page .app {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text);
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -762,7 +768,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 14px;
+  padding: 5px 14px;
   background: #141720;
   border-bottom: 1px solid var(--border);
   font-size: 11px;

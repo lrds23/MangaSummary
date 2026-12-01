@@ -8,39 +8,41 @@
 </head>
 <body>
   <div class="app">
-    <header class="header">
-      <div class="brand">
-        <img src="icons/icon48.png" alt="" class="brand-icon" />
-        <div>
-          <h1 class="brand-title">Leituras HQ</h1>
-          <p class="brand-sub">Mangás, Manhwas, Manhuas &amp; HQs</p>
+    <div class="sticky-top">
+      <header class="header">
+        <div class="brand">
+          <img src="icons/icon48.png" alt="" class="brand-icon" />
+          <div>
+            <h1 class="brand-title">Leituras HQ</h1>
+            <p class="brand-sub">Mangás, Manhwas, Manhuas &amp; HQs</p>
+          </div>
         </div>
-      </div>
-      <div class="header-actions">
-        <button id="themeToggleBtn" class="icon-btn" title="Alternar tema claro/escuro" type="button">
-          ☀️
-        </button>
-        <button id="reExtractBtn" class="icon-btn" title="Re-extrair dados da aba atual" type="button">
-          ↻
-        </button>
-        <button id="openFullTabBtn" class="icon-btn" title="Abrir em aba inteira" type="button">
-          ⤢
-        </button>
-        <button id="settingsBtn" class="icon-btn" title="Configurar Supabase e Sincronização" type="button">
-          ⚙
-        </button>
-      </div>
-    </header>
+        <div class="header-actions">
+          <button id="themeToggleBtn" class="icon-btn" title="Alternar tema claro/escuro" type="button">
+            ☀️
+          </button>
+          <button id="reExtractBtn" class="icon-btn" title="Re-extrair dados da aba atual" type="button">
+            ↻
+          </button>
+          <button id="openFullTabBtn" class="icon-btn" title="Abrir em aba inteira" type="button">
+            ⤢
+          </button>
+          <button id="settingsBtn" class="icon-btn" title="Configurar Supabase e Sincronização" type="button">
+            ⚙
+          </button>
+        </div>
+      </header>
 
-    <div class="sync-bar" id="syncBar">
-      <div class="sync-info">
-        <span id="syncDot" class="sync-dot offline"></span>
-        <span id="syncStatusText" class="sync-text">Modo local</span>
-      </div>
-      <div class="sync-actions">
-        <button id="googleLoginBtn" class="sync-btn sync-btn-google" type="button">Entrar com Google</button>
-        <button id="syncNowBtn" class="sync-btn hidden" type="button" title="Sincronizar agora">↻ Sync</button>
-        <button id="logoutBtn" class="sync-btn hidden" type="button">Sair</button>
+      <div class="sync-bar" id="syncBar">
+        <div class="sync-info">
+          <span id="syncDot" class="sync-dot offline"></span>
+          <span id="syncStatusText" class="sync-text">Modo local</span>
+        </div>
+        <div class="sync-actions">
+          <button id="googleLoginBtn" class="sync-btn sync-btn-google" type="button">Entrar com Google</button>
+          <button id="syncNowBtn" class="sync-btn hidden" type="button" title="Sincronizar agora">↻ Sync</button>
+          <button id="logoutBtn" class="sync-btn hidden" type="button">Sair</button>
+        </div>
       </div>
     </div>
 
