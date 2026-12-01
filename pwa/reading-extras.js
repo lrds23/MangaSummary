@@ -245,7 +245,8 @@
       lines.push(`## ${status} (${items.length})`, '');
       for (const it of items) {
         const fav = it.isFavorite ? '⭐ ' : '';
-        const stars = it.rating ? ` — ${'★'.repeat(it.rating)}` : '';
+        const ratingNum = Math.max(0, Math.min(5, Math.floor(Number(it.rating) || 0)));
+        const stars = ratingNum > 0 ? ` — ${'★'.repeat(ratingNum)}` : '';
         const chap = it.chapter ? `Cap. ${it.chapter}` : 'Sem cap.';
         const meta = [it.type, it.publisher, it.tags].filter(Boolean).join(' • ');
         lines.push(`- ${fav}[**${it.title}**](${it.url}) — ${chap}${stars}${meta ? ` _(${meta})_` : ''}`);

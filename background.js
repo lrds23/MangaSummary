@@ -126,6 +126,7 @@ const pushItemToSupabase = async (item) => {
       cover_url: item.coverUrl || '',
       notes: item.notes || '',
       tags: item.tags || '',
+      rating: Number(item.rating) || 0,
       is_favorite: Boolean(item.isFavorite),
       history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
       created_at: item.createdAt || Date.now(),
@@ -618,7 +619,10 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
     const data = results && results[0] && results[0].result;
     if (!data || !data.title || !data.chapter) return;
 
-    await globalThis.SiteRules.learnFromUrl(data.url || tabUrl, data.chapter);
+    const learnedRule = await globalThis.SiteRules.learnFromUrl(data.url || tabUrl, data.chapter);
+    if (learnedRule) {
+      await chrome.storage.local.set({ rules_updated_at: Date.now() });
+    }
     await globalThis.SearchEngines.registerFromReadingUrl(data.url || tabUrl);
 
     // Re-read fresh readings before mutating to avoid overwriting concurrent changes
@@ -1056,7 +1060,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           readings[i] = savedItem;
         } else {
           if (d.chapter) {
-            await globalThis.SiteRules.learnFromUrl(d.url, d.chapter);
+            const learnedRule = await globalThis.SiteRules.learnFromUrl(d.url, d.chapter);
+            if (learnedRule) {
+              await chrome.storage.local.set({ rules_updated_at: Date.now() });
+            }
           }
           const seriesUrl = globalThis.SiteRules.getSeriesUrl(d.url);
           savedItem = {
@@ -1071,6 +1078,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             genres: d.genres || '',
             coverUrl: d.coverUrl || '',
             notes: '',
+            rating: 0,
             isFavorite: false,
             history:
               d.chapter && globalThis.ReadingExtras?.recordHistory

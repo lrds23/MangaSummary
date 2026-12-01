@@ -500,6 +500,8 @@
               await refreshAutoDomainsUI();
               await refreshSiteRulesUI();
             }
+          } else if (rulesRes.source === 'local' && rulesRes.rules.updatedAt) {
+            await chrome.storage.local.set({ [RULES_UPDATED_AT_KEY]: rulesRes.rules.updatedAt });
           }
           anySynced = true;
         }
@@ -1218,9 +1220,10 @@
 
     const chapterVal = chapterInput.value.trim();
     let finalUrl = url;
+    let learnedRuleFromSubmit = null;
     if (globalThis.SiteRules) {
       if (chapterVal) {
-        await globalThis.SiteRules.learnFromUrl(url, chapterVal);
+        learnedRuleFromSubmit = await globalThis.SiteRules.learnFromUrl(url, chapterVal);
         siteRulesCache = await globalThis.SiteRules.getAllRules();
       }
       finalUrl = globalThis.SiteRules.getSeriesUrl(url);
@@ -1275,9 +1278,8 @@
 
     await saveReadings();
     forceSaveAsNew = false;
-    if (globalThis.SiteRules && entryData.chapter) {
-      const learned = await globalThis.SiteRules.learnFromUrl(entryData.url, entryData.chapter);
-      if (learned) await pushRulesIfEnabled();
+    if (learnedRuleFromSubmit) {
+      await pushRulesIfEnabled();
     }
     if (globalThis.SearchEngines) {
       const reg = await globalThis.SearchEngines.registerFromReadingUrl(entryData.url);

@@ -317,9 +317,13 @@
       if (syncPrefs.syncRules && window.SupabaseSync.syncRulesMetadata) {
         const localRules = getRulesSnapshot();
         const rulesRes = await window.SupabaseSync.syncRulesMetadata(localRules);
-        if (rulesRes.synced && rulesRes.source === 'remote' && rulesRes.rules) {
-          applyRulesSnapshot(rulesRes.rules);
-          renderSearchHistory();
+        if (rulesRes.synced && rulesRes.rules) {
+          if (rulesRes.source === 'remote') {
+            applyRulesSnapshot(rulesRes.rules);
+            renderSearchHistory();
+          } else if (rulesRes.source === 'local' && rulesRes.rules.updatedAt) {
+            localStorage.setItem('rules_updated_at', String(rulesRes.rules.updatedAt));
+          }
           anySynced = true;
         }
       }

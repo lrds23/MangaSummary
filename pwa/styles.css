@@ -1471,10 +1471,17 @@ textarea:focus {
   .tabs,
   .filters,
   .list-footer,
-  .card-actions,
+  .plus-one-btn,
+  .card-btns,
   .card-quick-links,
   .toast {
     display: none !important;
+  }
+
+  .chap-badge {
+    color: #111827 !important;
+    border-color: #d1d5db !important;
+    background: #f3f4f6 !important;
   }
 
   .card {

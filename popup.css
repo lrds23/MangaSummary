@@ -1668,23 +1668,36 @@ textarea {
 @media print {
   body {
     width: 100% !important;
+    max-width: none !important;
     max-height: none !important;
     overflow: visible !important;
     background: #ffffff !important;
     color: #111111 !important;
+    padding: 0 !important;
   }
 
   .sticky-top,
   .tabs,
   .filters,
   .list-footer,
-  .card-actions,
+  .plus-one-btn,
+  .card-btns,
   .toast {
     display: none !important;
   }
 
-  .app {
+  .app,
+  body.full-page .app {
     padding: 0 !important;
+    max-width: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+
+  .chap-badge {
+    color: #111111 !important;
+    border-color: #d1d5db !important;
+    background: #f3f4f6 !important;
   }
 
   .card {

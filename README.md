@@ -14,11 +14,11 @@ Extensão para navegadores Chromium (**Chrome, Edge, Brave, Opera** e navegadore
 
 ### Organização, PWA & Sincronização
 - **PWA Instalável (`pwa/`):** Interface responsiva com barra de navegação inferior no mobile, **Web Share Target** (compartilhe links direto do Chrome Android para salvar no app) e funcionamento offline via Service Worker.
-- **Sincronização com Supabase + Login Google:** Sincronize **Leituras**, **Sites de Busca** e **Aparência** seletivamente entre PC e celular.
-- **Favoritos (`⭐`), Tags e Estatísticas (`📊`):** Fixe obras no topo, organize por tags personalizadas e visualize o resumo da sua biblioteca.
-- **Histórico Geral (`🕒`):** Histórico unificado (até 500 registros por obra) com busca por mangá, capítulo ou data.
+- **Sincronização com Supabase + Login Google:** Sincronize **Leituras**, **Sites de Busca**, **Aparência** e **Regras de URL / Domínios / Histórico de Busca** seletivamente entre PC e celular.
+- **Favoritos (`⭐`), Avaliação (`★ 1–5`), Tags e Estatísticas (`📊`):** Fixe obras no topo, dê notas de 1 a 5 estrelas (com ordenação por nota), organize por tags personalizadas e visualize o resumo da sua biblioteca.
+- **Histórico Geral (`🕒`) & Histórico de Buscas:** Histórico unificado (até 500 registros por obra) com busca por mangá, capítulo ou data, além dos últimos 15 termos pesquisados na aba `Buscar`.
 - **Temas & Ícones Customizáveis:** 4 paletas (**Padrão Roxo**, **Oceano Azul**, **Sépia Leitura**, **Sakura Rosa**) com modos **Claro e Escuro** independentes e ícones personalizáveis.
-- **Exportação, Importação & Backups Automáticos:** Exporte/importe em **JSON**, **CSV**, **XML do MyAnimeList** ou direto pelo **usuário do AniList**, além de snapshots automáticos locais com restauração em 1 clique.
+- **Exportação, Importação & Backups Automáticos:** Exporte/importe em **JSON**, **CSV**, **Markdown (`.md`)**, **PDF / Imprimir**, **XML do MyAnimeList** ou direto pelo **usuário do AniList**, além de snapshots automáticos locais com restauração em 1 clique.
 
 ---
 
