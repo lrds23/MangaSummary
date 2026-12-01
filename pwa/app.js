@@ -10,6 +10,7 @@
     syncOnStartup: true
   };
   let lastActiveTab = 'list';
+  let filterFavOnly = false;
   let toastTimer = null;
 
   const $ = (id) => document.getElementById(id);
@@ -19,7 +20,10 @@
   const addNewBtn = $('addNewBtn');
   const themeToggleBtn = $('themeToggleBtn');
   const settingsBtn = $('settingsBtn');
-  const statusChips = document.querySelectorAll('#statusChips .chip');
+  const statusChips = document.querySelectorAll('#statusChips .chip[data-status]');
+  const filterFavChip = $('filterFavChip');
+  const toggleStatsBtn = $('toggleStatsBtn');
+  const statsPanel = $('statsPanel');
 
   const syncDot = $('syncDot');
   const syncStatusText = $('syncStatusText');
@@ -38,6 +42,15 @@
   const exportCsvBtn = $('exportCsvBtn');
   const importJsonBtn = $('importJsonBtn');
   const importFileInput = $('importFileInput');
+  const importMalBtn = $('importMalBtn');
+  const aniListUserInput = $('aniListUserInput');
+  const importAniListBtn = $('importAniListBtn');
+
+  // History Modal Elements
+  const historyModal = $('historyModal');
+  const historyModalTitle = $('historyModalTitle');
+  const closeHistoryModalBtn = $('closeHistoryModalBtn');
+  const historyList = $('historyList');
 
   // Tabs & Search Engines Elements
   const tabBtns = document.querySelectorAll('.tab-btn');
@@ -370,6 +383,12 @@
     };
 
     const idx = readings.findIndex((r) => r.id === entry.id);
+    const existingHistory = idx >= 0 ? readings[idx].history : [];
+    entry.isFavorite = idx >= 0 ? Boolean(readings[idx].isFavorite) : false;
+    entry.history = globalThis.ReadingExtras
+      ? globalThis.ReadingExtras.recordHistory(existingHistory, entry.chapter, entry.url)
+      : existingHistory || [];
+
     if (idx >= 0) {
       entry.createdAt = readings[idx].createdAt || now;
       readings[idx] = entry;
@@ -572,6 +591,92 @@
     showToast('Desconectado.');
   });
 
+  const renderStats = () => {
+    if (!statsPanel || !globalThis.ReadingExtras) return;
+    const stats = globalThis.ReadingExtras.computeStats(readings);
+    statsPanel.innerHTML = '';
+
+    const grid = document.createElement('div');
+    grid.className = 'stats-grid';
+    const boxes = [
+      { value: stats.total, label: 'Obras' },
+      { value: stats.totalChapters, label: 'Capítulos lidos' },
+      { value: stats.favorites, label: 'Favoritos' }
+    ];
+    for (const b of boxes) {
+      const box = document.createElement('div');
+      box.className = 'stat-box';
+      const val = document.createElement('span');
+      val.className = 'stat-value';
+      val.textContent = String(b.value);
+      const lbl = document.createElement('span');
+      lbl.className = 'stat-label';
+      lbl.textContent = b.label;
+      box.append(val, lbl);
+      grid.appendChild(box);
+    }
+    statsPanel.appendChild(grid);
+
+    const bars = document.createElement('div');
+    bars.className = 'stat-bars';
+    const maxCount = Math.max(1, stats.total);
+    for (const [status, count] of Object.entries(stats.byStatus)) {
+      const row = document.createElement('div');
+      row.className = 'stat-bar-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = status;
+      const track = document.createElement('div');
+      track.className = 'stat-bar-track';
+      const fill = document.createElement('div');
+      fill.className = 'stat-bar-fill';
+      fill.style.width = `${Math.round((count / maxCount) * 100)}%`;
+      track.appendChild(fill);
+      const num = document.createElement('span');
+      num.textContent = String(count);
+      row.append(lbl, track, num);
+      bars.appendChild(row);
+    }
+    statsPanel.appendChild(bars);
+  };
+
+  const openHistoryModal = (item) => {
+    if (!historyModal || !historyList) return;
+    if (historyModalTitle) historyModalTitle.textContent = `Histórico — ${item.title}`;
+    historyList.innerHTML = '';
+    const hist = Array.isArray(item.history) ? item.history : [];
+    if (!hist.length) {
+      const empty = document.createElement('p');
+      empty.className = 'search-hint';
+      empty.textContent = 'Nenhum capítulo registrado ainda.';
+      historyList.appendChild(empty);
+    } else {
+      for (const h of hist) {
+        const row = document.createElement('div');
+        row.className = 'history-item';
+        const left = document.createElement('span');
+        left.className = 'history-chap';
+        left.textContent = `Cap. ${h.chapter}`;
+        const right = document.createElement('span');
+        right.className = 'history-date';
+        right.textContent = h.readAt ? new Date(h.readAt).toLocaleString('pt-BR') : '';
+        row.append(left, right);
+        historyList.appendChild(row);
+      }
+    }
+    historyModal.classList.remove('hidden');
+  };
+
+  const closeHistoryModal = () => {
+    if (historyModal) historyModal.classList.add('hidden');
+  };
+
+  if (closeHistoryModalBtn) closeHistoryModalBtn.addEventListener('click', closeHistoryModal);
+  if (historyModal) {
+    historyModal.addEventListener('click', (e) => {
+      if (e.target === historyModal) closeHistoryModal();
+    });
+  }
+
   // Render List
   const renderList = () => {
     const query = normalizeText(searchInput.value);
@@ -579,8 +684,13 @@
     const fStatus = filterStatus.value;
     const sortMode = sortBy.value;
 
+    if (statsPanel && !statsPanel.classList.contains('hidden')) {
+      renderStats();
+    }
+
     const filtered = readings
       .filter((item) => {
+        if (filterFavOnly && !item.isFavorite) return false;
         if (fType && item.type !== fType) return false;
         if (fStatus && item.status !== fStatus) return false;
         if (query) {
@@ -592,6 +702,8 @@
         return true;
       })
       .sort((a, b) => {
+        const favDiff = (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0);
+        if (favDiff !== 0) return favDiff;
         if (sortMode === 'title') return (a.title || '').localeCompare(b.title || '', 'pt-BR');
         if (sortMode === 'chapter') return (parseFloat(b.chapter) || 0) - (parseFloat(a.chapter) || 0);
         return (b.updatedAt || 0) - (a.updatedAt || 0);
@@ -731,6 +843,9 @@
         const next = Number.isNaN(current) ? 1 : Math.round((current + 1) * 100) / 100;
         item.chapter = String(next);
         item.updatedAt = Date.now();
+        if (globalThis.ReadingExtras) {
+          item.history = globalThis.ReadingExtras.recordHistory(item.history, item.chapter, item.url);
+        }
         saveReadings();
         renderList();
         syncCloudAction(() => window.SupabaseSync.upsertReading(item), 'pwa:plusOneSync');
@@ -741,6 +856,28 @@
 
       const btnsDiv = document.createElement('div');
       btnsDiv.className = 'card-btns';
+
+      const favBtn = document.createElement('button');
+      favBtn.type = 'button';
+      favBtn.className = `fav-btn${item.isFavorite ? ' active' : ''}`;
+      favBtn.textContent = item.isFavorite ? '⭐' : '☆';
+      favBtn.title = item.isFavorite ? 'Remover dos favoritos' : 'Favoritar';
+      favBtn.setAttribute('aria-label', favBtn.title);
+      favBtn.addEventListener('click', () => {
+        item.isFavorite = !item.isFavorite;
+        item.updatedAt = Date.now();
+        saveReadings();
+        renderList();
+        syncCloudAction(() => window.SupabaseSync.upsertReading(item), 'pwa:favSync');
+      });
+
+      const histBtn = document.createElement('button');
+      histBtn.type = 'button';
+      histBtn.className = 'small-icon-btn';
+      histBtn.textContent = '🕒';
+      histBtn.title = 'Histórico de capítulos';
+      histBtn.setAttribute('aria-label', 'Histórico de capítulos');
+      histBtn.addEventListener('click', () => openHistoryModal(item));
 
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
@@ -781,6 +918,8 @@
         });
       });
 
+      btnsDiv.appendChild(favBtn);
+      btnsDiv.appendChild(histBtn);
       btnsDiv.appendChild(editBtn);
       btnsDiv.appendChild(delBtn);
       actionsDiv.appendChild(btnsDiv);
@@ -809,6 +948,22 @@
       renderList();
     });
   });
+
+  if (filterFavChip) {
+    filterFavChip.addEventListener('click', () => {
+      filterFavOnly = !filterFavOnly;
+      filterFavChip.classList.toggle('active', filterFavOnly);
+      renderList();
+    });
+  }
+
+  if (toggleStatsBtn && statsPanel) {
+    toggleStatsBtn.addEventListener('click', () => {
+      const isHidden = statsPanel.classList.toggle('hidden');
+      toggleStatsBtn.classList.toggle('active', !isHidden);
+      if (!isHidden) renderStats();
+    });
+  }
 
   // Export & Import
   const downloadFile = (filename, content, mimeType) => {
@@ -843,53 +998,92 @@
     showToast('CSV exportado!');
   });
 
+  const mergeImportedReadings = async (imported) => {
+    let added = 0;
+    let updated = 0;
+    for (const item of imported) {
+      if (!item || !item.title || !item.url) continue;
+      const idx = readings.findIndex(
+        (r) => (item.id && r.id === item.id) || normalizeText(r.title) === normalizeText(item.title)
+      );
+      const cleanItem = {
+        id: item.id || generateId(),
+        title: String(item.title),
+        chapter: String(item.chapter || ''),
+        type: String(item.type || 'Mangá'),
+        url: String(item.url),
+        publisher: String(item.publisher || ''),
+        status: String(item.status || 'Lendo'),
+        author: String(item.author || ''),
+        genres: String(item.genres || ''),
+        coverUrl: String(item.coverUrl || ''),
+        notes: String(item.notes || ''),
+        isFavorite: Boolean(item.isFavorite),
+        history: Array.isArray(item.history) ? item.history : [],
+        createdAt: item.createdAt || Date.now(),
+        updatedAt: item.updatedAt || Date.now()
+      };
+      if (idx >= 0) {
+        const existing = readings[idx];
+        readings[idx] = {
+          ...existing,
+          ...cleanItem,
+          id: existing.id,
+          isFavorite: existing.isFavorite || cleanItem.isFavorite,
+          history: existing.history?.length ? existing.history : cleanItem.history
+        };
+        updated++;
+      } else {
+        readings.push(cleanItem);
+        added++;
+      }
+    }
+    saveReadings();
+    renderList();
+    await runCloudSync(true);
+    showToast(`Importado: ${added} novos, ${updated} atualizados.`);
+  };
+
   importJsonBtn.addEventListener('click', () => importFileInput.click());
+  if (importMalBtn) importMalBtn.addEventListener('click', () => importFileInput.click());
+
   importFileInput.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     try {
-      const imported = JSON.parse(await file.text());
-      if (!Array.isArray(imported)) return showToast('JSON inválido.');
-      let added = 0;
-      let updated = 0;
-      for (const item of imported) {
-        if (!item || !item.title || !item.url) continue;
-        const idx = readings.findIndex(
-          (r) => r.id === item.id || normalizeText(r.title) === normalizeText(item.title)
-        );
-        const cleanItem = {
-          id: item.id || generateId(),
-          title: String(item.title),
-          chapter: String(item.chapter || ''),
-          type: String(item.type || 'Mangá'),
-          url: String(item.url),
-          publisher: String(item.publisher || ''),
-          status: String(item.status || 'Lendo'),
-          author: String(item.author || ''),
-          genres: String(item.genres || ''),
-          coverUrl: String(item.coverUrl || ''),
-          notes: String(item.notes || ''),
-          createdAt: item.createdAt || Date.now(),
-          updatedAt: item.updatedAt || Date.now()
-        };
-        if (idx >= 0) {
-          readings[idx] = { ...readings[idx], ...cleanItem, id: readings[idx].id };
-          updated++;
-        } else {
-          readings.push(cleanItem);
-          added++;
-        }
-      }
-      saveReadings();
-      renderList();
-      await runCloudSync(true);
-      showToast(`Importado: ${added} novos, ${updated} atualizados.`);
+      const text = await file.text();
+      const isXml = file.name.toLowerCase().endsWith('.xml') || file.type.includes('xml');
+      const imported = isXml && globalThis.ReadingExtras
+        ? globalThis.ReadingExtras.parseMalXml(text)
+        : JSON.parse(text);
+      if (!Array.isArray(imported)) return showToast('Arquivo inválido.');
+      await mergeImportedReadings(imported);
     } catch {
-      showToast('Erro ao importar JSON.');
+      showToast('Erro ao importar arquivo.');
     } finally {
       importFileInput.value = '';
     }
   });
+
+  if (importAniListBtn && aniListUserInput) {
+    importAniListBtn.addEventListener('click', async () => {
+      if (!globalThis.ReadingExtras) return;
+      const username = aniListUserInput.value.trim();
+      if (!username) return showToast('Informe o usuário do AniList.');
+      importAniListBtn.disabled = true;
+      const prevText = importAniListBtn.textContent;
+      importAniListBtn.textContent = '...';
+      try {
+        const imported = await globalThis.ReadingExtras.fetchAniListMangaList(username);
+        await mergeImportedReadings(imported);
+      } catch (err) {
+        showToast(err.message || 'Erro ao importar do AniList.');
+      } finally {
+        importAniListBtn.disabled = false;
+        importAniListBtn.textContent = prevText;
+      }
+    });
+  }
 
   // Tabs
   const switchTab = (tabName) => {

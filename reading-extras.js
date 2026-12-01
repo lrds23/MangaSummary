@@ -1,0 +1,187 @@
+(() => {
+  const MAX_HISTORY = 20;
+
+  const recordHistory = (existingHistory, chapter, url) => {
+    const list = Array.isArray(existingHistory) ? [...existingHistory] : [];
+    const cleanChap = String(chapter || '').trim();
+    if (!cleanChap) return list.slice(0, MAX_HISTORY);
+
+    const latest = list[0];
+    if (latest && String(latest.chapter) === cleanChap) {
+      return list.slice(0, MAX_HISTORY);
+    }
+
+    list.unshift({
+      chapter: cleanChap,
+      url: url || '',
+      readAt: Date.now()
+    });
+    return list.slice(0, MAX_HISTORY);
+  };
+
+  const computeStats = (readings) => {
+    const list = Array.isArray(readings) ? readings : [];
+    const byStatus = {};
+    const byType = {};
+    let totalChapters = 0;
+    let favorites = 0;
+
+    for (const item of list) {
+      const st = item.status || 'Lendo';
+      const tp = item.type || 'Mangá';
+      byStatus[st] = (byStatus[st] || 0) + 1;
+      byType[tp] = (byType[tp] || 0) + 1;
+      if (item.isFavorite) favorites++;
+      const chapNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
+      if (!Number.isNaN(chapNum) && chapNum > 0) {
+        totalChapters += chapNum;
+      }
+    }
+
+    return {
+      total: list.length,
+      totalChapters: Math.round(totalChapters * 100) / 100,
+      favorites,
+      byStatus,
+      byType
+    };
+  };
+
+  const mapMalStatus = (raw) => {
+    const s = String(raw || '').toLowerCase();
+    if (s.includes('completed')) return 'Completo';
+    if (s.includes('plan')) return 'Planejando';
+    if (s.includes('hold')) return 'Em Pausa';
+    if (s.includes('drop')) return 'Dropado';
+    return 'Lendo';
+  };
+
+  const parseMalXml = (xmlText) => {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlText, 'text/xml');
+    const nodes = doc.querySelectorAll('manga');
+    const items = [];
+
+    nodes.forEach((node) => {
+      const getVal = (tag) => (node.querySelector(tag)?.textContent || '').trim();
+      const title = getVal('manga_title');
+      const id = getVal('manga_mangadb_id');
+      if (!title) return;
+
+      const chap = getVal('my_read_chapters');
+      items.push({
+        title,
+        chapter: chap && chap !== '0' ? chap : '',
+        type: 'Mangá',
+        status: mapMalStatus(getVal('my_status')),
+        publisher: 'MyAnimeList',
+        url: id ? `https://myanimelist.net/manga/${id}` : 'https://myanimelist.net',
+        notes: getVal('my_comments'),
+        isFavorite: false,
+        history: chap && chap !== '0' ? [{ chapter: chap, url: '', readAt: Date.now() }] : []
+      });
+    });
+
+    return items;
+  };
+
+  const mapAniListStatus = (status) => {
+    switch (status) {
+      case 'COMPLETED':
+        return 'Completo';
+      case 'PLANNING':
+        return 'Planejando';
+      case 'PAUSED':
+        return 'Em Pausa';
+      case 'DROPPED':
+        return 'Dropado';
+      default:
+        return 'Lendo';
+    }
+  };
+
+  const mapAniListType = (media) => {
+    if (media?.format === 'NOVEL') return 'Novel';
+    const country = media?.countryOfOrigin;
+    if (country === 'KR') return 'Manhwa';
+    if (country === 'CN' || country === 'TW') return 'Manhua';
+    return 'Mangá';
+  };
+
+  const fetchAniListMangaList = async (username) => {
+    const cleanUser = (username || '').trim();
+    if (!cleanUser) throw new Error('Informe o nome de usuário do AniList.');
+
+    const query = `
+      query ($userName: String) {
+        MediaListCollection(userName: $userName, type: MANGA) {
+          lists {
+            status
+            entries {
+              progress
+              notes
+              media {
+                siteUrl
+                format
+                countryOfOrigin
+                genres
+                title { english romaji native }
+                coverImage { medium }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const res = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ query, variables: { userName: cleanUser } })
+    });
+
+    if (!res.ok) {
+      throw new Error(`AniList retornou HTTP ${res.status}`);
+    }
+
+    const json = await res.json();
+    if (json.errors && json.errors.length) {
+      throw new Error(json.errors[0].message || 'Usuário não encontrado no AniList.');
+    }
+
+    const lists = json?.data?.MediaListCollection?.lists || [];
+    const items = [];
+
+    for (const list of lists) {
+      for (const entry of list.entries || []) {
+        const m = entry.media;
+        if (!m) continue;
+        const title = m.title?.english || m.title?.romaji || m.title?.native || '';
+        if (!title) continue;
+        const chap = entry.progress ? String(entry.progress) : '';
+        items.push({
+          title,
+          chapter: chap,
+          type: mapAniListType(m),
+          status: mapAniListStatus(list.status),
+          publisher: 'AniList',
+          url: m.siteUrl || 'https://anilist.co',
+          genres: Array.isArray(m.genres) ? m.genres.slice(0, 6).join(', ') : '',
+          coverUrl: m.coverImage?.medium || '',
+          notes: entry.notes || '',
+          isFavorite: false,
+          history: chap ? [{ chapter: chap, url: m.siteUrl || '', readAt: Date.now() }] : []
+        });
+      }
+    }
+
+    return items;
+  };
+
+  globalThis.ReadingExtras = {
+    recordHistory,
+    computeStats,
+    parseMalXml,
+    fetchAniListMangaList
+  };
+})();

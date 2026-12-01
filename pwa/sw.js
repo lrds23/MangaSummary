@@ -1,4 +1,4 @@
-const CACHE_NAME = 'leituras-hq-pwa-v17';
+const CACHE_NAME = 'leituras-hq-pwa-v18';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   './search-engines.js',
   './config.js',
   './supabase-client.js',
+  './reading-extras.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon48.png',

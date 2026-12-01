@@ -1,4 +1,4 @@
-importScripts('logger.js', 'site-rules.js', 'search-engines.js');
+importScripts('logger.js', 'site-rules.js', 'search-engines.js', 'reading-extras.js');
 
 const CONFIG_KEY = 'supabase_config';
 const SESSION_KEY = 'supabase_session';
@@ -629,14 +629,22 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
         return;
       }
       const baseSeriesUrl = globalThis.SiteRules.getSeriesUrl(data.url || existing.url);
+      const nextChapter = data.chapter || existing.chapter;
+      const nextUrl = baseSeriesUrl || existing.url;
       savedItem = {
         ...existing,
-        chapter: data.chapter || existing.chapter,
-        url: baseSeriesUrl || existing.url,
+        chapter: nextChapter,
+        url: nextUrl,
         publisher: existing.publisher || data.publisher,
         author: existing.author || data.author,
         genres: existing.genres || data.genres,
         coverUrl: existing.coverUrl || data.coverUrl,
+        isFavorite: Boolean(existing.isFavorite),
+        history: globalThis.ReadingExtras?.recordHistory
+          ? globalThis.ReadingExtras.recordHistory(existing.history, nextChapter, nextUrl)
+          : Array.isArray(existing.history)
+          ? existing.history
+          : [],
         updatedAt: now
       };
       readings[idx] = savedItem;
@@ -799,10 +807,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const now = Date.now();
         let savedItem;
         if (matched) {
+          const nextUrl = globalThis.SiteRules.getSeriesUrl(d.url || matched.url);
+          const nextChapter = d.chapter || matched.chapter;
           savedItem = {
             ...matched,
-            chapter: d.chapter || matched.chapter,
-            url: globalThis.SiteRules.getSeriesUrl(d.url || matched.url),
+            chapter: nextChapter,
+            url: nextUrl,
+            isFavorite: Boolean(matched.isFavorite),
+            history: globalThis.ReadingExtras?.recordHistory
+              ? globalThis.ReadingExtras.recordHistory(matched.history, nextChapter, nextUrl)
+              : Array.isArray(matched.history)
+              ? matched.history
+              : [],
             updatedAt: now
           };
           const i = readings.findIndex((r) => r.id === matched.id);
@@ -811,18 +827,24 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           if (d.chapter) {
             await globalThis.SiteRules.learnFromUrl(d.url, d.chapter);
           }
+          const seriesUrl = globalThis.SiteRules.getSeriesUrl(d.url);
           savedItem = {
             id: generateId(),
             title: d.title,
             chapter: d.chapter || '',
             type: d.type || 'Mangá',
-            url: globalThis.SiteRules.getSeriesUrl(d.url),
+            url: seriesUrl,
             publisher: d.publisher || '',
             status: 'Lendo',
             author: d.author || '',
             genres: d.genres || '',
             coverUrl: d.coverUrl || '',
             notes: '',
+            isFavorite: false,
+            history:
+              d.chapter && globalThis.ReadingExtras?.recordHistory
+                ? globalThis.ReadingExtras.recordHistory([], d.chapter, seriesUrl)
+                : [],
             createdAt: now,
             updatedAt: now
           };

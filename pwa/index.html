@@ -66,6 +66,8 @@
         <button type="button" class="chip" data-status="Completo">Completo</button>
         <button type="button" class="chip" data-status="Planejando">Planejando</button>
         <button type="button" class="chip" data-status="Em Pausa">Em Pausa</button>
+        <button type="button" class="chip" id="filterFavChip">⭐ Favoritos</button>
+        <button type="button" class="chip" id="toggleStatsBtn" title="Estatísticas">📊</button>
       </div>
       <div class="filter-row">
         <select id="filterType" aria-label="Filtrar por tipo">
@@ -94,6 +96,8 @@
       </div>
     </section>
 
+    <section id="statsPanel" class="stats-panel hidden" aria-label="Estatísticas de leitura"></section>
+
     <main id="listContainer" class="cards-list"></main>
 
     <div id="emptyState" class="empty-state hidden">
@@ -106,7 +110,7 @@
       <button type="button" id="exportJsonBtn" class="footer-btn">Exportar JSON</button>
       <button type="button" id="exportCsvBtn" class="footer-btn">Exportar CSV</button>
       <button type="button" id="importJsonBtn" class="footer-btn">Importar JSON</button>
-      <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+      <input type="file" id="importFileInput" accept=".json,.xml,application/json,text/xml" class="hidden" />
     </footer>
     </div>
 
@@ -191,6 +195,21 @@
               <button type="submit" class="btn btn-primary">Salvar Config Supabase</button>
             </div>
           </form>
+
+          <div class="import-section">
+            <h3>Importar MyAnimeList / AniList</h3>
+            <div class="field">
+              <label>MyAnimeList (arquivo XML exportado)</label>
+              <button type="button" id="importMalBtn" class="btn btn-secondary">Importar XML do MyAnimeList</button>
+            </div>
+            <div class="field">
+              <label for="aniListUserInput">AniList (usuário público)</label>
+              <div class="input-with-btn">
+                <input id="aniListUserInput" type="text" placeholder="Nome de usuário no AniList" />
+                <button type="button" id="importAniListBtn" class="btn btn-primary btn-sm">Importar</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div id="subtab-appearance" class="subtab-panel">
@@ -351,6 +370,17 @@
     </div>
   </div>
 
+  <!-- Modal Histórico de Capítulos -->
+  <div id="historyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="historyModalTitle">Histórico de Capítulos</h2>
+        <button id="closeHistoryModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite">
     <span id="toastText"></span>
     <button id="toastUndoBtn" class="toast-undo hidden" type="button">Desfazer</button>
@@ -362,6 +392,7 @@
   <script src="search-engines.js"></script>
   <script src="config.js"></script>
   <script src="supabase-client.js"></script>
+  <script src="reading-extras.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

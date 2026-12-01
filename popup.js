@@ -58,6 +58,9 @@
   const filterType = $('filterType');
   const filterStatus = $('filterStatus');
   const sortBy = $('sortBy');
+  const filterFavoriteBtn = $('filterFavoriteBtn');
+  const toggleStatsBtn = $('toggleStatsBtn');
+  const statsPanel = $('statsPanel');
   const listContainer = $('listContainer');
   const emptyState = $('emptyState');
 
@@ -65,6 +68,15 @@
   const exportCsvBtn = $('exportCsvBtn');
   const importJsonBtn = $('importJsonBtn');
   const importFileInput = $('importFileInput');
+  const importMalBtn = $('importMalBtn');
+  const aniListUserInput = $('aniListUserInput');
+  const importAniListBtn = $('importAniListBtn');
+  const historyModal = $('historyModal');
+  const historyModalTitle = $('historyModalTitle');
+  const closeHistoryModalBtn = $('closeHistoryModalBtn');
+  const historyList = $('historyList');
+  let filterFavoritesOnly = false;
+  let statsVisible = false;
   const toastEl = $('toast');
   const toastText = $('toastText');
   const toastUndoBtn = $('toastUndoBtn');
@@ -1022,6 +1034,13 @@
       urlInput.value = finalUrl;
     }
 
+    const existingHistory = matchedExisting?.history;
+    const nextHistory = globalThis.ReadingExtras?.recordHistory
+      ? globalThis.ReadingExtras.recordHistory(existingHistory, chapterVal, finalUrl)
+      : Array.isArray(existingHistory)
+      ? existingHistory
+      : [];
+
     const entryData = {
       id: existingId || generateId(),
       title,
@@ -1034,6 +1053,8 @@
       genres: genresInput.value.trim(),
       coverUrl: coverUrlInput.value.trim(),
       notes: notesInput.value.trim(),
+      isFavorite: Boolean(matchedExisting?.isFavorite),
+      history: nextHistory,
       updatedAt: now
     };
 
@@ -1078,6 +1099,7 @@
     const sortMode = sortBy.value;
 
     let filtered = readings.filter((item) => {
+      if (filterFavoritesOnly && !item.isFavorite) return false;
       if (fType && item.type !== fType) return false;
       if (fStatus && item.status !== fStatus) return false;
       if (query) {
@@ -1090,6 +1112,8 @@
     });
 
     filtered.sort((a, b) => {
+      const favDiff = (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0);
+      if (favDiff !== 0) return favDiff;
       if (sortMode === 'title') {
         return (a.title || '').localeCompare(b.title || '', 'pt-BR');
       }
@@ -1100,6 +1124,10 @@
       }
       return (b.updatedAt || 0) - (a.updatedAt || 0);
     });
+
+    if (statsVisible) {
+      renderStatsPanel();
+    }
 
     listContainer.innerHTML = '';
     if (filtered.length === 0) {
@@ -1212,6 +1240,9 @@
         if (globalThis.SiteRules && item.url) {
           item.url = globalThis.SiteRules.getSeriesUrl(item.url);
         }
+        if (globalThis.ReadingExtras?.recordHistory) {
+          item.history = globalThis.ReadingExtras.recordHistory(item.history, item.chapter, item.url);
+        }
         item.updatedAt = Date.now();
         await saveReadings();
         syncCloudAction(() => window.SupabaseSync.upsertReading(item), 'popup:plusOneSync');
@@ -1223,6 +1254,26 @@
 
       const btnsDiv = document.createElement('div');
       btnsDiv.className = 'card-btns';
+
+      const favBtn = document.createElement('button');
+      favBtn.type = 'button';
+      favBtn.className = `fav-btn${item.isFavorite ? ' active' : ''}`;
+      favBtn.title = item.isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+      favBtn.textContent = item.isFavorite ? '⭐' : '☆';
+      favBtn.addEventListener('click', async () => {
+        item.isFavorite = !item.isFavorite;
+        item.updatedAt = Date.now();
+        await saveReadings();
+        syncCloudAction(() => window.SupabaseSync.upsertReading(item), 'popup:favSync');
+        renderList();
+      });
+
+      const histBtn = document.createElement('button');
+      histBtn.type = 'button';
+      histBtn.className = 'small-icon-btn';
+      histBtn.title = 'Histórico de capítulos';
+      histBtn.textContent = '🕒';
+      histBtn.addEventListener('click', () => openHistoryModal(item));
 
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
@@ -1269,6 +1320,8 @@
         });
       });
 
+      btnsDiv.appendChild(favBtn);
+      btnsDiv.appendChild(histBtn);
       btnsDiv.appendChild(editBtn);
       btnsDiv.appendChild(delBtn);
       actionsDiv.appendChild(btnsDiv);
@@ -1284,6 +1337,159 @@
   filterType.addEventListener('change', renderList);
   filterStatus.addEventListener('change', renderList);
   sortBy.addEventListener('change', renderList);
+
+  const renderStatsPanel = () => {
+    if (!statsPanel || !globalThis.ReadingExtras?.computeStats) return;
+    const stats = globalThis.ReadingExtras.computeStats(readings);
+    statsPanel.innerHTML = '';
+
+    const grid = document.createElement('div');
+    grid.className = 'stats-grid';
+    const boxes = [
+      { label: 'Obras', value: stats.total },
+      { label: 'Capítulos', value: stats.totalChapters },
+      { label: 'Favoritos', value: stats.favorites }
+    ];
+    for (const b of boxes) {
+      const box = document.createElement('div');
+      box.className = 'stat-box';
+      const val = document.createElement('span');
+      val.className = 'stat-value';
+      val.textContent = String(b.value);
+      const lbl = document.createElement('span');
+      lbl.className = 'stat-label';
+      lbl.textContent = b.label;
+      box.append(val, lbl);
+      grid.appendChild(box);
+    }
+    statsPanel.appendChild(grid);
+
+    const bars = document.createElement('div');
+    bars.className = 'stat-bars';
+
+    const addGroup = (title, map) => {
+      const entries = Object.entries(map || {});
+      if (!entries.length) return;
+      const heading = document.createElement('div');
+      heading.className = 'stat-bar-section-title';
+      heading.textContent = title;
+      const pills = document.createElement('div');
+      pills.className = 'stat-pills';
+      for (const [k, count] of entries) {
+        const pill = document.createElement('span');
+        pill.className = 'stat-pill';
+        pill.textContent = `${k}: ${count}`;
+        pills.appendChild(pill);
+      }
+      bars.append(heading, pills);
+    };
+
+    addGroup('Por Status', stats.byStatus);
+    addGroup('Por Tipo', stats.byType);
+    statsPanel.appendChild(bars);
+  };
+
+  if (filterFavoriteBtn) {
+    filterFavoriteBtn.addEventListener('click', () => {
+      filterFavoritesOnly = !filterFavoritesOnly;
+      filterFavoriteBtn.classList.toggle('active', filterFavoritesOnly);
+      filterFavoriteBtn.setAttribute('aria-pressed', String(filterFavoritesOnly));
+      renderList();
+    });
+  }
+
+  if (toggleStatsBtn) {
+    toggleStatsBtn.addEventListener('click', () => {
+      statsVisible = !statsVisible;
+      toggleStatsBtn.classList.toggle('active', statsVisible);
+      toggleStatsBtn.setAttribute('aria-expanded', String(statsVisible));
+      if (statsPanel) {
+        statsPanel.classList.toggle('hidden', !statsVisible);
+      }
+      if (statsVisible) {
+        renderStatsPanel();
+      }
+    });
+  }
+
+  const closeHistoryModal = () => {
+    if (historyModal) historyModal.classList.add('hidden');
+  };
+
+  const openHistoryModal = (item) => {
+    if (!historyModal || !historyList) return;
+    if (historyModalTitle) {
+      historyModalTitle.textContent = `Histórico — ${item.title || 'Leitura'}`;
+    }
+    historyList.innerHTML = '';
+
+    const entries = Array.isArray(item.history) ? item.history : [];
+    if (!entries.length) {
+      const empty = document.createElement('p');
+      empty.className = 'sync-text';
+      empty.textContent = 'Nenhum capítulo registrado no histórico ainda.';
+      historyList.appendChild(empty);
+    } else {
+      const host = (() => {
+        try {
+          return new URL(item.url).hostname.replace(/^www\./i, '').toLowerCase();
+        } catch {
+          return '';
+        }
+      })();
+      const rule = host ? siteRulesCache[host] : null;
+
+      for (const h of entries) {
+        const row = document.createElement('div');
+        row.className = 'history-item';
+
+        const main = document.createElement('div');
+        main.className = 'history-item-main';
+
+        const chapEl = document.createElement('span');
+        chapEl.className = 'history-item-chap';
+        chapEl.textContent = `Cap. ${h.chapter}`;
+
+        const dateEl = document.createElement('span');
+        dateEl.className = 'history-item-date';
+        dateEl.textContent = h.readAt
+          ? new Date(h.readAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+          : '';
+
+        main.append(chapEl, dateEl);
+        row.appendChild(main);
+
+        const targetUrl =
+          h.url ||
+          (globalThis.SiteRules && item.url
+            ? globalThis.SiteRules.ensureChapterUrl(item.url, h.chapter, rule)
+            : item.url);
+
+        if (targetUrl) {
+          const link = document.createElement('a');
+          link.className = 'history-item-link';
+          link.href = targetUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'Abrir ↗';
+          row.appendChild(link);
+        }
+
+        historyList.appendChild(row);
+      }
+    }
+
+    historyModal.classList.remove('hidden');
+  };
+
+  if (closeHistoryModalBtn) {
+    closeHistoryModalBtn.addEventListener('click', closeHistoryModal);
+  }
+  if (historyModal) {
+    historyModal.addEventListener('click', (e) => {
+      if (e.target === historyModal) closeHistoryModal();
+    });
+  }
 
   // Search Engines Tab & Modal Logic
   const openEngineModal = (eng = null) => {
@@ -1643,58 +1849,116 @@
     importFileInput.click();
   });
 
+  if (importMalBtn) {
+    importMalBtn.addEventListener('click', () => {
+      importFileInput.click();
+    });
+  }
+
+  const mergeImportedReadings = async (imported) => {
+    let added = 0;
+    let updated = 0;
+    for (const item of imported) {
+      if (!item || !item.title || !item.url) continue;
+      const idx = readings.findIndex(
+        (r) => r.id === item.id || normalizeText(r.title) === normalizeText(item.title)
+      );
+      const existing = idx >= 0 ? readings[idx] : null;
+      const cleanItem = {
+        id: item.id || generateId(),
+        title: String(item.title),
+        chapter: String(item.chapter || ''),
+        type: String(item.type || 'Mangá'),
+        url: String(item.url),
+        publisher: String(item.publisher || ''),
+        status: String(item.status || 'Lendo'),
+        author: String(item.author || ''),
+        genres: String(item.genres || ''),
+        coverUrl: String(item.coverUrl || ''),
+        notes: String(item.notes || ''),
+        isFavorite: existing ? Boolean(existing.isFavorite) : Boolean(item.isFavorite),
+        history: Array.isArray(existing?.history) && existing.history.length
+          ? existing.history
+          : Array.isArray(item.history)
+          ? item.history
+          : [],
+        createdAt: item.createdAt || Date.now(),
+        updatedAt: item.updatedAt || Date.now()
+      };
+      if (idx >= 0) {
+        readings[idx] = { ...existing, ...cleanItem, id: existing.id };
+        updated++;
+      } else {
+        readings.push(cleanItem);
+        added++;
+      }
+    }
+
+    await saveReadings();
+    await runCloudSync(true);
+    renderList();
+    return { added, updated };
+  };
+
   importFileInput.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     try {
       const text = await file.text();
-      const imported = JSON.parse(text);
+      const isXml = file.name.toLowerCase().endsWith('.xml') || text.trim().startsWith('<');
+      let imported;
+      if (isXml) {
+        if (!globalThis.ReadingExtras?.parseMalXml) {
+          showToast('Importador XML indisponível.');
+          return;
+        }
+        imported = globalThis.ReadingExtras.parseMalXml(text);
+      } else {
+        imported = JSON.parse(text);
+      }
       if (!Array.isArray(imported)) {
-        showToast('Arquivo JSON inválido.');
+        showToast('Arquivo inválido.');
         return;
       }
 
-      let added = 0;
-      let updated = 0;
-      for (const item of imported) {
-        if (!item || !item.title || !item.url) continue;
-        const idx = readings.findIndex(
-          (r) => r.id === item.id || normalizeText(r.title) === normalizeText(item.title)
-        );
-        const cleanItem = {
-          id: item.id || generateId(),
-          title: String(item.title),
-          chapter: String(item.chapter || ''),
-          type: String(item.type || 'Mangá'),
-          url: String(item.url),
-          publisher: String(item.publisher || ''),
-          status: String(item.status || 'Lendo'),
-          author: String(item.author || ''),
-          genres: String(item.genres || ''),
-          coverUrl: String(item.coverUrl || ''),
-          notes: String(item.notes || ''),
-          createdAt: item.createdAt || Date.now(),
-          updatedAt: item.updatedAt || Date.now()
-        };
-        if (idx >= 0) {
-          readings[idx] = { ...readings[idx], ...cleanItem, id: readings[idx].id };
-          updated++;
-        } else {
-          readings.push(cleanItem);
-          added++;
-        }
-      }
-
-      await saveReadings();
-      await runCloudSync(true);
-      renderList();
+      const { added, updated } = await mergeImportedReadings(imported);
       showToast(`Importado: ${added} novos, ${updated} atualizados.`);
     } catch {
-      showToast('Erro ao ler arquivo JSON.');
+      showToast('Erro ao ler arquivo de importação.');
     } finally {
       importFileInput.value = '';
     }
   });
+
+  if (importAniListBtn) {
+    importAniListBtn.addEventListener('click', async () => {
+      const username = (aniListUserInput?.value || '').trim();
+      if (!username) {
+        showToast('Informe o nome de usuário do AniList.');
+        return;
+      }
+      if (!globalThis.ReadingExtras?.fetchAniListMangaList) {
+        showToast('Importador AniList indisponível.');
+        return;
+      }
+      importAniListBtn.disabled = true;
+      const origText = importAniListBtn.textContent;
+      importAniListBtn.textContent = 'Importando...';
+      try {
+        const imported = await globalThis.ReadingExtras.fetchAniListMangaList(username);
+        const { added, updated } = await mergeImportedReadings(imported);
+        showToast(`AniList: ${added} novos, ${updated} atualizados.`);
+      } catch (err) {
+        if (globalThis.AppLogger) {
+          globalThis.AppLogger.logError('popup:importAniList', err);
+        }
+        showToast(err?.message || 'Erro ao importar do AniList.');
+      } finally {
+        importAniListBtn.disabled = false;
+        importAniListBtn.textContent = origText;
+      }
+    });
+  }
 
   // Init
   const init = async () => {

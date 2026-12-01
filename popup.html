@@ -212,7 +212,13 @@
             <option value="chapter">Maior Cap.</option>
           </select>
         </div>
+        <div class="filter-quick-row">
+          <button type="button" id="filterFavoriteBtn" class="filter-chip" aria-pressed="false">⭐ Só favoritos</button>
+          <button type="button" id="toggleStatsBtn" class="filter-chip" aria-expanded="false">📊 Resumo</button>
+        </div>
       </div>
+
+      <div id="statsPanel" class="stats-panel hidden"></div>
 
       <div id="listContainer" class="cards-list"></div>
 
@@ -225,8 +231,8 @@
       <footer class="list-footer">
         <button type="button" id="exportJsonBtn" class="footer-btn">Exportar JSON</button>
         <button type="button" id="exportCsvBtn" class="footer-btn">Exportar CSV</button>
-        <button type="button" id="importJsonBtn" class="footer-btn">Importar JSON</button>
-        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+        <button type="button" id="importJsonBtn" class="footer-btn">Importar JSON/XML</button>
+        <input type="file" id="importFileInput" accept=".json,.xml,application/json,text/xml" class="hidden" />
       </footer>
     </section>
 
@@ -329,6 +335,23 @@
           </div>
         </details>
 
+        <details class="extra-details" id="importExternalDetails">
+          <summary>Importar MAL / AniList</summary>
+          <div class="extra-body">
+            <div class="field">
+              <label>MyAnimeList (XML exportado)</label>
+              <button type="button" id="importMalBtn" class="btn btn-secondary">Selecionar arquivo .xml</button>
+            </div>
+            <div class="field">
+              <label for="aniListUserInput">AniList (usuário público)</label>
+              <div class="input-with-btn">
+                <input id="aniListUserInput" type="text" placeholder="Nome de usuário no AniList" />
+                <button type="button" id="importAniListBtn" class="btn btn-primary btn-sm">Importar</button>
+              </div>
+            </div>
+          </div>
+        </details>
+
         <details class="extra-details" id="logsDetails">
           <summary>Logs de erro (<span id="logsCount">0</span>)</summary>
           <div class="extra-body">
@@ -426,6 +449,17 @@
     </div>
   </div>
 
+  <!-- Modal Histórico de Capítulos -->
+  <div id="historyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="historyModalTitle">Histórico de Capítulos</h2>
+        <button id="closeHistoryModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite">
     <span id="toastText"></span>
     <button id="toastUndoBtn" class="toast-undo hidden" type="button">Desfazer</button>
@@ -437,6 +471,7 @@
   <script src="search-engines.js"></script>
   <script src="config.js"></script>
   <script src="supabase-client.js"></script>
+  <script src="reading-extras.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

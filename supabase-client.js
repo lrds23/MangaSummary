@@ -222,6 +222,8 @@
     genres: item.genres || '',
     cover_url: item.coverUrl || '',
     notes: item.notes || '',
+    is_favorite: Boolean(item.isFavorite),
+    history: Array.isArray(item.history) ? item.history.slice(0, 20) : [],
     created_at: item.createdAt || Date.now(),
     updated_at: item.updatedAt || Date.now()
   });
@@ -238,6 +240,8 @@
     genres: row.genres || '',
     coverUrl: row.cover_url || '',
     notes: row.notes || '',
+    isFavorite: Boolean(row.is_favorite),
+    history: Array.isArray(row.history) ? row.history : [],
     createdAt: Number(row.created_at) || Date.now(),
     updatedAt: Number(row.updated_at) || Date.now()
   });
