@@ -54,6 +54,7 @@
   const form = $('readingForm');
   const entryIdInput = $('entryId');
   const titleInput = $('titleInput');
+  const enrichFormBtn = $('enrichFormBtn');
   const chapterInput = $('chapterInput');
   const typeInput = $('typeInput');
   const urlInput = $('urlInput');
@@ -89,12 +90,23 @@
   const filterType = $('filterType');
   const filterStatus = $('filterStatus');
   const filterTag = $('filterTag');
+  const genreFilter = $('genreFilter');
   const sortBy = $('sortBy');
+  const sortDirBtn = $('sortDirBtn');
+  const clearFiltersBtn = $('clearFiltersBtn');
   const filterFavoriteBtn = $('filterFavoriteBtn');
   const filterTodayBtn = $('filterTodayBtn');
   const filterStalledBtn = $('filterStalledBtn');
+  const openScheduleBtn = $('openScheduleBtn');
   const toggleStatsBtn = $('toggleStatsBtn');
   const checkChaptersBtn = $('checkChaptersBtn');
+  const bulkSelectBtn = $('bulkSelectBtn');
+  const bulkActionsBar = $('bulkActionsBar');
+  const bulkSelectedCount = $('bulkSelectedCount');
+  const bulkStatusSelect = $('bulkStatusSelect');
+  const bulkStatusBtn = $('bulkStatusBtn');
+  const bulkTagBtn = $('bulkTagBtn');
+  const bulkDeleteBtn = $('bulkDeleteBtn');
   const statsPanel = $('statsPanel');
   const listContainer = $('listContainer');
   const emptyState = $('emptyState');
@@ -117,11 +129,18 @@
   const cancelBatchCaptureBtn = $('cancelBatchCaptureBtn');
   const confirmBatchCaptureBtn = $('confirmBatchCaptureBtn');
   const batchCaptureSummary = $('batchCaptureSummary');
+  const batchToggleAllBtn = $('batchToggleAllBtn');
   const batchCaptureList = $('batchCaptureList');
+  const scheduleModal = $('scheduleModal');
+  const closeScheduleModalBtn = $('closeScheduleModalBtn');
+  const scheduleList = $('scheduleList');
   let batchCandidates = [];
   let filterFavoritesOnly = false;
   let filterTodayOnly = false;
   let filterStalledOnly = false;
+  let sortDirection = 'desc';
+  let bulkSelectMode = false;
+  const selectedReadingIds = new Set();
   let statsVisible = false;
   const toastEl = $('toast');
   const toastText = $('toastText');
@@ -264,12 +283,6 @@
         closeHeaderMenu();
       }
     });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !headerMenuDropdown.classList.contains('hidden')) {
-        closeHeaderMenu();
-      }
-    });
   }
 
   const initTheme = async () => {
@@ -373,6 +386,36 @@
       filterTag.value = match;
     } else {
       filterTag.value = '';
+    }
+  };
+
+  const populateGenreFilter = () => {
+    if (!genreFilter) return;
+    const prev = genreFilter.value;
+    const genreMap = new Map();
+    for (const item of readings) {
+      for (const g of parseTags(item.genres)) {
+        const key = g.toLowerCase();
+        if (!genreMap.has(key)) genreMap.set(key, g);
+      }
+    }
+    const sorted = Array.from(genreMap.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    genreFilter.innerHTML = '';
+    const allOpt = document.createElement('option');
+    allOpt.value = '';
+    allOpt.textContent = 'Todos os gêneros';
+    genreFilter.appendChild(allOpt);
+    for (const g of sorted) {
+      const opt = document.createElement('option');
+      opt.value = g;
+      opt.textContent = g;
+      genreFilter.appendChild(opt);
+    }
+    if (prev && sorted.some((g) => g.toLowerCase() === prev.toLowerCase())) {
+      const match = sorted.find((g) => g.toLowerCase() === prev.toLowerCase());
+      genreFilter.value = match;
+    } else {
+      genreFilter.value = '';
     }
   };
 
@@ -882,10 +925,14 @@
       restoreBtn.className = 'mini-btn';
       restoreBtn.textContent = 'Restaurar';
       restoreBtn.addEventListener('click', async () => {
+        if (!confirm('Restaurar este backup substituirá sua lista local atual. Deseja continuar?')) {
+          return;
+        }
         readings = Array.isArray(b.readings) ? JSON.parse(JSON.stringify(b.readings)) : [];
         await saveReadings();
         renderList();
         await refreshAutoBackupsUI();
+        await runCloudSync(true);
         showToast(`Backup restaurado (${readings.length} obras)!`);
       });
       row.append(label, restoreBtn);
@@ -1520,6 +1567,56 @@
   decChapterBtn.addEventListener('click', () => stepChapter(-1));
   incChapterBtn.addEventListener('click', () => stepChapter(1));
 
+  if (enrichFormBtn) {
+    enrichFormBtn.addEventListener('click', async () => {
+      const title = titleInput.value.trim();
+      if (!title) {
+        showToast('Digite o nome da obra antes de buscar dados.');
+        titleInput.focus();
+        return;
+      }
+      if (!globalThis.ReadingExtras?.fetchMetadataByTitle) return;
+
+      const origText = enrichFormBtn.textContent;
+      enrichFormBtn.disabled = true;
+      enrichFormBtn.textContent = '⏳ Buscando...';
+      try {
+        const meta = await globalThis.ReadingExtras.fetchMetadataByTitle(title, urlInput.value.trim());
+        if (!meta) {
+          showToast('Nenhum dado encontrado para este título.');
+          return;
+        }
+        let filled = 0;
+        if (!coverUrlInput.value.trim() && meta.coverUrl) {
+          coverUrlInput.value = meta.coverUrl;
+          updateCoverPreview(meta.coverUrl);
+          filled++;
+        }
+        if (!authorInput.value.trim() && meta.author) {
+          authorInput.value = meta.author;
+          filled++;
+        }
+        if (!genresInput.value.trim() && meta.genres) {
+          genresInput.value = meta.genres;
+          filled++;
+        }
+        if ((!typeInput.value || typeInput.value === 'Mangá') && meta.type && meta.type !== typeInput.value) {
+          const hasOpt = Array.from(typeInput.options).some((o) => o.value === meta.type);
+          if (hasOpt) {
+            typeInput.value = meta.type;
+            filled++;
+          }
+        }
+        showToast(filled > 0 ? 'Dados preenchidos!' : 'Os campos já estavam preenchidos.');
+      } catch {
+        showToast('Erro ao buscar metadados online.');
+      } finally {
+        enrichFormBtn.disabled = false;
+        enrichFormBtn.textContent = origText;
+      }
+    });
+  }
+
   openSeriesUrlBtn.addEventListener('click', () => {
     const raw = urlInput.value.trim();
     if (!raw) return showToast('Nenhuma URL informada.');
@@ -1741,13 +1838,24 @@
     }
   };
 
+  const updateBulkBar = () => {
+    if (!bulkActionsBar) return;
+    bulkActionsBar.classList.toggle('hidden', !bulkSelectMode);
+    if (bulkSelectedCount) {
+      const n = selectedReadingIds.size;
+      bulkSelectedCount.textContent = `${n} ${n === 1 ? 'selecionada' : 'selecionadas'}`;
+    }
+  };
+
   // Render List
   const renderList = () => {
     populateTagFilter();
+    populateGenreFilter();
     const query = normalizeText(searchInput.value);
     const fType = filterType.value;
     const fStatus = filterStatus.value;
     const fTag = filterTag ? filterTag.value : '';
+    const fGenre = genreFilter ? genreFilter.value : '';
     const sortMode = sortBy.value;
 
     const todayStr = String(new Date().getDay());
@@ -1761,6 +1869,10 @@
         const itemTags = parseTags(item.tags).map((t) => t.toLowerCase());
         if (!itemTags.includes(fTag.toLowerCase())) return false;
       }
+      if (fGenre) {
+        const itemGenres = parseTags(item.genres).map((g) => g.toLowerCase());
+        if (!itemGenres.includes(fGenre.toLowerCase())) return false;
+      }
       if (query) {
         const hay = normalizeText(
           `${item.title} ${item.publisher} ${item.author} ${item.genres} ${item.tags} ${item.notes}`
@@ -1770,22 +1882,25 @@
       return true;
     });
 
+    const dirMult = sortDirection === 'asc' ? -1 : 1;
     filtered.sort((a, b) => {
       const favDiff = (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0);
       if (favDiff !== 0) return favDiff;
       if (sortMode === 'title') {
-        return (a.title || '').localeCompare(b.title || '', 'pt-BR');
+        return (a.title || '').localeCompare(b.title || '', 'pt-BR') * dirMult;
       }
       if (sortMode === 'chapter') {
         const ca = parseFloat(a.chapter) || 0;
         const cb = parseFloat(b.chapter) || 0;
-        return cb - ca;
+        return (cb - ca) * dirMult;
       }
       if (sortMode === 'rating') {
-        return (b.rating || 0) - (a.rating || 0);
+        return ((b.rating || 0) - (a.rating || 0)) * dirMult;
       }
-      return (b.updatedAt || 0) - (a.updatedAt || 0);
+      return ((b.updatedAt || 0) - (a.updatedAt || 0)) * dirMult;
     });
+
+    updateBulkBar();
 
     if (statsVisible) {
       renderStatsPanel();
@@ -1803,6 +1918,23 @@
       const card = document.createElement('article');
       card.className = 'card';
       card.dataset.readingId = item.id || '';
+
+      if (bulkSelectMode) {
+        const bulkCb = document.createElement('input');
+        bulkCb.type = 'checkbox';
+        bulkCb.className = 'card-bulk-cb';
+        bulkCb.checked = selectedReadingIds.has(item.id);
+        bulkCb.setAttribute('aria-label', `Selecionar ${item.title || 'obra'}`);
+        bulkCb.addEventListener('change', () => {
+          if (bulkCb.checked) {
+            selectedReadingIds.add(item.id);
+          } else {
+            selectedReadingIds.delete(item.id);
+          }
+          updateBulkBar();
+        });
+        card.appendChild(bulkCb);
+      }
 
       // Cover
       const coverDiv = document.createElement('div');
@@ -2077,6 +2209,15 @@
         renderList();
       });
 
+      const historyBtn = document.createElement('button');
+      historyBtn.type = 'button';
+      historyBtn.className = 'small-icon-btn';
+      historyBtn.title = 'Histórico desta obra';
+      historyBtn.textContent = '🕒';
+      historyBtn.addEventListener('click', () => {
+        openGlobalHistoryModal(item.title || '');
+      });
+
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'small-icon-btn';
@@ -2095,8 +2236,12 @@
       delBtn.textContent = appIcons.delete || '🗑️';
       delBtn.addEventListener('click', async () => {
         const deletedItem = item;
-        const deletedIdx = readings.findIndex((r) => r.id === item.id);
+        const prevReadings = readings;
         readings = readings.filter((r) => r.id !== item.id);
+        if (globalThis.SecuritySync?.removeRelatedReference) {
+          readings = globalThis.SecuritySync.removeRelatedReference(readings, item.id);
+        }
+        selectedReadingIds.delete(item.id);
         await saveReadings();
         renderList();
 
@@ -2126,7 +2271,7 @@
         showToast(`"${deletedItem.title}" removida.`, async () => {
           clearTimeout(timer);
           pendingUndoDelete = null;
-          readings.splice(Math.max(0, deletedIdx), 0, deletedItem);
+          readings = prevReadings;
           await saveReadings();
           renderList();
           showToast('Exclusão desfeita!');
@@ -2134,6 +2279,7 @@
       });
 
       btnsDiv.appendChild(favBtn);
+      btnsDiv.appendChild(historyBtn);
       btnsDiv.appendChild(editBtn);
       btnsDiv.appendChild(delBtn);
       actionsDiv.appendChild(btnsDiv);
@@ -2149,7 +2295,162 @@
   filterType.addEventListener('change', renderList);
   filterStatus.addEventListener('change', renderList);
   if (filterTag) filterTag.addEventListener('change', renderList);
+  if (genreFilter) genreFilter.addEventListener('change', renderList);
   sortBy.addEventListener('change', renderList);
+
+  if (sortDirBtn) {
+    sortDirBtn.addEventListener('click', () => {
+      sortDirection = sortDirection === 'desc' ? 'asc' : 'desc';
+      sortDirBtn.textContent = sortDirection === 'asc' ? '↑' : '↓';
+      sortDirBtn.title = sortDirection === 'asc' ? 'Ordem crescente' : 'Ordem decrescente';
+      renderList();
+    });
+  }
+
+  if (clearFiltersBtn) {
+    clearFiltersBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      filterType.value = '';
+      filterStatus.value = '';
+      if (filterTag) filterTag.value = '';
+      if (genreFilter) genreFilter.value = '';
+      sortBy.value = 'updated';
+      sortDirection = 'desc';
+      if (sortDirBtn) {
+        sortDirBtn.textContent = '↓';
+        sortDirBtn.title = 'Inverter ordem';
+      }
+      filterFavoritesOnly = false;
+      filterTodayOnly = false;
+      filterStalledOnly = false;
+      if (filterFavoriteBtn) {
+        filterFavoriteBtn.classList.remove('active');
+        filterFavoriteBtn.setAttribute('aria-pressed', 'false');
+      }
+      if (filterTodayBtn) {
+        filterTodayBtn.classList.remove('active');
+        filterTodayBtn.setAttribute('aria-pressed', 'false');
+      }
+      if (filterStalledBtn) {
+        filterStalledBtn.classList.remove('active');
+        filterStalledBtn.setAttribute('aria-pressed', 'false');
+      }
+      renderList();
+    });
+  }
+
+  if (bulkSelectBtn) {
+    bulkSelectBtn.addEventListener('click', () => {
+      bulkSelectMode = !bulkSelectMode;
+      bulkSelectBtn.classList.toggle('active', bulkSelectMode);
+      bulkSelectBtn.setAttribute('aria-pressed', String(bulkSelectMode));
+      if (!bulkSelectMode) {
+        selectedReadingIds.clear();
+      }
+      renderList();
+    });
+  }
+
+  if (bulkStatusBtn) {
+    bulkStatusBtn.addEventListener('click', async () => {
+      if (!selectedReadingIds.size) {
+        showToast('Selecione ao menos uma obra.');
+        return;
+      }
+      const nextStatus = bulkStatusSelect ? bulkStatusSelect.value : 'Lendo';
+      const now = Date.now();
+      const updatedItems = [];
+      readings = readings.map((item) => {
+        if (!selectedReadingIds.has(item.id)) return item;
+        const updated = { ...item, status: nextStatus, updatedAt: now };
+        updatedItems.push(updated);
+        return updated;
+      });
+      await saveReadings();
+      syncCloudAction(
+        async () => {
+          for (const it of updatedItems) {
+            await window.SupabaseSync.upsertReading(it);
+          }
+        },
+        'popup:bulkStatusSync',
+        'readings',
+        updatedItems.map((it) => ({ type: 'upsert', id: it.id, item: it }))
+      );
+      renderList();
+      showToast(`${updatedItems.length} obra(s) atualizada(s) para "${nextStatus}".`);
+    });
+  }
+
+  if (bulkTagBtn) {
+    bulkTagBtn.addEventListener('click', async () => {
+      if (!selectedReadingIds.size) {
+        showToast('Selecione ao menos uma obra.');
+        return;
+      }
+      const rawTag = prompt('Digite a tag para adicionar às obras selecionadas:');
+      const cleanTag = String(rawTag || '').trim();
+      if (!cleanTag) return;
+
+      const now = Date.now();
+      const updatedItems = [];
+      readings = readings.map((item) => {
+        if (!selectedReadingIds.has(item.id)) return item;
+        const existingTags = parseTags(item.tags);
+        if (!existingTags.some((t) => t.toLowerCase() === cleanTag.toLowerCase())) {
+          existingTags.push(cleanTag);
+        }
+        const updated = { ...item, tags: existingTags.join(', '), updatedAt: now };
+        updatedItems.push(updated);
+        return updated;
+      });
+      await saveReadings();
+      syncCloudAction(
+        async () => {
+          for (const it of updatedItems) {
+            await window.SupabaseSync.upsertReading(it);
+          }
+        },
+        'popup:bulkTagSync',
+        'readings',
+        updatedItems.map((it) => ({ type: 'upsert', id: it.id, item: it }))
+      );
+      renderList();
+      showToast(`Tag "${cleanTag}" adicionada a ${updatedItems.length} obra(s).`);
+    });
+  }
+
+  if (bulkDeleteBtn) {
+    bulkDeleteBtn.addEventListener('click', async () => {
+      if (!selectedReadingIds.size) {
+        showToast('Selecione ao menos uma obra.');
+        return;
+      }
+      const idsToDelete = Array.from(selectedReadingIds);
+      if (!confirm(`Excluir ${idsToDelete.length} obra(s) selecionada(s)?`)) return;
+
+      readings = readings.filter((r) => !selectedReadingIds.has(r.id));
+      if (globalThis.SecuritySync?.removeRelatedReference) {
+        for (const id of idsToDelete) {
+          readings = globalThis.SecuritySync.removeRelatedReference(readings, id);
+        }
+      }
+      selectedReadingIds.clear();
+      await saveReadings();
+      syncCloudAction(
+        async () => {
+          for (const id of idsToDelete) {
+            await window.SupabaseSync.deleteReading(id);
+          }
+        },
+        'popup:bulkDeleteSync',
+        'readings',
+        idsToDelete.map((id) => ({ type: 'delete', id }))
+      );
+      renderList();
+      showToast(`${idsToDelete.length} obra(s) excluída(s).`);
+    });
+  }
 
   if (checkChaptersBtn) {
     checkChaptersBtn.addEventListener('click', async () => {
@@ -2209,6 +2510,67 @@
     }
     statsPanel.appendChild(grid);
 
+    const activityRow = document.createElement('div');
+    activityRow.className = 'stats-activity-row';
+    const streakCount = Number(stats.streakDays) || 0;
+    const activityBoxes = [
+      { label: streakCount === 1 ? 'dia seguido' : 'dias seguidos', value: `🔥 ${streakCount}` },
+      { label: 'Cap. semana', value: String(stats.chaptersThisWeek || 0) },
+      { label: 'Cap. mês', value: String(stats.chaptersThisMonth || 0) }
+    ];
+    for (const b of activityBoxes) {
+      const box = document.createElement('div');
+      box.className = 'stat-box';
+      const val = document.createElement('span');
+      val.className = 'stat-value';
+      val.textContent = b.value;
+      const lbl = document.createElement('span');
+      lbl.className = 'stat-label';
+      lbl.textContent = b.label;
+      box.append(val, lbl);
+      activityRow.appendChild(box);
+    }
+    statsPanel.appendChild(activityRow);
+
+    if (Array.isArray(stats.dailyActivity) && stats.dailyActivity.length) {
+      const chart = document.createElement('div');
+      chart.className = 'activity-chart';
+
+      const chartTitle = document.createElement('div');
+      chartTitle.className = 'activity-chart-title';
+      chartTitle.textContent = 'Atividade (últimos 14 dias)';
+      chart.appendChild(chartTitle);
+
+      const barsWrap = document.createElement('div');
+      barsWrap.className = 'activity-bars';
+      const maxCount = Math.max(1, ...stats.dailyActivity.map((d) => Number(d.count) || 0));
+
+      for (const day of stats.dailyActivity) {
+        const count = Number(day.count) || 0;
+        const col = document.createElement('div');
+        col.className = 'activity-bar-col';
+        col.title = `${day.label}: ${count} ${count === 1 ? 'capítulo' : 'capítulos'}`;
+
+        const track = document.createElement('div');
+        track.className = 'activity-bar-track';
+
+        const bar = document.createElement('div');
+        bar.className = `activity-bar${count === 0 ? ' is-zero' : ''}`;
+        bar.style.height = count > 0 ? `${Math.max(10, Math.round((count / maxCount) * 100))}%` : '4%';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'activity-bar-label';
+        lbl.textContent = String(day.label || '').slice(0, 2);
+
+        track.appendChild(bar);
+        col.append(track, lbl);
+        barsWrap.appendChild(col);
+      }
+
+      chart.appendChild(barsWrap);
+      statsPanel.appendChild(chart);
+    }
+
     const bars = document.createElement('div');
     bars.className = 'stat-bars';
 
@@ -2261,8 +2623,12 @@
       previewWrap.appendChild(previewImg);
 
       genBtn.addEventListener('click', () => {
+        const isLightMode = document.documentElement.getAttribute('data-mode') === 'light';
         const accentColor = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#7c5cff';
-        const dataUrl = globalThis.ReadingExtras.generateSummaryCardDataUrl(readings, { accentColor });
+        const dataUrl = globalThis.ReadingExtras.generateSummaryCardDataUrl(readings, {
+          accentColor,
+          theme: isLightMode ? 'light' : 'dark'
+        });
         if (!dataUrl) {
           showToast('Não foi possível gerar o card PNG.');
           return;
@@ -2412,23 +2778,24 @@
     historyList.appendChild(frag);
   };
 
-  const openGlobalHistoryModal = () => {
+  const openGlobalHistoryModal = (initialQuery = '') => {
     if (!historyModal || !historyList) return;
+    const query = typeof initialQuery === 'string' ? initialQuery.trim() : '';
     if (historyModalTitle) {
-      historyModalTitle.textContent = 'Histórico Geral de Leituras';
+      historyModalTitle.textContent = query ? `Histórico: ${query}` : 'Histórico Geral de Leituras';
     }
     const historySearchInput = $('historySearchInput');
     if (historySearchInput) {
-      historySearchInput.value = '';
+      historySearchInput.value = query;
       historySearchInput.oninput = () => renderGlobalHistory(historySearchInput.value);
     }
-    renderGlobalHistory('');
+    renderGlobalHistory(query);
     historyModal.classList.remove('hidden');
     if (historySearchInput) historySearchInput.focus();
   };
 
   if (globalHistoryBtn) {
-    globalHistoryBtn.addEventListener('click', openGlobalHistoryModal);
+    globalHistoryBtn.addEventListener('click', () => openGlobalHistoryModal(''));
   }
 
   if (closeHistoryModalBtn) {
@@ -2446,6 +2813,17 @@
     batchCandidates = [];
   };
 
+  const updateBatchToggleBtn = () => {
+    if (!batchToggleAllBtn) return;
+    if (!batchCandidates.length) {
+      batchToggleAllBtn.classList.add('hidden');
+      return;
+    }
+    batchToggleAllBtn.classList.remove('hidden');
+    const allChecked = batchCandidates.every((c) => c.checked);
+    batchToggleAllBtn.textContent = allChecked ? 'Desmarcar todos' : 'Selecionar todos';
+  };
+
   const renderBatchCaptureList = () => {
     if (!batchCaptureList || !batchCaptureSummary) return;
     batchCaptureList.innerHTML = '';
@@ -2453,11 +2831,13 @@
     if (!batchCandidates.length) {
       batchCaptureSummary.textContent = 'Nenhuma obra de mangá/HQ detectada nas abas abertas.';
       if (confirmBatchCaptureBtn) confirmBatchCaptureBtn.disabled = true;
+      updateBatchToggleBtn();
       return;
     }
 
     batchCaptureSummary.textContent = `${batchCandidates.length} aba(s) detectada(s). Selecione o que deseja salvar/atualizar:`;
     if (confirmBatchCaptureBtn) confirmBatchCaptureBtn.disabled = false;
+    updateBatchToggleBtn();
 
     const frag = document.createDocumentFragment();
     batchCandidates.forEach((cand, idx) => {
@@ -2469,6 +2849,7 @@
       cb.checked = Boolean(cand.checked);
       cb.addEventListener('change', () => {
         batchCandidates[idx].checked = cb.checked;
+        updateBatchToggleBtn();
       });
 
       const info = document.createElement('div');
@@ -2626,6 +3007,7 @@
 
     const now = Date.now();
     const savedItems = [];
+    const newlyCreatedIds = [];
     let anyRuleLearned = false;
     let addedCount = 0;
     let updatedCount = 0;
@@ -2705,6 +3087,7 @@
         };
         readings.unshift(newItem);
         savedItems.push(newItem);
+        newlyCreatedIds.push(newItem.id);
         addedCount++;
       }
     }
@@ -2728,8 +3111,22 @@
     );
 
     closeBatchCaptureModal();
+    for (const newId of newlyCreatedIds) {
+      chrome.runtime.sendMessage({ type: 'ENRICH_READING', id: newId }).catch(() => {});
+    }
     showToast(`Lote concluído: ${addedCount} nova(s), ${updatedCount} atualizada(s).`);
   };
+
+  if (batchToggleAllBtn) {
+    batchToggleAllBtn.addEventListener('click', () => {
+      if (!batchCandidates.length) return;
+      const allChecked = batchCandidates.every((c) => c.checked);
+      batchCandidates.forEach((c) => {
+        c.checked = !allChecked;
+      });
+      renderBatchCaptureList();
+    });
+  }
 
   if (batchCaptureBtn) {
     batchCaptureBtn.addEventListener('click', openBatchCaptureModal);
@@ -2746,6 +3143,135 @@
   if (batchCaptureModal) {
     batchCaptureModal.addEventListener('click', (e) => {
       if (e.target === batchCaptureModal) closeBatchCaptureModal();
+    });
+  }
+
+  // Weekly Release Schedule Modal
+  const closeScheduleModal = () => {
+    if (scheduleModal) scheduleModal.classList.add('hidden');
+  };
+
+  const renderScheduleModal = () => {
+    if (!scheduleList) return;
+    scheduleList.innerHTML = '';
+
+    const days = Array.isArray(globalThis.ReadingExtras?.RELEASE_DAYS)
+      ? globalThis.ReadingExtras.RELEASE_DAYS
+      : [
+          { value: '0', label: 'Domingo' },
+          { value: '1', label: 'Segunda-feira' },
+          { value: '2', label: 'Terça-feira' },
+          { value: '3', label: 'Quarta-feira' },
+          { value: '4', label: 'Quinta-feira' },
+          { value: '5', label: 'Sexta-feira' },
+          { value: '6', label: 'Sábado' }
+        ];
+
+    const grouped = new Map(days.map((d) => [String(d.value), []]));
+    for (const item of readings) {
+      const dayKey = item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay).trim() : '';
+      if (grouped.has(dayKey)) {
+        grouped.get(dayKey).push(item);
+      }
+    }
+
+    const totalScheduled = Array.from(grouped.values()).reduce((sum, list) => sum + list.length, 0);
+    if (!totalScheduled) {
+      const empty = document.createElement('p');
+      empty.className = 'sync-text';
+      empty.textContent = 'Nenhuma obra com dia de lançamento definido ainda.';
+      scheduleList.appendChild(empty);
+      return;
+    }
+
+    const todayStr = String(new Date().getDay());
+    const frag = document.createDocumentFragment();
+
+    for (const day of days) {
+      const dayItems = (grouped.get(String(day.value)) || []).sort((a, b) =>
+        (a.title || '').localeCompare(b.title || '', 'pt-BR')
+      );
+      const isToday = String(day.value) === todayStr;
+      if (!dayItems.length && !isToday) continue;
+
+      const dayBox = document.createElement('div');
+      dayBox.className = `schedule-day${isToday ? ' is-today' : ''}`;
+
+      const header = document.createElement('div');
+      header.className = 'schedule-day-header';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = `${day.label} (${dayItems.length})`;
+      header.appendChild(titleSpan);
+      if (isToday) {
+        const todayBadge = document.createElement('span');
+        todayBadge.className = 'schedule-today-badge';
+        todayBadge.textContent = 'Hoje';
+        header.appendChild(todayBadge);
+      }
+      dayBox.appendChild(header);
+
+      if (!dayItems.length) {
+        const emptyDay = document.createElement('span');
+        emptyDay.className = 'sync-text';
+        emptyDay.textContent = 'Nenhuma obra agendada para hoje.';
+        dayBox.appendChild(emptyDay);
+      } else {
+        const itemsWrap = document.createElement('div');
+        itemsWrap.className = 'schedule-items';
+        for (const item of dayItems) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'schedule-item';
+
+          const itemTitle = document.createElement('span');
+          itemTitle.className = 'schedule-item-title';
+          itemTitle.textContent = item.title || 'Sem título';
+
+          const meta = document.createElement('span');
+          meta.className = 'schedule-item-meta';
+          const chapText = item.chapter ? `Cap. ${item.chapter}` : 'Cap. —';
+          meta.textContent = `${chapText} • ${item.status || 'Lendo'}`;
+
+          if (item.latestChapter) {
+            const newBadge = document.createElement('span');
+            newBadge.className = 'schedule-new-badge';
+            newBadge.textContent = `🆕 Cap. ${item.latestChapter}`;
+            meta.appendChild(newBadge);
+          }
+
+          btn.append(itemTitle, meta);
+          btn.addEventListener('click', () => {
+            closeScheduleModal();
+            populateForm(item);
+            setBanner('update', 'Editando registro salvo.');
+            switchTab('save');
+          });
+          itemsWrap.appendChild(btn);
+        }
+        dayBox.appendChild(itemsWrap);
+      }
+
+      frag.appendChild(dayBox);
+    }
+
+    scheduleList.appendChild(frag);
+  };
+
+  const openScheduleModal = () => {
+    if (!scheduleModal) return;
+    renderScheduleModal();
+    scheduleModal.classList.remove('hidden');
+  };
+
+  if (openScheduleBtn) {
+    openScheduleBtn.addEventListener('click', openScheduleModal);
+  }
+  if (closeScheduleModalBtn) {
+    closeScheduleModalBtn.addEventListener('click', closeScheduleModal);
+  }
+  if (scheduleModal) {
+    scheduleModal.addEventListener('click', (e) => {
+      if (e.target === scheduleModal) closeScheduleModal();
     });
   }
 
@@ -2775,6 +3301,11 @@
   addEngineBtn.addEventListener('click', () => openEngineModal(null));
   closeEngineModalBtn.addEventListener('click', closeEngineModal);
   cancelEngineBtn.addEventListener('click', closeEngineModal);
+  if (engineModal) {
+    engineModal.addEventListener('click', (e) => {
+      if (e.target === engineModal) closeEngineModal();
+    });
+  }
 
   const renderEngines = async () => {
     if (!globalThis.SearchEngines) return;
@@ -3229,7 +3760,9 @@
         updatedAt: item.updatedAt || Date.now()
       };
       if (idx >= 0) {
-        readings[idx] = { ...existing, ...cleanItem, id: existing.id };
+        readings[idx] = globalThis.ReadingExtras?.mergeImportedReading
+          ? globalThis.ReadingExtras.mergeImportedReading(existing, cleanItem)
+          : { ...existing, ...cleanItem, id: existing.id };
         updated++;
       } else {
         readings.push(cleanItem);
@@ -3492,6 +4025,58 @@
   window.addEventListener('unhandledrejection', (e) => {
     if (globalThis.AppLogger) {
       globalThis.AppLogger.logError('popup:unhandledRejection', e.reason);
+    }
+  });
+
+  // Global Keyboard Shortcuts & Modal Ergonomics
+  document.addEventListener('keydown', (e) => {
+    if (pinLockOverlay && !pinLockOverlay.classList.contains('hidden')) return;
+
+    if (e.key === 'Escape') {
+      if (headerMenuDropdown && !headerMenuDropdown.classList.contains('hidden')) {
+        closeHeaderMenu();
+        return;
+      }
+      if (engineModal && !engineModal.classList.contains('hidden')) {
+        closeEngineModal();
+        return;
+      }
+      if (historyModal && !historyModal.classList.contains('hidden')) {
+        closeHistoryModal();
+        return;
+      }
+      if (batchCaptureModal && !batchCaptureModal.classList.contains('hidden')) {
+        closeBatchCaptureModal();
+        return;
+      }
+      if (scheduleModal && !scheduleModal.classList.contains('hidden')) {
+        closeScheduleModal();
+        return;
+      }
+      const settingsPanel = $('tab-settings');
+      if (settingsPanel && settingsPanel.classList.contains('active')) {
+        closeSettingsModal();
+      }
+      return;
+    }
+
+    const active = document.activeElement;
+    const tag = active ? active.tagName : '';
+    const isTyping =
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      Boolean(active && active.isContentEditable);
+
+    const isSearchShortcut =
+      (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping) ||
+      ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !isTyping);
+
+    if (isSearchShortcut && searchInput) {
+      e.preventDefault();
+      switchTab('list');
+      searchInput.focus();
+      searchInput.select();
     }
   });
 

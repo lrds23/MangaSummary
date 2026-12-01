@@ -116,7 +116,10 @@
           <div class="top-fields">
             <div class="field">
               <label for="titleInput">Nome da Obra *</label>
-              <input id="titleInput" type="text" placeholder="Ex: Solo Leveling, One Piece..." required />
+              <div class="input-with-btn">
+                <input id="titleInput" type="text" placeholder="Ex: Solo Leveling, One Piece..." required />
+                <button type="button" id="enrichFormBtn" class="mini-btn" title="Buscar capa, autor, gêneros e tipo online">✨ Buscar dados</button>
+              </div>
             </div>
 
             <div class="row-2">
@@ -270,19 +273,46 @@
           <select id="filterTag" aria-label="Filtrar por tag">
             <option value="">Todas as tags</option>
           </select>
-          <select id="sortBy" aria-label="Ordenar por">
-            <option value="updated">Recentes</option>
-            <option value="title">Nome A–Z</option>
-            <option value="chapter">Maior Cap.</option>
-            <option value="rating">Maior Nota ★</option>
+          <select id="genreFilter" aria-label="Filtrar por gênero">
+            <option value="">Todos os gêneros</option>
           </select>
+          <div class="filter-sort-row">
+            <div class="sort-with-dir">
+              <select id="sortBy" aria-label="Ordenar por">
+                <option value="updated">Recentes</option>
+                <option value="title">Nome A–Z</option>
+                <option value="chapter">Maior Cap.</option>
+                <option value="rating">Maior Nota ★</option>
+              </select>
+              <button type="button" id="sortDirBtn" class="mini-btn sort-dir-btn" title="Inverter ordem">↓</button>
+            </div>
+            <button type="button" id="clearFiltersBtn" class="mini-btn" title="Limpar filtros">Limpar</button>
+          </div>
         </div>
         <div class="filter-quick-row">
           <button type="button" id="filterFavoriteBtn" class="filter-chip" aria-pressed="false">⭐ Só favoritos</button>
           <button type="button" id="filterTodayBtn" class="filter-chip" aria-pressed="false">📅 Hoje</button>
           <button type="button" id="filterStalledBtn" class="filter-chip" aria-pressed="false" title="Obras em 'Lendo' há 30+ dias sem atualização">⏳ Paradas</button>
+          <button type="button" id="openScheduleBtn" class="filter-chip" title="Ver agenda semanal de lançamentos">📅 Agenda</button>
           <button type="button" id="toggleStatsBtn" class="filter-chip" aria-expanded="false">📊 Resumo</button>
           <button type="button" id="checkChaptersBtn" class="filter-chip" title="Verificar novos capítulos">🔄 Verificar novos</button>
+          <button type="button" id="bulkSelectBtn" class="filter-chip" aria-pressed="false" title="Selecionar várias obras">☑️ Selecionar</button>
+        </div>
+      </div>
+
+      <div id="bulkActionsBar" class="bulk-actions-bar hidden">
+        <span id="bulkSelectedCount" class="bulk-count">0 selecionada(s)</span>
+        <div class="bulk-controls">
+          <select id="bulkStatusSelect" aria-label="Novo status em lote">
+            <option value="Lendo">Lendo</option>
+            <option value="Completo">Completo</option>
+            <option value="Planejando">Planejando</option>
+            <option value="Em Pausa">Em Pausa</option>
+            <option value="Dropado">Dropado</option>
+          </select>
+          <button type="button" id="bulkStatusBtn" class="mini-btn">Mudar status</button>
+          <button type="button" id="bulkTagBtn" class="mini-btn">Adicionar tag</button>
+          <button type="button" id="bulkDeleteBtn" class="mini-btn mini-btn-danger">Excluir selecionadas</button>
         </div>
       </div>
 
@@ -589,12 +619,26 @@
         <h2 id="batchCaptureModalTitle">📑 Capturar Abas Abertas</h2>
         <button id="closeBatchCaptureModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
       </div>
-      <p id="batchCaptureSummary" class="sync-text"></p>
+      <div class="batch-capture-toolbar">
+        <p id="batchCaptureSummary" class="sync-text"></p>
+        <button type="button" id="batchToggleAllBtn" class="mini-btn">Selecionar todos</button>
+      </div>
       <div id="batchCaptureList" class="batch-capture-list"></div>
       <div class="form-actions">
         <button type="button" id="cancelBatchCaptureBtn" class="btn btn-secondary">Cancelar</button>
         <button type="button" id="confirmBatchCaptureBtn" class="btn btn-primary">Salvar Selecionadas</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Agenda Semanal de Lançamentos -->
+  <div id="scheduleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <h2 id="scheduleModalTitle">📅 Agenda Semanal de Lançamentos</h2>
+        <button id="closeScheduleModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div id="scheduleList" class="schedule-list"></div>
     </div>
   </div>
 

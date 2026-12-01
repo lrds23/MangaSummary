@@ -1,5 +1,14 @@
 (() => {
   const MAX_HISTORY = 500;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const toLocalDateKey = (ts) => {
+    const d = new Date(ts);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
 
   const recordHistory = (existingHistory, chapter, url) => {
     const list = Array.isArray(existingHistory) ? [...existingHistory] : [];
@@ -25,6 +34,12 @@
     const byType = {};
     let totalChapters = 0;
     let favorites = 0;
+    const now = Date.now();
+    const weekCutoff = now - 7 * DAY_MS;
+    const monthCutoff = now - 30 * DAY_MS;
+    let chaptersThisWeek = 0;
+    let chaptersThisMonth = 0;
+    const dayCounts = {};
 
     for (const item of list) {
       const st = item.status || 'Lendo';
@@ -36,6 +51,40 @@
       if (!Number.isNaN(chapNum) && chapNum > 0) {
         totalChapters += chapNum;
       }
+
+      const history = Array.isArray(item.history) ? item.history : [];
+      for (const h of history) {
+        const readAt = Number(h?.readAt);
+        if (!Number.isFinite(readAt) || readAt <= 0) continue;
+        if (readAt >= weekCutoff) chaptersThisWeek++;
+        if (readAt >= monthCutoff) chaptersThisMonth++;
+        const key = toLocalDateKey(readAt);
+        dayCounts[key] = (dayCounts[key] || 0) + 1;
+      }
+    }
+
+    const today = new Date(now);
+    const dailyActivity = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      const date = toLocalDateKey(d.getTime());
+      const label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+      dailyActivity.push({ date, label, count: dayCounts[date] || 0 });
+    }
+
+    const todayKey = toLocalDateKey(today.getTime());
+    const yesterdayDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    const yesterdayKey = toLocalDateKey(yesterdayDate.getTime());
+    let streakDays = 0;
+    let offset = dayCounts[todayKey] > 0 ? 0 : (dayCounts[yesterdayKey] > 0 ? 1 : -1);
+    if (offset >= 0) {
+      while (true) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+        const key = toLocalDateKey(d.getTime());
+        if (!(dayCounts[key] > 0)) break;
+        streakDays++;
+        offset++;
+      }
     }
 
     return {
@@ -43,7 +92,11 @@
       totalChapters: Math.round(totalChapters * 100) / 100,
       favorites,
       byStatus,
-      byType
+      byType,
+      streakDays,
+      chaptersThisWeek,
+      chaptersThisMonth,
+      dailyActivity
     };
   };
 
@@ -69,6 +122,10 @@
       if (!title) return;
 
       const chap = getVal('my_read_chapters');
+      const rawScore = Number(getVal('my_score'));
+      const rating = Number.isFinite(rawScore) && rawScore >= 1 && rawScore <= 10
+        ? Math.max(0, Math.min(5, Math.round(rawScore / 2)))
+        : 0;
       items.push({
         title,
         chapter: chap && chap !== '0' ? chap : '',
@@ -77,6 +134,7 @@
         publisher: 'MyAnimeList',
         url: id ? `https://myanimelist.net/manga/${id}` : 'https://myanimelist.net',
         notes: getVal('my_comments'),
+        rating,
         isFavorite: false,
         history: chap && chap !== '0' ? [{ chapter: chap, url: '', readAt: Date.now() }] : []
       });
@@ -108,6 +166,17 @@
     return 'Mangá';
   };
 
+  const extractAniListAuthor = (media) => {
+    const edges = media?.staff?.edges;
+    if (!Array.isArray(edges) || !edges.length) return '';
+    const preferred = edges.find((e) => {
+      const r = String(e?.role || '').toLowerCase();
+      return (r.includes('story') || r.includes('art')) && e?.node?.name?.full;
+    });
+    const fallback = edges.find((e) => e?.node?.name?.full);
+    return (preferred?.node?.name?.full || fallback?.node?.name?.full || '').trim();
+  };
+
   const fetchAniListMangaList = async (username) => {
     const cleanUser = (username || '').trim();
     if (!cleanUser) throw new Error('Informe o nome de usuário do AniList.');
@@ -119,6 +188,7 @@
             status
             entries {
               progress
+              score(format: POINT_10_DECIMAL)
               notes
               media {
                 siteUrl
@@ -126,7 +196,15 @@
                 countryOfOrigin
                 genres
                 title { english romaji native }
-                coverImage { medium }
+                coverImage { large medium }
+                staff(perPage: 3, sort: RELEVANCE) {
+                  edges {
+                    role
+                    node {
+                      name { full }
+                    }
+                  }
+                }
               }
             }
           }
@@ -159,6 +237,10 @@
         const title = m.title?.english || m.title?.romaji || m.title?.native || '';
         if (!title) continue;
         const chap = entry.progress ? String(entry.progress) : '';
+        const rawScore = Number(entry.score);
+        const rating = Number.isFinite(rawScore) && rawScore > 0
+          ? Math.max(0, Math.min(5, Math.round(rawScore / 2)))
+          : 0;
         items.push({
           title,
           chapter: chap,
@@ -166,9 +248,11 @@
           status: mapAniListStatus(list.status),
           publisher: 'AniList',
           url: m.siteUrl || 'https://anilist.co',
+          author: extractAniListAuthor(m),
           genres: Array.isArray(m.genres) ? m.genres.slice(0, 6).join(', ') : '',
-          coverUrl: m.coverImage?.medium || '',
+          coverUrl: m.coverImage?.large || m.coverImage?.medium || '',
           notes: entry.notes || '',
+          rating,
           isFavorite: false,
           history: chap ? [{ chapter: chap, url: m.siteUrl || '', readAt: Date.now() }] : []
         });
@@ -176,6 +260,244 @@
     }
 
     return items;
+  };
+
+  const isCatalogUrl = (url) => {
+    const s = String(url || '').trim().toLowerCase();
+    if (!s) return true;
+    return /(?:^|\/\/|\.)(?:myanimelist\.net|anilist\.co)(?:\/|$)/i.test(s);
+  };
+
+  const parseChapNum = (chap) => {
+    const s = String(chap ?? '').trim().replace(',', '.');
+    if (!s) return NaN;
+    const n = parseFloat(s);
+    return Number.isFinite(n) ? n : NaN;
+  };
+
+  const mergeImportedReading = (existing, incoming) => {
+    if (!existing) return incoming;
+    if (!incoming) return existing;
+
+    const existingUrl = String(existing.url || '').trim();
+    const incomingUrl = String(incoming.url || '').trim();
+    const url = (!existingUrl || isCatalogUrl(existingUrl)) && incomingUrl ? incomingUrl : existingUrl;
+
+    const existingChap = String(existing.chapter || '').trim();
+    const incomingChap = String(incoming.chapter || '').trim();
+    let chapter = existingChap;
+    if (!existingChap && incomingChap) {
+      chapter = incomingChap;
+    } else if (incomingChap) {
+      const exNum = parseChapNum(existingChap);
+      const inNum = parseChapNum(incomingChap);
+      if (Number.isFinite(inNum) && (!Number.isFinite(exNum) || inNum > exNum)) {
+        chapter = incomingChap;
+      }
+    }
+
+    const existingType = existing.type || 'Mangá';
+    const type = (!existing.type || existingType === 'Mangá') && incoming.type && incoming.type !== 'Mangá'
+      ? incoming.type
+      : existingType;
+
+    const histMap = new Map();
+    for (const h of Array.isArray(existing.history) ? existing.history : []) {
+      if (h?.chapter) histMap.set(String(h.chapter), h);
+    }
+    for (const h of Array.isArray(incoming.history) ? incoming.history : []) {
+      if (h?.chapter && !histMap.has(String(h.chapter))) histMap.set(String(h.chapter), h);
+    }
+    const history = Array.from(histMap.values())
+      .sort((a, b) => (b.readAt || 0) - (a.readAt || 0))
+      .slice(0, MAX_HISTORY);
+
+    const existingRating = Number(existing.rating) || 0;
+    const incomingRating = Number(incoming.rating) || 0;
+
+    return {
+      ...existing,
+      url,
+      chapter,
+      type,
+      status: existing.status || incoming.status || 'Lendo',
+      publisher: existing.publisher || incoming.publisher || '',
+      author: existing.author || incoming.author || '',
+      genres: existing.genres || incoming.genres || '',
+      coverUrl: existing.coverUrl || incoming.coverUrl || '',
+      notes: existing.notes || incoming.notes || '',
+      rating: existingRating > 0 ? existingRating : incomingRating,
+      history,
+      updatedAt: Date.now()
+    };
+  };
+
+  const fetchAniListMetadata = async (cleanTitle) => {
+    try {
+      const query = `
+        query ($search: String) {
+          Media(search: $search, type: MANGA) {
+            siteUrl
+            format
+            countryOfOrigin
+            genres
+            title { english romaji native }
+            coverImage { large medium }
+            staff(perPage: 3, sort: RELEVANCE) {
+              edges {
+                role
+                node {
+                  name { full }
+                }
+              }
+            }
+          }
+        }
+      `;
+      const res = await fetch('https://graphql.anilist.co', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query, variables: { search: cleanTitle } })
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const m = json?.data?.Media;
+      if (!m) return null;
+      return {
+        title: m.title?.english || m.title?.romaji || m.title?.native || cleanTitle,
+        type: mapAniListType(m),
+        author: extractAniListAuthor(m),
+        genres: Array.isArray(m.genres) ? m.genres.slice(0, 6).join(', ') : '',
+        coverUrl: m.coverImage?.large || m.coverImage?.medium || '',
+        publisher: 'AniList',
+        sourceUrl: m.siteUrl || ''
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const mapMangaDexType = (origLang) => {
+    if (origLang === 'ko') return 'Manhwa';
+    if (origLang === 'zh' || origLang === 'zh-hk') return 'Manhua';
+    return 'Mangá';
+  };
+
+  const fetchMangaDexMetadata = async (cleanTitle) => {
+    try {
+      const url = `https://api.mangadex.org/manga?title=${encodeURIComponent(cleanTitle)}&limit=3&includes[]=author&includes[]=artist&includes[]=cover_art`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const list = Array.isArray(json?.data) ? json.data : [];
+      if (!list.length) return null;
+
+      const targetNorm = normForDup(cleanTitle);
+      const best = list.find((item) => {
+        const titles = Object.values(item?.attributes?.title || {});
+        return titles.some((t) => normForDup(t) === targetNorm);
+      }) || list[0];
+
+      const attrs = best.attributes || {};
+      const titleObj = attrs.title || {};
+      const resolvedTitle = titleObj.en || titleObj['pt-br'] || Object.values(titleObj)[0] || cleanTitle;
+      const rels = Array.isArray(best.relationships) ? best.relationships : [];
+      const authorRel = rels.find((r) => (r.type === 'author' || r.type === 'artist') && r.attributes?.name);
+      const coverRel = rels.find((r) => r.type === 'cover_art' && r.attributes?.fileName);
+      const tags = Array.isArray(attrs.tags) ? attrs.tags : [];
+      const genres = tags
+        .filter((t) => t?.attributes?.group === 'genre' || t?.attributes?.group === 'theme')
+        .map((t) => t?.attributes?.name?.en)
+        .filter(Boolean)
+        .slice(0, 6)
+        .join(', ');
+
+      return {
+        title: resolvedTitle,
+        type: mapMangaDexType(attrs.originalLanguage),
+        author: authorRel?.attributes?.name || '',
+        genres,
+        coverUrl: coverRel ? `https://uploads.mangadex.org/covers/${best.id}/${coverRel.attributes.fileName}.256.jpg` : '',
+        publisher: 'MangaDex',
+        sourceUrl: `https://mangadex.org/title/${best.id}`
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const fetchMetadataByTitle = async (title, currentUrl = '') => {
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) return null;
+    const preferMangaDex = /mangadex\.org/i.test(String(currentUrl || ''));
+    if (preferMangaDex) {
+      return (await fetchMangaDexMetadata(cleanTitle)) || (await fetchAniListMetadata(cleanTitle));
+    }
+    return (await fetchAniListMetadata(cleanTitle)) || (await fetchMangaDexMetadata(cleanTitle));
+  };
+
+  const checkMangaDexChapter = async (reading) => {
+    try {
+      const urls = [
+        reading?.url,
+        ...(Array.isArray(reading?.altUrls) ? reading.altUrls.map((a) => a?.url) : [])
+      ].filter(Boolean);
+
+      let mangaId = '';
+      let chapterId = '';
+      for (const u of urls) {
+        const titleMatch = String(u).match(/mangadex\.org\/title\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+        if (titleMatch) {
+          mangaId = titleMatch[1];
+          break;
+        }
+        const chapMatch = String(u).match(/mangadex\.org\/chapter\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+        if (chapMatch && !chapterId) {
+          chapterId = chapMatch[1];
+        }
+      }
+
+      if (!mangaId && chapterId) {
+        const chRes = await fetch(`https://api.mangadex.org/chapter/${chapterId}`, {
+          headers: { Accept: 'application/json' }
+        });
+        if (chRes.ok) {
+          const chJson = await chRes.json();
+          const rels = Array.isArray(chJson?.data?.relationships) ? chJson.data.relationships : [];
+          const mangaRel = rels.find((r) => r.type === 'manga' && r.id);
+          if (mangaRel) mangaId = mangaRel.id;
+        }
+      }
+
+      if (!mangaId) return null;
+
+      const feedUrl = `https://api.mangadex.org/manga/${mangaId}/feed?translatedLanguage[]=pt-br&translatedLanguage[]=en&order[chapter]=desc&limit=5`;
+      const res = await fetch(feedUrl, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const list = Array.isArray(json?.data) ? json.data : [];
+
+      let best = null;
+      let bestNum = -Infinity;
+      for (const ch of list) {
+        const num = parseChapNum(ch?.attributes?.chapter);
+        if (Number.isFinite(num) && num > bestNum) {
+          bestNum = num;
+          best = ch;
+        }
+      }
+
+      if (!best || !Number.isFinite(bestNum)) return null;
+      const currentNum = parseChapNum(reading?.chapter);
+      if (Number.isFinite(currentNum) && bestNum <= currentNum) return null;
+
+      return {
+        latestChapter: String(best.attributes.chapter),
+        latestChapterUrl: `https://mangadex.org/chapter/${best.id}`
+      };
+    } catch {
+      return null;
+    }
   };
 
   const BACKUPS_KEY = 'auto_backups';
@@ -407,8 +729,6 @@
     };
   };
 
-  const DAY_MS = 24 * 60 * 60 * 1000;
-
   const getDaysSinceUpdate = (item, now = Date.now()) => {
     if (!item) return 0;
     const rawTs = item.updatedAt || item.createdAt;
@@ -523,13 +843,62 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return '';
 
-    const accent = options.accentColor || '#7c5cff';
-    const accent2 = '#2dd4bf';
+    const isLight = options.theme === 'light';
+    const accent = options.accentColor || (isLight ? '#6d28d9' : '#7c5cff');
+    const accent2 = isLight ? '#0d9488' : '#2dd4bf';
+
+    const palette = isLight
+      ? {
+          bg1: '#f8fafc',
+          bg2: '#eef2ff',
+          title: '#0f172a',
+          subtitle: '#475569',
+          boxBg: 'rgba(255, 255, 255, 0.88)',
+          boxBorder: 'rgba(15, 23, 42, 0.09)',
+          panelBg: 'rgba(255, 255, 255, 0.85)',
+          panelBorder: 'rgba(15, 23, 42, 0.08)',
+          panelTitle: '#0f172a',
+          muted: '#64748b',
+          text: '#1e293b',
+          barTrack: 'rgba(15, 23, 42, 0.08)',
+          rowBg: 'rgba(15, 23, 42, 0.035)',
+          favText: '#b45309',
+          itemText: '#0f172a',
+          footerText: '#64748b',
+          brandText: '#475569',
+          pillBg: 'rgba(109, 40, 217, 0.08)',
+          pillBorder: 'rgba(109, 40, 217, 0.22)',
+          pillText: '#4c1d95',
+          boxColors: ['#6d28d9', '#0d9488', '#2563eb', '#d97706']
+        }
+      : {
+          bg1: '#0d1017',
+          bg2: '#161b28',
+          title: '#f8fafc',
+          subtitle: '#94a3b8',
+          boxBg: 'rgba(255, 255, 255, 0.04)',
+          boxBorder: 'rgba(255, 255, 255, 0.09)',
+          panelBg: 'rgba(255, 255, 255, 0.03)',
+          panelBorder: 'rgba(255, 255, 255, 0.08)',
+          panelTitle: '#f1f5f9',
+          muted: '#64748b',
+          text: '#e2e8f0',
+          barTrack: 'rgba(255, 255, 255, 0.08)',
+          rowBg: 'rgba(255, 255, 255, 0.035)',
+          favText: '#fde68a',
+          itemText: '#f8fafc',
+          footerText: '#64748b',
+          brandText: '#94a3b8',
+          pillBg: 'rgba(124, 92, 255, 0.14)',
+          pillBorder: 'rgba(167, 139, 250, 0.3)',
+          pillText: '#e9d5ff',
+          boxColors: ['#a78bfa', '#2dd4bf', '#60a5fa', '#fbbf24']
+        };
 
     // Background
     const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-    bgGrad.addColorStop(0, '#0d1017');
-    bgGrad.addColorStop(1, '#161b28');
+    bgGrad.addColorStop(0, palette.bg1);
+    bgGrad.addColorStop(1, palette.bg2);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
@@ -541,21 +910,47 @@
     ctx.fillRect(0, 0, width, 6);
 
     // Header
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = palette.title;
     ctx.font = '700 28px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillText('Leituras HQ — Resumo da Biblioteca', 48, 56);
 
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = palette.subtitle;
     ctx.font = '500 15px system-ui, -apple-system, Segoe UI, sans-serif';
     const subtitle = options.subtitle || `${stats.total} ${stats.total === 1 ? 'obra catalogada' : 'obras catalogadas'}`;
     ctx.fillText(subtitle, 48, 82);
 
+    // Activity pill (streak / chapters this week)
+    const activityParts = [];
+    if (stats.streakDays > 0) {
+      activityParts.push(`🔥 ${stats.streakDays} ${stats.streakDays === 1 ? 'dia seguido' : 'dias seguidos'}`);
+    }
+    if (stats.chaptersThisWeek > 0) {
+      activityParts.push(`📖 ${stats.chaptersThisWeek} cap. na semana`);
+    }
+    if (activityParts.length) {
+      const pillText = activityParts.join('  •  ');
+      ctx.font = '600 13px system-ui, -apple-system, Segoe UI, sans-serif';
+      const pillTextW = ctx.measureText(pillText).width;
+      const pillW = pillTextW + 28;
+      const pillX = width - 48 - pillW;
+      const pillY = 38;
+      drawRoundedRect(ctx, pillX, pillY, pillW, 34, 17);
+      ctx.fillStyle = palette.pillBg;
+      ctx.fill();
+      ctx.strokeStyle = palette.pillBorder;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = palette.pillText;
+      ctx.fillText(pillText, pillX + 14, pillY + 22);
+    }
+
     // 4 Stat Boxes
     const statBoxes = [
-      { label: 'Total de Obras', value: String(stats.total), color: '#a78bfa' },
-      { label: 'Capítulos Lidos', value: stats.totalChapters.toLocaleString('pt-BR'), color: '#2dd4bf' },
-      { label: 'Em Andamento', value: String(stats.byStatus['Lendo'] || 0), color: '#60a5fa' },
-      { label: 'Concluídas + Fav.', value: `${stats.byStatus['Completo'] || 0} + ${stats.favorites}`, color: '#fbbf24' }
+      { label: 'Total de Obras', value: String(stats.total), color: palette.boxColors[0] },
+      { label: 'Capítulos Lidos', value: stats.totalChapters.toLocaleString('pt-BR'), color: palette.boxColors[1] },
+      { label: 'Em Andamento', value: String(stats.byStatus['Lendo'] || 0), color: palette.boxColors[2] },
+      { label: 'Concluídas + Fav.', value: `${stats.byStatus['Completo'] || 0} + ${stats.favorites}`, color: palette.boxColors[3] }
     ];
 
     const boxGap = 20;
@@ -566,9 +961,9 @@
     statBoxes.forEach((box, idx) => {
       const bx = 48 + idx * (boxW + boxGap);
       drawRoundedRect(ctx, bx, boxY, boxW, boxH, 14);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.fillStyle = palette.boxBg;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.strokeStyle = palette.boxBorder;
       ctx.lineWidth = 1;
       ctx.stroke();
 
@@ -576,7 +971,7 @@
       ctx.font = '700 32px system-ui, -apple-system, Segoe UI, sans-serif';
       ctx.fillText(truncateCanvasText(ctx, box.value, boxW - 32), bx + 18, boxY + 52);
 
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = palette.subtitle;
       ctx.font = '500 14px system-ui, -apple-system, Segoe UI, sans-serif';
       ctx.fillText(box.label, bx + 18, boxY + 82);
     });
@@ -590,12 +985,12 @@
 
     // Left Panel: Top 3 Gêneros
     drawRoundedRect(ctx, 48, panelY, leftW, panelH, 16);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+    ctx.fillStyle = palette.panelBg;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = palette.panelBorder;
     ctx.stroke();
 
-    ctx.fillStyle = '#f1f5f9';
+    ctx.fillStyle = palette.panelTitle;
     ctx.font = '700 17px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillText('Top 3 Gêneros', 70, panelY + 34);
 
@@ -614,18 +1009,18 @@
       .slice(0, 3);
 
     if (!topGenres.length) {
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = palette.muted;
       ctx.font = '400 14px system-ui, -apple-system, Segoe UI, sans-serif';
       ctx.fillText('Nenhum gênero informado.', 70, panelY + 80);
     } else {
       const maxCount = topGenres[0][1] || 1;
       topGenres.forEach(([genre, count], idx) => {
         const gy = panelY + 66 + idx * 72;
-        ctx.fillStyle = '#e2e8f0';
+        ctx.fillStyle = palette.text;
         ctx.font = '600 15px system-ui, -apple-system, Segoe UI, sans-serif';
         ctx.fillText(truncateCanvasText(ctx, genre, leftW - 110), 70, gy + 16);
 
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = palette.subtitle;
         ctx.font = '600 14px system-ui, -apple-system, Segoe UI, sans-serif';
         const countLabel = `${count}`;
         const cw = ctx.measureText(countLabel).width;
@@ -633,24 +1028,24 @@
 
         const barW = leftW - 44;
         drawRoundedRect(ctx, 70, gy + 28, barW, 10, 5);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillStyle = palette.barTrack;
         ctx.fill();
 
         const fillW = Math.max(12, Math.round((count / maxCount) * barW));
         drawRoundedRect(ctx, 70, gy + 28, fillW, 10, 5);
-        ctx.fillStyle = idx === 0 ? accent : idx === 1 ? '#38bdf8' : accent2;
+        ctx.fillStyle = idx === 0 ? accent : idx === 1 ? (isLight ? '#0284c7' : '#38bdf8') : accent2;
         ctx.fill();
       });
     }
 
     // Right Panel: Top 4 Destaques
     drawRoundedRect(ctx, rightX, panelY, rightW, panelH, 16);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+    ctx.fillStyle = palette.panelBg;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = palette.panelBorder;
     ctx.stroke();
 
-    ctx.fillStyle = '#f1f5f9';
+    ctx.fillStyle = palette.panelTitle;
     ctx.font = '700 17px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillText('Top 4 Destaques', rightX + 22, panelY + 34);
 
@@ -668,14 +1063,14 @@
       .slice(0, 4);
 
     if (!highlights.length) {
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = palette.muted;
       ctx.font = '400 14px system-ui, -apple-system, Segoe UI, sans-serif';
       ctx.fillText('Nenhuma obra cadastrada ainda.', rightX + 22, panelY + 80);
     } else {
       highlights.forEach((item, idx) => {
         const hy = panelY + 56 + idx * 56;
         drawRoundedRect(ctx, rightX + 18, hy, rightW - 36, 46, 10);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+        ctx.fillStyle = palette.rowBg;
         ctx.fill();
 
         const badge = item.isFavorite ? '★ ' : '';
@@ -685,12 +1080,12 @@
         const statusText = item.status || 'Lendo';
         const metaText = [chapText, statusText, ratingText].filter(Boolean).join(' • ');
 
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = palette.subtitle;
         ctx.font = '500 13px system-ui, -apple-system, Segoe UI, sans-serif';
         const metaW = ctx.measureText(metaText).width;
         ctx.fillText(metaText, rightX + rightW - 32 - metaW, hy + 28);
 
-        ctx.fillStyle = item.isFavorite ? '#fde68a' : '#f8fafc';
+        ctx.fillStyle = item.isFavorite ? palette.favText : palette.itemText;
         ctx.font = '600 15px system-ui, -apple-system, Segoe UI, sans-serif';
         const maxTitleW = Math.max(80, rightW - 64 - metaW);
         ctx.fillText(truncateCanvasText(ctx, `${badge}${item.title || 'Sem título'}`, maxTitleW), rightX + 32, hy + 28);
@@ -699,13 +1094,13 @@
 
     // Footer
     const dateStr = new Date().toLocaleDateString('pt-BR');
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = palette.footerText;
     ctx.font = '500 14px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillText(`Atualizado em ${dateStr}`, 48, 566);
 
     const brand = 'leituras-hq';
     const bw = ctx.measureText(brand).width;
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = palette.brandText;
     ctx.font = '600 14px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillText(brand, width - 48 - bw, 566);
 
@@ -718,6 +1113,9 @@
     computeStats,
     parseMalXml,
     fetchAniListMangaList,
+    mergeImportedReading,
+    fetchMetadataByTitle,
+    checkMangaDexChapter,
     getAutoBackups,
     saveAutoBackup,
     maybeDailyBackup,

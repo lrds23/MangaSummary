@@ -85,6 +85,9 @@
         <button type="button" class="chip" id="filterFavChip">⭐ Favoritos</button>
         <button type="button" class="chip" id="filterTodayChip">📅 Hoje</button>
         <button type="button" class="chip" id="filterStalledChip">⏳ Paradas</button>
+        <button type="button" class="chip" id="openScheduleBtn" title="Agenda semanal de lançamentos">📅 Agenda</button>
+        <button type="button" class="chip" id="checkMangaDexBtn" title="Verificar novos capítulos no MangaDex">🔄 Verificar MangaDex</button>
+        <button type="button" class="chip" id="selectModeBtn" title="Selecionar várias obras">☑️ Selecionar</button>
         <button type="button" class="chip" id="toggleStatsBtn" title="Estatísticas">📊</button>
       </div>
       <div class="filter-row">
@@ -109,16 +112,39 @@
         <select id="filterTag" aria-label="Filtrar por tag">
           <option value="">Todas as tags</option>
         </select>
-        <select id="sortBy" aria-label="Ordenar por">
-          <option value="updated">Recentes</option>
-          <option value="title">Nome A–Z</option>
-          <option value="chapter">Maior Cap.</option>
-          <option value="rating">Maior Nota ★</option>
+        <select id="genreFilter" aria-label="Filtrar por gênero">
+          <option value="">Todos os gêneros</option>
         </select>
+        <div class="sort-group">
+          <select id="sortBy" aria-label="Ordenar por">
+            <option value="updated">Recentes</option>
+            <option value="title">Nome A–Z</option>
+            <option value="chapter">Maior Cap.</option>
+            <option value="rating">Maior Nota ★</option>
+          </select>
+          <button type="button" id="sortDirBtn" class="sort-dir-btn" title="Inverter direção da ordenação" aria-label="Direção da ordenação">↓</button>
+        </div>
+        <button type="button" id="clearFiltersBtn" class="btn btn-secondary btn-sm hidden" title="Limpar filtros">✕ Limpar</button>
       </div>
     </section>
 
     <section id="statsPanel" class="stats-panel hidden" aria-label="Estatísticas de leitura"></section>
+
+    <div id="bulkActionsBar" class="bulk-actions-bar hidden">
+      <span id="bulkSelectedCount" class="bulk-count">0 selecionada(s)</span>
+      <div class="bulk-controls">
+        <select id="bulkStatusSelect" aria-label="Mudar status em massa">
+          <option value="">Mudar status...</option>
+          <option value="Lendo">Lendo</option>
+          <option value="Completo">Completo</option>
+          <option value="Planejando">Planejando</option>
+          <option value="Em Pausa">Em Pausa</option>
+          <option value="Dropado">Dropado</option>
+        </select>
+        <button type="button" id="bulkAddTagBtn" class="btn btn-secondary btn-sm">🏷️ Adicionar tag</button>
+        <button type="button" id="bulkDeleteBtn" class="btn btn-danger btn-sm">🗑️ Excluir selecionadas</button>
+      </div>
+    </div>
 
     <main id="listContainer" class="cards-list"></main>
 
@@ -286,6 +312,16 @@
             </div>
             <div id="integrityReportBox" class="integrity-report-box hidden" role="status"></div>
           </div>
+
+          <div class="import-section security-section" id="settingsLogsPanel">
+            <h3>Logs de Erro</h3>
+            <div class="logs-actions">
+              <button type="button" id="copyLogsBtn" class="btn btn-secondary btn-sm">📋 Copiar</button>
+              <button type="button" id="downloadLogsBtn" class="btn btn-secondary btn-sm">⬇️ Baixar .txt</button>
+              <button type="button" id="clearLogsBtn" class="btn btn-secondary btn-sm">🗑️ Limpar</button>
+            </div>
+            <pre id="logsViewerPre" class="logs-viewer-pre">Nenhum erro registrado.</pre>
+          </div>
         </div>
 
         <div id="subtab-appearance" class="subtab-panel">
@@ -384,7 +420,10 @@
         <input type="hidden" id="entryId" />
         <div class="field">
           <label for="titleInput">Nome da Obra *</label>
-          <input id="titleInput" type="text" required placeholder="Ex: Solo Leveling, One Piece..." />
+          <div class="input-with-btn">
+            <input id="titleInput" type="text" required placeholder="Ex: Solo Leveling, One Piece..." />
+            <button type="button" id="editEnrichBtn" class="btn btn-secondary btn-sm" title="Buscar capa, autor, gêneros e tipo">✨ Buscar dados</button>
+          </div>
         </div>
         <div class="row-2">
           <div class="field">
@@ -499,6 +538,17 @@
       </div>
       <input id="historySearchInput" type="search" placeholder="Buscar por mangá, capítulo ou data..." />
       <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal Agenda Semanal -->
+  <div id="scheduleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="scheduleModalTitle">📅 Agenda Semanal</h2>
+        <button id="closeScheduleModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div id="scheduleList" class="schedule-list"></div>
     </div>
   </div>
 

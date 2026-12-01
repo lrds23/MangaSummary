@@ -34,5 +34,19 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
+  },
+  "commands": {
+    "quick-save-reading": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Salvar ou atualizar leitura da aba atual"
+    },
+    "check-new-chapters": {
+      "suggested_key": {
+        "default": "Alt+Shift+C"
+      },
+      "description": "Verificar novos capítulos agora"
+    }
   }
 }

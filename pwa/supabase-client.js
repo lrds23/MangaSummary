@@ -217,6 +217,8 @@
     is_favorite: Boolean(item.isFavorite),
     history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
     related_ids: Array.isArray(item.relatedIds) ? item.relatedIds : [],
+    latest_chapter: item.latestChapter || '',
+    latest_chapter_url: item.latestChapterUrl || '',
     created_at: item.createdAt || Date.now(),
     updated_at: item.updatedAt || Date.now()
   });
@@ -240,6 +242,8 @@
     isFavorite: Boolean(row.is_favorite),
     history: Array.isArray(row.history) ? row.history : [],
     relatedIds: Array.isArray(row.related_ids) ? row.related_ids : [],
+    latestChapter: row.latest_chapter || '',
+    latestChapterUrl: row.latest_chapter_url || '',
     createdAt: Number(row.created_at) || Date.now(),
     updatedAt: Number(row.updated_at) || Date.now()
   });
@@ -321,6 +325,60 @@
     return true;
   };
 
+  const parseChapterNum = (val) => {
+    const match = String(val || '').match(/\d+(?:[.,]\d+)?/);
+    return match ? parseFloat(match[0].replace(',', '.')) : NaN;
+  };
+
+  const mergeLatestChapter = (winnerItem, localItem, remoteItem) => {
+    const remoteLatest = remoteItem.latestChapter || '';
+    const localLatest = localItem.latestChapter || '';
+    const remoteNum = parseChapterNum(remoteLatest);
+    const localNum = parseChapterNum(localLatest);
+
+    let latestChapter = '';
+    let latestChapterUrl = '';
+
+    if (remoteLatest && localLatest) {
+      if (!Number.isNaN(remoteNum) && !Number.isNaN(localNum)) {
+        if (remoteNum >= localNum) {
+          latestChapter = remoteLatest;
+          latestChapterUrl = remoteItem.latestChapterUrl || '';
+        } else {
+          latestChapter = localLatest;
+          latestChapterUrl = localItem.latestChapterUrl || '';
+        }
+      } else {
+        latestChapter = remoteLatest;
+        latestChapterUrl = remoteItem.latestChapterUrl || '';
+      }
+    } else if (remoteLatest) {
+      latestChapter = remoteLatest;
+      latestChapterUrl = remoteItem.latestChapterUrl || '';
+    } else if (localLatest) {
+      latestChapter = localLatest;
+      latestChapterUrl = localItem.latestChapterUrl || '';
+    }
+
+    if (latestChapter) {
+      const currentNum = parseChapterNum(winnerItem.chapter);
+      const latestNum = parseChapterNum(latestChapter);
+      if (
+        (!Number.isNaN(currentNum) && !Number.isNaN(latestNum) && currentNum >= latestNum) ||
+        String(winnerItem.chapter || '').trim() === String(latestChapter).trim()
+      ) {
+        latestChapter = '';
+        latestChapterUrl = '';
+      }
+    }
+
+    return {
+      ...winnerItem,
+      latestChapter,
+      latestChapterUrl
+    };
+  };
+
   const syncReadings = async (localReadings) => {
     const ctx = await ensureValidSession();
     if (!ctx) return { synced: false, readings: localReadings };
@@ -379,14 +437,11 @@
         mergedMap.set(localItem.id, localItem);
         toPush.push(localItem);
       } else if ((localItem.updatedAt || 0) > (remoteItem.updatedAt || 0)) {
-        mergedMap.set(localItem.id, localItem);
-        toPush.push(localItem);
-      } else if (localItem.latestChapter && remoteItem.chapter === localItem.chapter) {
-        mergedMap.set(localItem.id, {
-          ...remoteItem,
-          latestChapter: localItem.latestChapter,
-          latestChapterUrl: localItem.latestChapterUrl || ''
-        });
+        const mergedItem = mergeLatestChapter(localItem, localItem, remoteItem);
+        mergedMap.set(localItem.id, mergedItem);
+        toPush.push(mergedItem);
+      } else {
+        mergedMap.set(localItem.id, mergeLatestChapter(remoteItem, localItem, remoteItem));
       }
     }
 

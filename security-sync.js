@@ -7,7 +7,7 @@
   const PIN_STORAGE_KEY = 'app_pin_config';
   const PIN_SESSION_KEY = 'app_pin_unlocked';
   const QUEUE_STORAGE_KEY = 'offline_sync_queue';
-  const VALID_STATUSES = ['Lendo', 'Em Pausa', 'Dropado', 'Finalizado', 'Planejando'];
+  const VALID_STATUSES = ['Lendo', 'Completo', 'Planejando', 'Em Pausa', 'Dropado'];
 
   // --- Storage Abstraction ---
 
@@ -494,6 +494,26 @@
     };
   };
 
+  /**
+   * Remove `deletedId` from every other reading's `relatedIds` array.
+   */
+  const removeRelatedReference = (readings, deletedId) => {
+    if (!Array.isArray(readings)) return [];
+    if (!deletedId) return readings;
+    return readings.map((item) => {
+      if (!item || typeof item !== 'object' || !Array.isArray(item.relatedIds)) {
+        return item;
+      }
+      if (!item.relatedIds.includes(deletedId)) {
+        return item;
+      }
+      return {
+        ...item,
+        relatedIds: item.relatedIds.filter((id) => id !== deletedId)
+      };
+    });
+  };
+
   globalThis.SecuritySync = {
     PIN_STORAGE_KEY,
     PIN_SESSION_KEY,
@@ -511,6 +531,7 @@
     enqueueSyncOp,
     isNetworkError,
     flushQueue,
-    auditAndRepairReadings
+    auditAndRepairReadings,
+    removeRelatedReference
   };
 })();
