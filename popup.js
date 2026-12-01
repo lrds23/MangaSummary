@@ -91,7 +91,7 @@
   let currentTabHost = '';
   let forceSaveAsNew = false;
 
-  // Search Engines Tab Elements
+  // Search Engines Tab & Modal Elements
   const enginesCountBadge = $('enginesCountBadge');
   const multiSearchForm = $('multiSearchForm');
   const multiSearchInput = $('multiSearchInput');
@@ -100,10 +100,12 @@
   const openAllResultsBtn = $('openAllResultsBtn');
   const searchResultsList = $('searchResultsList');
   const searchPromptEmpty = $('searchPromptEmpty');
-  const manageEnginesDetails = $('manageEnginesDetails');
-  const enginesManageCount = $('enginesManageCount');
+  const addEngineBtn = $('addEngineBtn');
   const enginesList = $('enginesList');
   const enginesEmptyState = $('enginesEmptyState');
+  const engineModal = $('engineModal');
+  const engineModalTitle = $('engineModalTitle');
+  const closeEngineModalBtn = $('closeEngineModalBtn');
   const engineForm = $('engineForm');
   const engineIdInput = $('engineIdInput');
   const engineNameInput = $('engineNameInput');
@@ -434,7 +436,7 @@
     });
     if (tabName === 'list') {
       renderList();
-    } else if (tabName === 'search') {
+    } else if (tabName === 'sites') {
       renderEngines();
     }
   };
@@ -929,19 +931,37 @@
   filterStatus.addEventListener('change', renderList);
   sortBy.addEventListener('change', renderList);
 
-  // Search Engines Tab Logic
-  const resetEngineForm = () => {
-    engineIdInput.value = '';
-    engineNameInput.value = '';
-    engineTemplateInput.value = '';
-    saveEngineBtn.textContent = 'Salvar Site';
+  // Search Engines Tab & Modal Logic
+  const openEngineModal = (eng = null) => {
+    if (eng) {
+      engineModalTitle.textContent = 'Editar Site de Busca';
+      engineIdInput.value = eng.id || '';
+      engineNameInput.value = eng.name || '';
+      engineTemplateInput.value = eng.template || '';
+      saveEngineBtn.textContent = 'Atualizar Site';
+    } else {
+      engineModalTitle.textContent = 'Cadastrar Site de Busca';
+      engineIdInput.value = '';
+      engineNameInput.value = '';
+      engineTemplateInput.value = '';
+      saveEngineBtn.textContent = 'Salvar Site';
+    }
+    engineModal.classList.remove('hidden');
+    engineNameInput.focus();
   };
+
+  const closeEngineModal = () => {
+    engineModal.classList.add('hidden');
+  };
+
+  addEngineBtn.addEventListener('click', () => openEngineModal(null));
+  closeEngineModalBtn.addEventListener('click', closeEngineModal);
+  cancelEngineBtn.addEventListener('click', closeEngineModal);
 
   const renderEngines = async () => {
     if (!globalThis.SearchEngines) return;
     const engines = await globalThis.SearchEngines.getEngines();
     enginesCountBadge.textContent = String(engines.length);
-    enginesManageCount.textContent = String(engines.length);
     enginesList.innerHTML = '';
 
     if (!engines.length) {
@@ -989,13 +1009,7 @@
       editBtn.className = 'small-icon-btn';
       editBtn.title = 'Editar site de busca';
       editBtn.textContent = '✏️';
-      editBtn.addEventListener('click', () => {
-        engineIdInput.value = eng.id;
-        engineNameInput.value = eng.name || '';
-        engineTemplateInput.value = eng.template || '';
-        saveEngineBtn.textContent = 'Atualizar Site';
-        manageEnginesDetails.open = true;
-      });
+      editBtn.addEventListener('click', () => openEngineModal(eng));
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
@@ -1107,8 +1121,6 @@
     engineTemplateInput.focus();
   });
 
-  cancelEngineBtn.addEventListener('click', resetEngineForm);
-
   engineForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = engineNameInput.value.trim();
@@ -1120,7 +1132,7 @@
       name,
       template
     });
-    resetEngineForm();
+    closeEngineModal();
     await renderEngines();
     if (multiSearchInput.value.trim()) {
       await renderSearchResults(multiSearchInput.value.trim());

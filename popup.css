@@ -992,3 +992,14 @@ textarea {
   border-top: 1px solid var(--border);
   padding-top: 10px;
 }
+
+.sites-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.engines-list-full {
+  max-height: none;
+}

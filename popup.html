@@ -49,7 +49,10 @@
         Minha Lista <span id="listCountBadge" class="badge">0</span>
       </button>
       <button class="tab-btn" data-tab="search" type="button" role="tab" aria-selected="false">
-        Buscar <span id="enginesCountBadge" class="badge">0</span>
+        Buscar
+      </button>
+      <button class="tab-btn" data-tab="sites" type="button" role="tab" aria-selected="false">
+        Sites <span id="enginesCountBadge" class="badge">0</span>
       </button>
     </nav>
 
@@ -237,42 +240,58 @@
         <p class="empty-desc">Digite um termo acima para gerar os links de busca de cada site.</p>
       </div>
 
-      <details class="extra-details" id="manageEnginesDetails">
-        <summary>Gerenciar sites de busca (<span id="enginesManageCount">0</span>)</summary>
-        <div class="extra-body">
-          <div id="enginesList" class="engines-list"></div>
-          <div id="enginesEmptyState" class="sync-text hidden">
-            Nenhum site cadastrado ainda.
-          </div>
-
-          <form id="engineForm" class="extra-body engine-subform" autocomplete="off">
-            <input type="hidden" id="engineIdInput" />
-            <div class="field">
-              <label for="engineNameInput">Nome do Site</label>
-              <input id="engineNameInput" type="text" placeholder="Ex: Asura Scans, MangaDex..." required />
-            </div>
-            <div class="field">
-              <label for="engineTemplateInput">URL de Busca (use %termo-da-busca%)</label>
-              <div class="input-with-btn">
-                <input
-                  id="engineTemplateInput"
-                  type="url"
-                  placeholder="https://asurascans.com/browse/comics?search=%termo-da-busca%"
-                  required
-                />
-                <button type="button" id="insertPlaceholderBtn" class="mini-btn" title="Inserir marcador">
-                  +%termo%
-                </button>
-              </div>
-            </div>
-            <div class="form-actions">
-              <button type="button" id="cancelEngineBtn" class="btn btn-secondary">Limpar</button>
-              <button type="submit" id="saveEngineBtn" class="btn btn-primary">Salvar Site</button>
-            </div>
-          </form>
-        </div>
-      </details>
     </section>
+
+    <!-- TAB 4: SITES DE BUSCA -->
+    <section id="tab-sites" class="tab-panel">
+      <div class="sites-header">
+        <span class="sync-text">Sites ativos aparecem nos resultados da busca:</span>
+        <button id="addEngineBtn" class="btn btn-primary btn-sm" type="button">+ Cadastrar</button>
+      </div>
+
+      <div id="enginesList" class="engines-list engines-list-full"></div>
+
+      <div id="enginesEmptyState" class="empty-state hidden">
+        <p class="empty-icon">🌐</p>
+        <p class="empty-title">Nenhum site de busca cadastrado</p>
+        <p class="empty-desc">Clique em "+ Cadastrar" ou pesquise em um site salvo para capturar automaticamente.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal Cadastrar / Editar Site de Busca -->
+  <div id="engineModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="engineModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="engineModalTitle">Cadastrar Site de Busca</h2>
+        <button id="closeEngineModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <form id="engineForm" class="form" autocomplete="off">
+        <input type="hidden" id="engineIdInput" />
+        <div class="field">
+          <label for="engineNameInput">Nome do Site</label>
+          <input id="engineNameInput" type="text" placeholder="Ex: Asura Scans, MangaDex..." required />
+        </div>
+        <div class="field">
+          <label for="engineTemplateInput">URL de Busca (use %termo-da-busca%)</label>
+          <div class="input-with-btn">
+            <input
+              id="engineTemplateInput"
+              type="url"
+              placeholder="https://asurascans.com/browse/comics?search=%termo-da-busca%"
+              required
+            />
+            <button type="button" id="insertPlaceholderBtn" class="mini-btn" title="Inserir marcador">
+              +%termo%
+            </button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" id="cancelEngineBtn" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" id="saveEngineBtn" class="btn btn-primary">Salvar Site</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Modal de Configuração Supabase -->
