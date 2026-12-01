@@ -178,10 +178,66 @@
     return items;
   };
 
+  const BACKUPS_KEY = 'auto_backups';
+  const MAX_BACKUPS = 5;
+  const isExt =
+    typeof chrome !== 'undefined' &&
+    typeof chrome.storage !== 'undefined' &&
+    typeof chrome.storage.local !== 'undefined';
+
+  const getAutoBackups = async () => {
+    if (isExt) {
+      const res = await chrome.storage.local.get(BACKUPS_KEY);
+      return Array.isArray(res[BACKUPS_KEY]) ? res[BACKUPS_KEY] : [];
+    }
+    try {
+      const raw = localStorage.getItem(BACKUPS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const saveAutoBackup = async (readings, reason = 'Automático') => {
+    if (!Array.isArray(readings) || !readings.length) return;
+    const list = await getAutoBackups();
+    list.unshift({
+      id: 'bkp_' + Date.now(),
+      createdAt: Date.now(),
+      reason,
+      count: readings.length,
+      readings
+    });
+    const trimmed = list.slice(0, MAX_BACKUPS);
+    if (isExt) {
+      await chrome.storage.local.set({ [BACKUPS_KEY]: trimmed });
+    } else {
+      try {
+        localStorage.setItem(BACKUPS_KEY, JSON.stringify(trimmed));
+      } catch {
+        // Ignore quota errors
+      }
+    }
+  };
+
+  const maybeDailyBackup = async (readings) => {
+    if (!Array.isArray(readings) || !readings.length) return;
+    const list = await getAutoBackups();
+    const latest = list[0];
+    const oneDayMs = 24 * 60 * 60 * 1000;
+    if (!latest || Date.now() - Number(latest.createdAt || 0) >= oneDayMs) {
+      await saveAutoBackup(readings, 'Diário');
+    }
+  };
+
   globalThis.ReadingExtras = {
     recordHistory,
     computeStats,
     parseMalXml,
-    fetchAniListMangaList
+    fetchAniListMangaList,
+    getAutoBackups,
+    saveAutoBackup,
+    maybeDailyBackup
   };
 })();

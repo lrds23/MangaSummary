@@ -169,6 +169,10 @@
               </div>
             </div>
             <div class="field">
+              <label for="tagsInput">Tags / Coleções</label>
+              <input id="tagsInput" type="text" placeholder="Ex: Top 10, Fim de semana..." />
+            </div>
+            <div class="field">
               <label for="coverUrlInput">URL da Capa</label>
               <input id="coverUrlInput" type="url" placeholder="https://..." />
             </div>
@@ -209,6 +213,9 @@
             <option value="Em Pausa">Em Pausa</option>
             <option value="Dropado">Dropado</option>
           </select>
+          <select id="filterTag" aria-label="Filtrar por tag">
+            <option value="">Todas as tags</option>
+          </select>
           <select id="sortBy" aria-label="Ordenar por">
             <option value="updated">Recentes</option>
             <option value="title">Nome A–Z</option>
@@ -218,6 +225,7 @@
         <div class="filter-quick-row">
           <button type="button" id="filterFavoriteBtn" class="filter-chip" aria-pressed="false">⭐ Só favoritos</button>
           <button type="button" id="toggleStatsBtn" class="filter-chip" aria-expanded="false">📊 Resumo</button>
+          <button type="button" id="checkChaptersBtn" class="filter-chip" title="Verificar novos capítulos">🔄 Verificar novos</button>
         </div>
       </div>
 
@@ -320,6 +328,13 @@
           </div>
         </form>
 
+        <div class="sync-pref-card">
+          <label class="checkbox-row">
+            <input type="checkbox" id="notifyChaptersToggle" checked />
+            <span>Notificar novos capítulos no navegador</span>
+          </label>
+        </div>
+
         <details class="extra-details" id="autoDomainsDetails">
           <summary>Domínios com gravação automática (<span id="autoDomainsCount">0</span>)</summary>
           <div class="extra-body">
@@ -352,6 +367,13 @@
                 <button type="button" id="importAniListBtn" class="btn btn-primary btn-sm">Importar</button>
               </div>
             </div>
+          </div>
+        </details>
+
+        <details class="extra-details" id="autoBackupsDetails">
+          <summary>Backups automáticos (<span id="backupsCount">0</span>)</summary>
+          <div class="extra-body">
+            <div id="autoBackupsList" class="auto-domains-list"></div>
           </div>
         </details>
 

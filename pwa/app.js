@@ -35,6 +35,7 @@
   const searchInput = $('searchInput');
   const filterType = $('filterType');
   const filterStatus = $('filterStatus');
+  const filterTag = $('filterTag');
   const sortBy = $('sortBy');
   const listContainer = $('listContainer');
   const emptyState = $('emptyState');
@@ -94,6 +95,7 @@
   const statusInput = $('statusInput');
   const authorInput = $('authorInput');
   const genresInput = $('genresInput');
+  const tagsInput = $('tagsInput');
   const coverUrlInput = $('coverUrlInput');
   const notesInput = $('notesInput');
 
@@ -115,6 +117,8 @@
   const prefAutoSyncChange = $('prefAutoSyncChange');
   const prefSyncStartup = $('prefSyncStartup');
   const syncAllNowBtn = $('syncAllNowBtn');
+  const backupsCount = $('backupsCount');
+  const autoBackupsList = $('autoBackupsList');
 
   const toastEl = $('toast');
   const toastText = $('toastText');
@@ -342,6 +346,7 @@
       statusInput.value = item.status || 'Lendo';
       authorInput.value = item.author || '';
       genresInput.value = item.genres || '';
+      if (tagsInput) tagsInput.value = item.tags || '';
       coverUrlInput.value = item.coverUrl || '';
       notesInput.value = item.notes || '';
     } else {
@@ -378,6 +383,7 @@
       status: statusInput.value,
       author: authorInput.value.trim(),
       genres: genresInput.value.trim(),
+      tags: tagsInput ? tagsInput.value.trim() : '',
       coverUrl: coverUrlInput.value.trim(),
       notes: notesInput.value.trim(),
       updatedAt: now
@@ -392,6 +398,13 @@
 
     if (idx >= 0) {
       entry.createdAt = readings[idx].createdAt || now;
+      if (readings[idx].latestChapter) {
+        const newChapNum = parseFloat(String(entry.chapter || '0').replace(',', '.'));
+        const latestNum = parseFloat(String(readings[idx].latestChapter).replace(',', '.'));
+        if (Number.isNaN(latestNum) || Number.isNaN(newChapNum) || newChapNum < latestNum) {
+          entry.latestChapter = readings[idx].latestChapter;
+        }
+      }
       readings[idx] = entry;
       showToast('Leitura atualizada!');
     } else {
@@ -507,6 +520,62 @@
     });
   });
 
+  const renderAutoBackups = async () => {
+    if (!autoBackupsList || !backupsCount) return;
+    const backups = globalThis.ReadingExtras?.getAutoBackups
+      ? await globalThis.ReadingExtras.getAutoBackups()
+      : [];
+    backupsCount.textContent = String(backups.length);
+    autoBackupsList.innerHTML = '';
+
+    if (!backups.length) {
+      const empty = document.createElement('p');
+      empty.className = 'search-hint';
+      empty.textContent = 'Nenhum backup automático salvo ainda.';
+      autoBackupsList.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const bkp of backups) {
+      const row = document.createElement('div');
+      row.className = 'auto-backup-item';
+
+      const info = document.createElement('div');
+      info.className = 'auto-backup-info';
+
+      const title = document.createElement('span');
+      title.className = 'auto-backup-title';
+      const dateStr = bkp.createdAt ? new Date(bkp.createdAt).toLocaleString('pt-BR') : 'Data desconhecida';
+      title.textContent = `${dateStr} • ${bkp.reason || 'Automático'}`;
+
+      const meta = document.createElement('span');
+      meta.className = 'auto-backup-meta';
+      const count = bkp.count ?? (Array.isArray(bkp.readings) ? bkp.readings.length : 0);
+      meta.textContent = `${count} obra(s)`;
+
+      info.append(title, meta);
+
+      const restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'mini-btn';
+      restoreBtn.textContent = 'Restaurar';
+      restoreBtn.addEventListener('click', async () => {
+        if (!Array.isArray(bkp.readings)) return;
+        readings = JSON.parse(JSON.stringify(bkp.readings));
+        saveReadings();
+        renderList();
+        await runCloudSync(true);
+        await renderAutoBackups();
+        showToast('Backup restaurado!');
+      });
+
+      row.append(info, restoreBtn);
+      frag.appendChild(row);
+    }
+    autoBackupsList.appendChild(frag);
+  };
+
   const openSettingsModal = async () => {
     const cfg = await window.SupabaseSync.getConfig();
     supabaseUrlInput.value = cfg.url;
@@ -515,6 +584,7 @@
     renderThemesGrid();
     renderIconsConfig();
     renderSyncPrefsUI();
+    await renderAutoBackups();
     switchTab('settings');
   };
 
@@ -737,11 +807,41 @@
     });
   }
 
+  const parseTags = (raw) =>
+    String(raw || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+  const populateTagFilter = () => {
+    if (!filterTag) return;
+    const prev = filterTag.value;
+    const tagMap = new Map();
+    for (const item of readings) {
+      for (const tag of parseTags(item.tags)) {
+        const key = tag.toLowerCase();
+        if (!tagMap.has(key)) tagMap.set(key, tag);
+      }
+    }
+    const sorted = Array.from(tagMap.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    filterTag.innerHTML = '<option value="">Todas as tags</option>';
+    for (const tag of sorted) {
+      const opt = document.createElement('option');
+      opt.value = tag;
+      opt.textContent = tag;
+      filterTag.appendChild(opt);
+    }
+    const hasPrev = sorted.some((t) => t.toLowerCase() === prev.toLowerCase());
+    filterTag.value = hasPrev ? sorted.find((t) => t.toLowerCase() === prev.toLowerCase()) : '';
+  };
+
   // Render List
   const renderList = () => {
+    populateTagFilter();
     const query = normalizeText(searchInput.value);
     const fType = filterType.value;
     const fStatus = filterStatus.value;
+    const fTag = filterTag ? filterTag.value : '';
     const sortMode = sortBy.value;
 
     if (statsPanel && !statsPanel.classList.contains('hidden')) {
@@ -753,9 +853,13 @@
         if (filterFavOnly && !item.isFavorite) return false;
         if (fType && item.type !== fType) return false;
         if (fStatus && item.status !== fStatus) return false;
+        if (fTag) {
+          const itemTags = parseTags(item.tags).map((t) => t.toLowerCase());
+          if (!itemTags.includes(fTag.toLowerCase())) return false;
+        }
         if (query) {
           const hay = normalizeText(
-            `${item.title} ${item.publisher} ${item.author} ${item.genres} ${item.notes}`
+            `${item.title} ${item.publisher} ${item.author} ${item.genres} ${item.tags} ${item.notes}`
           );
           if (!hay.includes(query)) return false;
         }
@@ -873,6 +977,29 @@
         pubPill.textContent = item.publisher;
         metaDiv.appendChild(pubPill);
       }
+
+      for (const tag of parseTags(item.tags)) {
+        const tagPill = document.createElement('span');
+        tagPill.className = 'pill pill-tag';
+        tagPill.textContent = tag;
+        metaDiv.appendChild(tagPill);
+      }
+
+      if (item.latestChapter) {
+        const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
+        const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
+        if (!Number.isNaN(latestNum) && latestNum > (Number.isNaN(curNum) ? 0 : curNum)) {
+          const newPill = document.createElement('a');
+          newPill.className = 'pill pill-new-chap';
+          newPill.href = globalThis.SiteRules
+            ? globalThis.SiteRules.ensureChapterUrl(item.url, item.latestChapter, null)
+            : item.url;
+          newPill.target = '_blank';
+          newPill.rel = 'noopener noreferrer';
+          newPill.textContent = `🆕 Cap. ${item.latestChapter}`;
+          metaDiv.appendChild(newPill);
+        }
+      }
       bodyDiv.appendChild(metaDiv);
 
       if (item.author || item.genres) {
@@ -902,6 +1029,12 @@
         const current = parseFloat((item.chapter || '0').replace(',', '.'));
         const next = Number.isNaN(current) ? 1 : Math.round((current + 1) * 100) / 100;
         item.chapter = String(next);
+        if (item.latestChapter) {
+          const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
+          if (!Number.isNaN(latestNum) && next >= latestNum) {
+            delete item.latestChapter;
+          }
+        }
         item.updatedAt = Date.now();
         if (globalThis.ReadingExtras) {
           item.history = globalThis.ReadingExtras.recordHistory(item.history, item.chapter, item.url);
@@ -990,6 +1123,7 @@
     });
     renderList();
   });
+  if (filterTag) filterTag.addEventListener('change', renderList);
   sortBy.addEventListener('change', renderList);
 
   statusChips.forEach((chip) => {
@@ -1050,6 +1184,9 @@
   });
 
   const mergeImportedReadings = async (imported) => {
+    if (globalThis.ReadingExtras?.saveAutoBackup) {
+      await globalThis.ReadingExtras.saveAutoBackup(readings, 'Pré-importação');
+    }
     let added = 0;
     let updated = 0;
     for (const item of imported) {
@@ -1067,6 +1204,7 @@
         status: String(item.status || 'Lendo'),
         author: String(item.author || ''),
         genres: String(item.genres || ''),
+        tags: String(item.tags || ''),
         coverUrl: String(item.coverUrl || ''),
         notes: String(item.notes || ''),
         isFavorite: Boolean(item.isFavorite),
@@ -1080,6 +1218,7 @@
           ...existing,
           ...cleanItem,
           id: existing.id,
+          tags: cleanItem.tags || existing.tags || '',
           isFavorite: existing.isFavorite || cleanItem.isFavorite,
           history: existing.history?.length ? existing.history : cleanItem.history
         };
@@ -1091,6 +1230,7 @@
     }
     saveReadings();
     renderList();
+    await renderAutoBackups();
     await runCloudSync(true);
     showToast(`Importado: ${added} novos, ${updated} atualizados.`);
   };
@@ -1426,6 +1566,10 @@
   const init = async () => {
     await initTheme();
     loadReadings();
+    if (globalThis.ReadingExtras?.maybeDailyBackup) {
+      await globalThis.ReadingExtras.maybeDailyBackup(readings);
+    }
+    await renderAutoBackups();
     if (globalThis.SearchEngines) {
       for (const r of readings) {
         await globalThis.SearchEngines.registerFromReadingUrl(r.url);

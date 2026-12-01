@@ -15,12 +15,14 @@ create table if not exists public.readings (
   genres text not null default '',
   cover_url text not null default '',
   notes text not null default '',
+  tags text not null default '',
   is_favorite boolean not null default false,
   history jsonb not null default '[]'::jsonb,
   created_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
   updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
 );
 
+alter table public.readings add column if not exists tags text not null default '';
 alter table public.readings add column if not exists is_favorite boolean not null default false;
 alter table public.readings add column if not exists history jsonb not null default '[]'::jsonb;
 

@@ -6,6 +6,9 @@ const READINGS_KEY = 'readings';
 const AUTO_DOMAINS_KEY = 'auto_track_domains';
 const IGNORED_DOMAINS_KEY = 'ignored_domains';
 const PROMPT_NEW_MANGA_KEY = 'prompt_new_manga';
+const SITE_RULES_KEY = 'site_url_rules';
+const NOTIFY_NEW_CHAPTERS_KEY = 'notify_new_chapters';
+const CHECK_CHAPTERS_ALARM = 'checkNewChapters';
 const tabTimers = new Map();
 
 const normalizeText = (str) =>
@@ -790,6 +793,203 @@ const verifySingleEngine = async (eng, term) => {
   }
 };
 
+const fetchWithTimeout = async (url, options = {}, timeoutMs = 4500) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const checkSingleReadingChapter = async (item, rules) => {
+  const curNum = parseFloat(String(item.chapter || '').replace(',', '.'));
+  if (Number.isNaN(curNum) || !item.url) return null;
+
+  try {
+    const host = getHostname(item.url);
+
+    // 1. MangaDex API check
+    if (host === 'mangadex.org' || host.endsWith('.mangadex.org')) {
+      let mangaId = '';
+      const titleMatch = item.url.match(/mangadex\.org\/title\/([0-9a-f-]{36})/i);
+      const chapMatch = item.url.match(/mangadex\.org\/chapter\/([0-9a-f-]{36})/i);
+
+      if (titleMatch) {
+        mangaId = titleMatch[1];
+      } else if (chapMatch) {
+        const chapRes = await fetchWithTimeout(`https://api.mangadex.org/chapter/${chapMatch[1]}`, {}, 4500);
+        if (chapRes.ok) {
+          const chapJson = await chapRes.json();
+          const rel = (chapJson?.data?.relationships || []).find((r) => r.type === 'manga');
+          if (rel) mangaId = rel.id;
+        }
+      }
+
+      if (!mangaId) return null;
+
+      const feedRes = await fetchWithTimeout(
+        `https://api.mangadex.org/manga/${mangaId}/feed?translatedLanguage[]=pt-br&translatedLanguage[]=en&order[chapter]=desc&limit=1`,
+        {},
+        4500
+      );
+      if (!feedRes.ok) return null;
+      const feedJson = await feedRes.json();
+      const latestData = feedJson?.data?.[0];
+      const latestChap = latestData?.attributes?.chapter;
+      if (!latestChap) return null;
+
+      const latestNum = parseFloat(String(latestChap).replace(',', '.'));
+      if (!Number.isNaN(latestNum) && latestNum > curNum) {
+        return {
+          latestChapter: String(latestChap),
+          latestChapterUrl: latestData.id
+            ? `https://mangadex.org/chapter/${latestData.id}`
+            : `https://mangadex.org/title/${mangaId}`
+        };
+      }
+      return null;
+    }
+
+    // 2. Learned SiteRules or common comic/series/manga path patterns
+    const rule = host ? rules[host] : null;
+    const hasKnownPath = /\/(?:comics|series|manga)\//i.test(item.url) || globalThis.SiteRules.hasChapterInUrl(item.url);
+    if (!rule && !hasKnownPath) return null;
+
+    const nextChap = String(Math.floor(curNum) + 1);
+    const nextUrl = globalThis.SiteRules.ensureChapterUrl(item.url, nextChap, rule);
+    if (!nextUrl || nextUrl === item.url) return null;
+
+    const res = await fetchWithTimeout(
+      nextUrl,
+      {
+        redirect: 'follow',
+        headers: { Accept: 'text/html,application/xhtml+xml' }
+      },
+      4500
+    );
+    if (!res.ok) return null;
+
+    const finalUrl = res.url || nextUrl;
+    const stillHasChapter =
+      globalThis.SiteRules.hasChapterInUrl(finalUrl) || finalUrl.includes(nextChap);
+    if (!stillHasChapter || isNonReadingPage(finalUrl)) return null;
+
+    const html = await res.text();
+    const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const pageTitle = titleMatch ? titleMatch[1] : '';
+    if (/(?:404|page not found|not found|p[áa]gina n[ãa]o encontrada)/i.test(pageTitle)) {
+      return null;
+    }
+
+    return {
+      latestChapter: nextChap,
+      latestChapterUrl: nextUrl
+    };
+  } catch {
+    return null;
+  }
+};
+
+const checkNewChapters = async () => {
+  const stored = await chrome.storage.local.get([
+    READINGS_KEY,
+    SITE_RULES_KEY,
+    NOTIFY_NEW_CHAPTERS_KEY
+  ]);
+  const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+  const rules =
+    stored[SITE_RULES_KEY] && typeof stored[SITE_RULES_KEY] === 'object' ? stored[SITE_RULES_KEY] : {};
+  const shouldNotify = stored[NOTIFY_NEW_CHAPTERS_KEY] !== false;
+
+  const candidates = readings
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => {
+      if (item.status !== 'Lendo') return false;
+      const num = parseFloat(String(item.chapter || '').replace(',', '.'));
+      return !Number.isNaN(num);
+    });
+
+  let anyChanged = false;
+  const newlyFound = [];
+  const CONCURRENCY = 3;
+
+  for (let i = 0; i < candidates.length; i += CONCURRENCY) {
+    const batch = candidates.slice(i, i + CONCURRENCY);
+    const results = await Promise.all(
+      batch.map(async ({ item, index }) => {
+        const res = await checkSingleReadingChapter(item, rules);
+        return { item, index, res };
+      })
+    );
+
+    for (const { item, index, res } of results) {
+      if (!res) continue;
+      if (
+        item.latestChapter !== res.latestChapter ||
+        item.latestChapterUrl !== res.latestChapterUrl
+      ) {
+        readings[index] = {
+          ...item,
+          latestChapter: res.latestChapter,
+          latestChapterUrl: res.latestChapterUrl
+        };
+        anyChanged = true;
+        newlyFound.push(readings[index]);
+      }
+    }
+  }
+
+  if (anyChanged) {
+    await chrome.storage.local.set({ [READINGS_KEY]: readings });
+  }
+
+  if (newlyFound.length > 0 && shouldNotify && chrome.notifications?.create) {
+    const summary =
+      newlyFound.length === 1
+        ? `${newlyFound[0].title} — Cap. ${newlyFound[0].latestChapter}`
+        : `${newlyFound
+            .slice(0, 3)
+            .map((r) => `${r.title} (Cap. ${r.latestChapter})`)
+            .join(', ')}${newlyFound.length > 3 ? ` e +${newlyFound.length - 3}` : ''}`;
+
+    chrome.notifications.create(`new-chapters-${Date.now()}`, {
+      type: 'basic',
+      iconUrl: 'icons/icon128.png',
+      title:
+        newlyFound.length === 1
+          ? 'Novo capítulo disponível!'
+          : `${newlyFound.length} novos capítulos disponíveis!`,
+      message: summary
+    });
+  }
+
+  return newlyFound.length;
+};
+
+const ensureCheckChaptersAlarm = () => {
+  if (chrome.alarms?.create) {
+    chrome.alarms.create(CHECK_CHAPTERS_ALARM, { periodInMinutes: 360 });
+  }
+};
+
+chrome.runtime.onInstalled.addListener(() => {
+  ensureCheckChaptersAlarm();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  ensureCheckChaptersAlarm();
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm?.name === CHECK_CHAPTERS_ALARM) {
+    checkNewChapters().catch((err) => {
+      globalThis.AppLogger.logError('background:alarmCheckChapters', err);
+    });
+  }
+});
+
 // Runtime message handlers
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg) return false;
@@ -888,6 +1088,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse({ ok: true, results });
       } catch (err) {
         sendResponse({ ok: false, error: err?.message || 'Erro ao verificar busca' });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === 'CHECK_NEW_CHAPTERS') {
+    (async () => {
+      try {
+        const foundCount = await checkNewChapters();
+        sendResponse({ ok: true, foundCount });
+      } catch (err) {
+        await globalThis.AppLogger.logError('background:checkNewChaptersMsg', err);
+        sendResponse({ ok: false, foundCount: 0, error: err?.message || 'Erro ao verificar capítulos' });
       }
     })();
     return true;

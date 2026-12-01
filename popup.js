@@ -41,6 +41,7 @@
   const statusInput = $('statusInput');
   const authorInput = $('authorInput');
   const genresInput = $('genresInput');
+  const tagsInput = $('tagsInput');
   const coverUrlInput = $('coverUrlInput');
   const notesInput = $('notesInput');
 
@@ -58,9 +59,11 @@
   const searchInput = $('searchInput');
   const filterType = $('filterType');
   const filterStatus = $('filterStatus');
+  const filterTag = $('filterTag');
   const sortBy = $('sortBy');
   const filterFavoriteBtn = $('filterFavoriteBtn');
   const toggleStatsBtn = $('toggleStatsBtn');
+  const checkChaptersBtn = $('checkChaptersBtn');
   const statsPanel = $('statsPanel');
   const listContainer = $('listContainer');
   const emptyState = $('emptyState');
@@ -126,6 +129,10 @@
   const autoDomainsList = $('autoDomainsList');
   const promptNewMangaToggle = $('promptNewMangaToggle');
   const PROMPT_NEW_MANGA_KEY = 'prompt_new_manga';
+  const notifyChaptersToggle = $('notifyChaptersToggle');
+  const NOTIFY_NEW_CHAPTERS_KEY = 'notify_new_chapters';
+  const backupsCount = $('backupsCount');
+  const autoBackupsList = $('autoBackupsList');
   const siteRulesCount = $('siteRulesCount');
   const siteRulesList = $('siteRulesList');
   let currentTabHost = '';
@@ -229,6 +236,46 @@
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
+
+  const parseTags = (str) =>
+    Array.from(
+      new Set(
+        String(str || '')
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      )
+    );
+
+  const populateTagFilter = () => {
+    if (!filterTag) return;
+    const prev = filterTag.value;
+    const tagMap = new Map();
+    for (const item of readings) {
+      for (const tag of parseTags(item.tags)) {
+        const key = tag.toLowerCase();
+        if (!tagMap.has(key)) tagMap.set(key, tag);
+      }
+    }
+    const sorted = Array.from(tagMap.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    filterTag.innerHTML = '';
+    const allOpt = document.createElement('option');
+    allOpt.value = '';
+    allOpt.textContent = 'Todas as tags';
+    filterTag.appendChild(allOpt);
+    for (const tag of sorted) {
+      const opt = document.createElement('option');
+      opt.value = tag;
+      opt.textContent = tag;
+      filterTag.appendChild(opt);
+    }
+    if (prev && sorted.some((t) => t.toLowerCase() === prev.toLowerCase())) {
+      const match = sorted.find((t) => t.toLowerCase() === prev.toLowerCase());
+      filterTag.value = match;
+    } else {
+      filterTag.value = '';
+    }
+  };
 
   const isNonReadingPage = (rawUrl) => {
     try {
@@ -576,13 +623,54 @@
     });
   });
 
+  const refreshAutoBackupsUI = async () => {
+    if (!globalThis.ReadingExtras?.getAutoBackups || !autoBackupsList || !backupsCount) return;
+    const backups = await globalThis.ReadingExtras.getAutoBackups();
+    backupsCount.textContent = String(backups.length);
+    autoBackupsList.innerHTML = '';
+    if (!backups.length) {
+      const empty = document.createElement('span');
+      empty.className = 'sync-text';
+      empty.textContent = 'Nenhum backup automático salvo ainda.';
+      autoBackupsList.appendChild(empty);
+      return;
+    }
+    for (const b of backups) {
+      const row = document.createElement('div');
+      row.className = 'auto-domain-item';
+      const label = document.createElement('span');
+      const dateStr = b.createdAt
+        ? new Date(b.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+        : '';
+      label.textContent = `${dateStr} • ${b.reason || 'Automático'} (${b.count || 0})`;
+      const restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'mini-btn';
+      restoreBtn.textContent = 'Restaurar';
+      restoreBtn.addEventListener('click', async () => {
+        readings = Array.isArray(b.readings) ? JSON.parse(JSON.stringify(b.readings)) : [];
+        await saveReadings();
+        renderList();
+        await refreshAutoBackupsUI();
+        showToast(`Backup restaurado (${readings.length} obras)!`);
+      });
+      row.append(label, restoreBtn);
+      autoBackupsList.appendChild(row);
+    }
+  };
+
   const openSettingsModal = async () => {
     const cfg = await window.SupabaseSync.getConfig();
     supabaseUrlInput.value = cfg.url;
     supabaseKeyInput.value = cfg.anonKey;
     redirectUrlInput.value = window.SupabaseSync.getRedirectUrl();
+    if (notifyChaptersToggle) {
+      const storedNotify = await chrome.storage.local.get(NOTIFY_NEW_CHAPTERS_KEY);
+      notifyChaptersToggle.checked = storedNotify[NOTIFY_NEW_CHAPTERS_KEY] !== false;
+    }
     await refreshAutoDomainsUI();
     await refreshSiteRulesUI();
+    await refreshAutoBackupsUI();
     await refreshLogsUI();
     renderThemesGrid();
     renderIconsConfig();
@@ -625,6 +713,16 @@
         : 'Aviso desativado (apenas obras salvas serão atualizadas).'
     );
   });
+  if (notifyChaptersToggle) {
+    notifyChaptersToggle.addEventListener('change', async () => {
+      await chrome.storage.local.set({ [NOTIFY_NEW_CHAPTERS_KEY]: notifyChaptersToggle.checked });
+      showToast(
+        notifyChaptersToggle.checked
+          ? 'Notificações de novos capítulos ativadas.'
+          : 'Notificações de novos capítulos desativadas.'
+      );
+    });
+  }
   closeSettingsBtn.addEventListener('click', closeSettingsModal);
 
   resetIconsBtn.addEventListener('click', async () => {
@@ -738,6 +836,7 @@
     statusInput.value = 'Lendo';
     authorInput.value = '';
     genresInput.value = '';
+    if (tagsInput) tagsInput.value = '';
     coverUrlInput.value = '';
     notesInput.value = '';
     saveBtn.textContent = 'Salvar Leitura';
@@ -755,6 +854,7 @@
     statusInput.value = item.status || 'Lendo';
     authorInput.value = item.author || '';
     genresInput.value = item.genres || '';
+    if (tagsInput) tagsInput.value = item.tags || '';
     coverUrlInput.value = item.coverUrl || '';
     notesInput.value = item.notes || '';
     saveBtn.textContent = item.id ? 'Atualizar Leitura' : 'Salvar Leitura';
@@ -1052,12 +1152,22 @@
       status: statusInput.value,
       author: authorInput.value.trim(),
       genres: genresInput.value.trim(),
+      tags: tagsInput ? tagsInput.value.trim() : '',
       coverUrl: coverUrlInput.value.trim(),
       notes: notesInput.value.trim(),
       isFavorite: Boolean(matchedExisting?.isFavorite),
       history: nextHistory,
       updatedAt: now
     };
+
+    if (matchedExisting?.latestChapter) {
+      const savedNum = parseFloat(chapterVal.replace(',', '.'));
+      const latestNum = parseFloat(String(matchedExisting.latestChapter).replace(',', '.'));
+      if (Number.isNaN(savedNum) || Number.isNaN(latestNum) || savedNum < latestNum) {
+        entryData.latestChapter = matchedExisting.latestChapter;
+        entryData.latestChapterUrl = matchedExisting.latestChapterUrl || '';
+      }
+    }
 
     const idx = readings.findIndex((r) => r.id === entryData.id);
     if (idx >= 0) {
@@ -1094,18 +1204,24 @@
 
   // Render List
   const renderList = () => {
+    populateTagFilter();
     const query = normalizeText(searchInput.value);
     const fType = filterType.value;
     const fStatus = filterStatus.value;
+    const fTag = filterTag ? filterTag.value : '';
     const sortMode = sortBy.value;
 
     let filtered = readings.filter((item) => {
       if (filterFavoritesOnly && !item.isFavorite) return false;
       if (fType && item.type !== fType) return false;
       if (fStatus && item.status !== fStatus) return false;
+      if (fTag) {
+        const itemTags = parseTags(item.tags).map((t) => t.toLowerCase());
+        if (!itemTags.includes(fTag.toLowerCase())) return false;
+      }
       if (query) {
         const hay = normalizeText(
-          `${item.title} ${item.publisher} ${item.author} ${item.genres} ${item.notes}`
+          `${item.title} ${item.publisher} ${item.author} ${item.genres} ${item.tags} ${item.notes}`
         );
         if (!hay.includes(query)) return false;
       }
@@ -1206,6 +1322,28 @@
         pubPill.textContent = item.publisher;
         metaDiv.appendChild(pubPill);
       }
+
+      for (const tag of parseTags(item.tags)) {
+        const tagPill = document.createElement('span');
+        tagPill.className = 'pill pill-tag';
+        tagPill.textContent = tag;
+        metaDiv.appendChild(tagPill);
+      }
+
+      if (item.latestChapter) {
+        const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
+        const latNum = parseFloat(String(item.latestChapter).replace(',', '.'));
+        if (!Number.isNaN(latNum) && (Number.isNaN(curNum) || latNum > curNum)) {
+          const newChapLink = document.createElement('a');
+          newChapLink.className = 'pill pill-new-chap';
+          newChapLink.href = item.latestChapterUrl || cardHref;
+          newChapLink.target = '_blank';
+          newChapLink.rel = 'noopener noreferrer';
+          newChapLink.textContent = `🆕 Cap. ${item.latestChapter}`;
+          newChapLink.title = `Abrir novo capítulo (${item.latestChapter})`;
+          metaDiv.appendChild(newChapLink);
+        }
+      }
       bodyDiv.appendChild(metaDiv);
 
       if (item.author || item.genres) {
@@ -1238,6 +1376,13 @@
         const current = parseFloat((item.chapter || '0').replace(',', '.'));
         const next = Number.isNaN(current) ? 1 : Math.round((current + 1) * 100) / 100;
         item.chapter = String(next);
+        if (item.latestChapter) {
+          const latNum = parseFloat(String(item.latestChapter).replace(',', '.'));
+          if (Number.isNaN(latNum) || next >= latNum) {
+            delete item.latestChapter;
+            delete item.latestChapterUrl;
+          }
+        }
         if (globalThis.SiteRules && item.url) {
           item.url = globalThis.SiteRules.getSeriesUrl(item.url);
         }
@@ -1329,7 +1474,40 @@
   searchInput.addEventListener('input', renderList);
   filterType.addEventListener('change', renderList);
   filterStatus.addEventListener('change', renderList);
+  if (filterTag) filterTag.addEventListener('change', renderList);
   sortBy.addEventListener('change', renderList);
+
+  if (checkChaptersBtn) {
+    checkChaptersBtn.addEventListener('click', async () => {
+      const origText = checkChaptersBtn.textContent;
+      checkChaptersBtn.disabled = true;
+      checkChaptersBtn.textContent = '⏳ Verificando...';
+      try {
+        const res = await new Promise((resolve) => {
+          chrome.runtime.sendMessage({ type: 'CHECK_NEW_CHAPTERS' }, (response) => {
+            if (chrome.runtime.lastError) {
+              resolve(null);
+              return;
+            }
+            resolve(response);
+          });
+        });
+        await loadReadings();
+        renderList();
+        const count = Number(res?.foundCount || 0);
+        showToast(
+          count > 0
+            ? `${count} novo(s) capítulo(s) encontrado(s)!`
+            : 'Nenhum capítulo novo encontrado.'
+        );
+      } catch {
+        showToast('Erro ao verificar novos capítulos.');
+      } finally {
+        checkChaptersBtn.disabled = false;
+        checkChaptersBtn.textContent = origText;
+      }
+    });
+  }
 
   const renderStatsPanel = () => {
     if (!statsPanel || !globalThis.ReadingExtras?.computeStats) return;
@@ -1891,6 +2069,9 @@
   }
 
   const mergeImportedReadings = async (imported) => {
+    if (readings.length && globalThis.ReadingExtras?.saveAutoBackup) {
+      await globalThis.ReadingExtras.saveAutoBackup(readings, 'Pré-importação');
+    }
     let added = 0;
     let updated = 0;
     for (const item of imported) {
@@ -1909,6 +2090,7 @@
         status: String(item.status || 'Lendo'),
         author: String(item.author || ''),
         genres: String(item.genres || ''),
+        tags: String(item.tags || ''),
         coverUrl: String(item.coverUrl || ''),
         notes: String(item.notes || ''),
         isFavorite: existing ? Boolean(existing.isFavorite) : Boolean(item.isFavorite),
@@ -2006,6 +2188,9 @@
 
     await initTheme();
     await loadReadings();
+    if (globalThis.ReadingExtras?.maybeDailyBackup) {
+      globalThis.ReadingExtras.maybeDailyBackup(readings);
+    }
     await renderEngines();
     await updateSyncUI();
     if (syncPrefs.syncOnStartup) {

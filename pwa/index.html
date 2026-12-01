@@ -89,6 +89,9 @@
           <option value="Em Pausa">Em Pausa</option>
           <option value="Dropado">Dropado</option>
         </select>
+        <select id="filterTag" aria-label="Filtrar por tag">
+          <option value="">Todas as tags</option>
+        </select>
         <select id="sortBy" aria-label="Ordenar por">
           <option value="updated">Recentes</option>
           <option value="title">Nome A–Z</option>
@@ -211,6 +214,13 @@
               </div>
             </div>
           </div>
+
+          <details class="extra-details" id="autoBackupsDetails">
+            <summary>Backups automáticos (<span id="backupsCount">0</span>)</summary>
+            <div class="extra-body">
+              <div id="autoBackupsList" class="auto-domains-list"></div>
+            </div>
+          </details>
         </div>
 
         <div id="subtab-appearance" class="subtab-panel">
@@ -354,6 +364,10 @@
             <label for="genresInput">Gêneros</label>
             <input id="genresInput" type="text" placeholder="Ação, Fantasia..." />
           </div>
+        </div>
+        <div class="field">
+          <label for="tagsInput">Tags / Coleções</label>
+          <input id="tagsInput" type="text" placeholder="Ex: Top 10, Fim de semana..." />
         </div>
         <div class="field">
           <label for="coverUrlInput">URL da Capa</label>
