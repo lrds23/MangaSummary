@@ -211,7 +211,7 @@
     cover_url: item.coverUrl || '',
     notes: item.notes || '',
     is_favorite: Boolean(item.isFavorite),
-    history: Array.isArray(item.history) ? item.history.slice(0, 20) : [],
+    history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
     created_at: item.createdAt || Date.now(),
     updated_at: item.updatedAt || Date.now()
   });

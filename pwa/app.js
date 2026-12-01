@@ -639,30 +639,66 @@
     statsPanel.appendChild(bars);
   };
 
+  const renderHistoryEntries = (item, query = '') => {
+    if (!historyList) return;
+    historyList.innerHTML = '';
+    const hist = Array.isArray(item.history) ? item.history : [];
+    const q = normalizeText(query);
+
+    const filtered = hist.filter((h) => {
+      if (!q) return true;
+      const dateStr = h.readAt ? new Date(h.readAt).toLocaleString('pt-BR') : '';
+      return normalizeText(`cap ${h.chapter} ${h.chapter} ${dateStr}`).includes(q);
+    });
+
+    if (!filtered.length) {
+      const empty = document.createElement('p');
+      empty.className = 'search-hint';
+      empty.textContent = hist.length
+        ? 'Nenhum capítulo encontrado para essa busca.'
+        : 'Nenhum capítulo registrado ainda.';
+      historyList.appendChild(empty);
+      return;
+    }
+
+    for (const h of filtered) {
+      const row = document.createElement('div');
+      row.className = 'history-item';
+      const left = document.createElement('span');
+      left.className = 'history-chap';
+      left.textContent = `Cap. ${h.chapter}`;
+      const right = document.createElement('span');
+      right.className = 'history-date';
+      right.textContent = h.readAt ? new Date(h.readAt).toLocaleString('pt-BR') : '';
+      row.append(left, right);
+
+      const targetUrl =
+        h.url ||
+        (globalThis.SiteRules && item.url
+          ? globalThis.SiteRules.ensureChapterUrl(item.url, h.chapter, null)
+          : item.url);
+      if (targetUrl) {
+        const link = document.createElement('a');
+        link.className = 'history-item-link';
+        link.href = targetUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Abrir ↗';
+        row.appendChild(link);
+      }
+      historyList.appendChild(row);
+    }
+  };
+
   const openHistoryModal = (item) => {
     if (!historyModal || !historyList) return;
     if (historyModalTitle) historyModalTitle.textContent = `Histórico — ${item.title}`;
-    historyList.innerHTML = '';
-    const hist = Array.isArray(item.history) ? item.history : [];
-    if (!hist.length) {
-      const empty = document.createElement('p');
-      empty.className = 'search-hint';
-      empty.textContent = 'Nenhum capítulo registrado ainda.';
-      historyList.appendChild(empty);
-    } else {
-      for (const h of hist) {
-        const row = document.createElement('div');
-        row.className = 'history-item';
-        const left = document.createElement('span');
-        left.className = 'history-chap';
-        left.textContent = `Cap. ${h.chapter}`;
-        const right = document.createElement('span');
-        right.className = 'history-date';
-        right.textContent = h.readAt ? new Date(h.readAt).toLocaleString('pt-BR') : '';
-        row.append(left, right);
-        historyList.appendChild(row);
-      }
+    const historySearchInput = $('historySearchInput');
+    if (historySearchInput) {
+      historySearchInput.value = '';
+      historySearchInput.oninput = () => renderHistoryEntries(item, historySearchInput.value);
     }
+    renderHistoryEntries(item, '');
     historyModal.classList.remove('hidden');
   };
 

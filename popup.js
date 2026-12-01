@@ -1416,70 +1416,92 @@
     if (historyModal) historyModal.classList.add('hidden');
   };
 
+  const renderHistoryEntries = (item, query = '') => {
+    if (!historyList) return;
+    historyList.innerHTML = '';
+    const entries = Array.isArray(item.history) ? item.history : [];
+    const q = normalizeText(query);
+
+    const filtered = entries.filter((h) => {
+      if (!q) return true;
+      const dateStr = h.readAt
+        ? new Date(h.readAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+        : '';
+      return normalizeText(`cap ${h.chapter} ${h.chapter} ${dateStr}`).includes(q);
+    });
+
+    if (!filtered.length) {
+      const empty = document.createElement('p');
+      empty.className = 'sync-text';
+      empty.textContent = entries.length
+        ? 'Nenhum capítulo encontrado para essa busca.'
+        : 'Nenhum capítulo registrado no histórico ainda.';
+      historyList.appendChild(empty);
+      return;
+    }
+
+    const host = (() => {
+      try {
+        return new URL(item.url).hostname.replace(/^www\./i, '').toLowerCase();
+      } catch {
+        return '';
+      }
+    })();
+    const rule = host ? siteRulesCache[host] : null;
+
+    for (const h of filtered) {
+      const row = document.createElement('div');
+      row.className = 'history-item';
+
+      const main = document.createElement('div');
+      main.className = 'history-item-main';
+
+      const chapEl = document.createElement('span');
+      chapEl.className = 'history-item-chap';
+      chapEl.textContent = `Cap. ${h.chapter}`;
+
+      const dateEl = document.createElement('span');
+      dateEl.className = 'history-item-date';
+      dateEl.textContent = h.readAt
+        ? new Date(h.readAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+        : '';
+
+      main.append(chapEl, dateEl);
+      row.appendChild(main);
+
+      const targetUrl =
+        h.url ||
+        (globalThis.SiteRules && item.url
+          ? globalThis.SiteRules.ensureChapterUrl(item.url, h.chapter, rule)
+          : item.url);
+
+      if (targetUrl) {
+        const link = document.createElement('a');
+        link.className = 'history-item-link';
+        link.href = targetUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Abrir ↗';
+        row.appendChild(link);
+      }
+
+      historyList.appendChild(row);
+    }
+  };
+
   const openHistoryModal = (item) => {
     if (!historyModal || !historyList) return;
     if (historyModalTitle) {
       historyModalTitle.textContent = `Histórico — ${item.title || 'Leitura'}`;
     }
-    historyList.innerHTML = '';
-
-    const entries = Array.isArray(item.history) ? item.history : [];
-    if (!entries.length) {
-      const empty = document.createElement('p');
-      empty.className = 'sync-text';
-      empty.textContent = 'Nenhum capítulo registrado no histórico ainda.';
-      historyList.appendChild(empty);
-    } else {
-      const host = (() => {
-        try {
-          return new URL(item.url).hostname.replace(/^www\./i, '').toLowerCase();
-        } catch {
-          return '';
-        }
-      })();
-      const rule = host ? siteRulesCache[host] : null;
-
-      for (const h of entries) {
-        const row = document.createElement('div');
-        row.className = 'history-item';
-
-        const main = document.createElement('div');
-        main.className = 'history-item-main';
-
-        const chapEl = document.createElement('span');
-        chapEl.className = 'history-item-chap';
-        chapEl.textContent = `Cap. ${h.chapter}`;
-
-        const dateEl = document.createElement('span');
-        dateEl.className = 'history-item-date';
-        dateEl.textContent = h.readAt
-          ? new Date(h.readAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-          : '';
-
-        main.append(chapEl, dateEl);
-        row.appendChild(main);
-
-        const targetUrl =
-          h.url ||
-          (globalThis.SiteRules && item.url
-            ? globalThis.SiteRules.ensureChapterUrl(item.url, h.chapter, rule)
-            : item.url);
-
-        if (targetUrl) {
-          const link = document.createElement('a');
-          link.className = 'history-item-link';
-          link.href = targetUrl;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = 'Abrir ↗';
-          row.appendChild(link);
-        }
-
-        historyList.appendChild(row);
-      }
+    const historySearchInput = $('historySearchInput');
+    if (historySearchInput) {
+      historySearchInput.value = '';
+      historySearchInput.oninput = () => renderHistoryEntries(item, historySearchInput.value);
     }
-
+    renderHistoryEntries(item, '');
     historyModal.classList.remove('hidden');
+    if (historySearchInput) historySearchInput.focus();
   };
 
   if (closeHistoryModalBtn) {

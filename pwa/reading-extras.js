@@ -1,5 +1,5 @@
 (() => {
-  const MAX_HISTORY = 20;
+  const MAX_HISTORY = 500;
 
   const recordHistory = (existingHistory, chapter, url) => {
     const list = Array.isArray(existingHistory) ? [...existingHistory] : [];
