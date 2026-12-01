@@ -2255,7 +2255,7 @@
         const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
         if (!Number.isNaN(latestNum) && latestNum > (Number.isNaN(curNum) ? 0 : curNum)) {
           const newPill = document.createElement('a');
-          newPill.className = 'pill pill-new-chap';
+          newPill.className = 'new-chap-btn';
           newPill.href =
             item.latestChapterUrl ||
             (globalThis.SiteRules
@@ -2263,8 +2263,8 @@
               : item.url);
           newPill.target = '_blank';
           newPill.rel = 'noopener noreferrer';
-          newPill.textContent = `🆕 Cap. ${item.latestChapter}`;
-          newPill.title = `Abrir novo capítulo (${item.latestChapter})`;
+          newPill.textContent = `🆕 Próximo Cap. Disponível ${item.latestChapter}`;
+          newPill.title = `Abrir próximo capítulo disponível (${item.latestChapter})`;
           actionsDiv.appendChild(newPill);
         }
       }
