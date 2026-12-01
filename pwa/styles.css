@@ -14,12 +14,12 @@
 }
 
 [data-theme="light"] {
-  --bg: #f3f5f9;
-  --surface: #ffffff;
-  --surface-2: #eef1f6;
-  --border: #d5dce6;
-  --text: #161b26;
-  --text-muted: #5b657a;
+  --bg: #dfe4ec;
+  --surface: #ebeef4;
+  --surface-2: #e1e6ef;
+  --border: #c5cedb;
+  --text: #1e2430;
+  --text-muted: #525d73;
   --accent: #6842ff;
   --accent-hover: #5630eb;
   --accent-soft: rgba(104, 66, 255, 0.12);
@@ -31,12 +31,12 @@
 [data-theme="light"] .engine-card,
 [data-theme="light"] .extra-details,
 [data-theme="light"] .list-footer {
-  background: #f8f9fc;
+  background: #e5e9f1;
 }
 
 [data-theme="light"] .card:hover,
 [data-theme="light"] .g-card:hover {
-  background: #ffffff;
+  background: #eef1f6;
 }
 
 [data-theme="light"] .badge,
