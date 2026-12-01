@@ -368,6 +368,10 @@
         if (cardHref) window.open(cardHref, '_blank', 'noopener');
       });
 
+      // Cover + Quick Icon Links inside same column div
+      const coverCol = document.createElement('div');
+      coverCol.className = 'card-cover-col';
+
       const coverDiv = document.createElement('div');
       coverDiv.className = 'card-cover';
       if (item.coverUrl && /^https?:\/\//i.test(item.coverUrl)) {
@@ -381,7 +385,34 @@
       } else {
         coverDiv.textContent = '📖';
       }
-      card.appendChild(coverDiv);
+      coverCol.appendChild(coverDiv);
+
+      const quickLinks = document.createElement('div');
+      quickLinks.className = 'card-quick-links';
+
+      const seriesHref = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(item.url) : item.url;
+      const seriesBtn = document.createElement('a');
+      seriesBtn.className = 'card-link-btn';
+      seriesBtn.href = seriesHref;
+      seriesBtn.target = '_blank';
+      seriesBtn.rel = 'noopener noreferrer';
+      seriesBtn.textContent = '🏠';
+      seriesBtn.title = 'Abrir página inicial do mangá';
+      seriesBtn.setAttribute('aria-label', 'Abrir página inicial do mangá');
+      quickLinks.appendChild(seriesBtn);
+
+      const chapLinkBtn = document.createElement('a');
+      chapLinkBtn.className = 'card-link-btn';
+      chapLinkBtn.href = cardHref;
+      chapLinkBtn.target = '_blank';
+      chapLinkBtn.rel = 'noopener noreferrer';
+      chapLinkBtn.textContent = '📖';
+      chapLinkBtn.title = item.chapter ? `Abrir capítulo ${item.chapter}` : 'Abrir capítulo salvo';
+      chapLinkBtn.setAttribute('aria-label', chapLinkBtn.title);
+      quickLinks.appendChild(chapLinkBtn);
+
+      coverCol.appendChild(quickLinks);
+      card.appendChild(coverCol);
 
       const bodyDiv = document.createElement('div');
       bodyDiv.className = 'card-body';
@@ -421,30 +452,6 @@
         subDiv.textContent = [item.author, item.genres].filter(Boolean).join(' • ');
         bodyDiv.appendChild(subDiv);
       }
-
-      const quickLinks = document.createElement('div');
-      quickLinks.className = 'card-quick-links';
-
-      const seriesHref = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(item.url) : item.url;
-      const seriesBtn = document.createElement('a');
-      seriesBtn.className = 'card-link-btn';
-      seriesBtn.href = seriesHref;
-      seriesBtn.target = '_blank';
-      seriesBtn.rel = 'noopener noreferrer';
-      seriesBtn.textContent = '🏠 Obra';
-      seriesBtn.title = 'Abrir página inicial do mangá';
-      quickLinks.appendChild(seriesBtn);
-
-      const chapLinkBtn = document.createElement('a');
-      chapLinkBtn.className = 'card-link-btn';
-      chapLinkBtn.href = cardHref;
-      chapLinkBtn.target = '_blank';
-      chapLinkBtn.rel = 'noopener noreferrer';
-      chapLinkBtn.textContent = item.chapter ? `📖 Cap. ${item.chapter}` : '📖 Ler';
-      chapLinkBtn.title = 'Abrir capítulo salvo';
-      quickLinks.appendChild(chapLinkBtn);
-
-      bodyDiv.appendChild(quickLinks);
       card.appendChild(bodyDiv);
 
       const actionsDiv = document.createElement('div');

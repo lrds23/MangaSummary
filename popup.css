@@ -1051,14 +1051,23 @@ textarea {
   accent-color: var(--accent);
 }
 
+.cover-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 74px;
+  min-width: 74px;
+}
+
 .quick-links-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 4px;
 }
 
 .quick-link-btn {
-  padding: 6px 8px;
-  font-size: 11px;
+  padding: 4px 0;
+  font-size: 13px;
   text-align: center;
+  line-height: 1.2;
 }
