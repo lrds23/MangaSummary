@@ -1733,7 +1733,32 @@
     genreFilter.value = found || '';
   };
 
+  const updateActiveFiltersBadge = () => {
+    const badge = $('activeFiltersBadge');
+    if (!badge) return;
+    let count = 0;
+    if (filterType && filterType.value) count++;
+    if (filterStatus && filterStatus.value) count++;
+    if (filterTag && filterTag.value) count++;
+    if (genreFilter && genreFilter.value) count++;
+    if (filterFavOnly) count++;
+    if (filterTodayOnly) count++;
+    if (filterStalledOnly) count++;
+    badge.textContent = String(count);
+    badge.classList.toggle('hidden', count === 0);
+  };
+
+  const toggleFiltersBtn = $('toggleFiltersBtn');
+  const filtersAccordion = $('filtersAccordion');
+  if (toggleFiltersBtn && filtersAccordion) {
+    toggleFiltersBtn.addEventListener('click', () => {
+      const isOpen = filtersAccordion.classList.toggle('open');
+      toggleFiltersBtn.setAttribute('aria-expanded', String(isOpen));
+    });
+  }
+
   const updateClearFiltersBtn = () => {
+    updateActiveFiltersBadge();
     if (!clearFiltersBtn) return;
     const hasFilters = Boolean(
       searchInput.value.trim() ||
@@ -2071,6 +2096,24 @@
         metaDiv.appendChild(tagPill);
       }
 
+      const itemGenresList = parseTags(item.genres);
+      for (const genre of itemGenresList.slice(0, 3)) {
+        const genrePill = document.createElement('span');
+        genrePill.className = 'pill pill-genre';
+        genrePill.textContent = genre;
+        makeFilterPill(genrePill, `Filtrar por gênero: ${genre}`, () => {
+          if (genreFilter) {
+            const matchOpt = Array.from(genreFilter.options).find(
+              (o) => o.value.toLowerCase() === genre.toLowerCase()
+            );
+            const targetVal = matchOpt ? matchOpt.value : genre;
+            genreFilter.value = genreFilter.value.toLowerCase() === targetVal.toLowerCase() ? '' : targetVal;
+            renderList();
+          }
+        });
+        metaDiv.appendChild(genrePill);
+      }
+
       if (item.latestChapter) {
         const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
         const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
@@ -2106,12 +2149,12 @@
       }
       bodyDiv.appendChild(metaDiv);
 
-      if (item.author || item.genres) {
+      const remainingGenres = itemGenresList.slice(3).join(', ');
+      if (item.author || remainingGenres) {
         const subDiv = document.createElement('div');
         subDiv.className = 'card-sub';
-        const subText = [item.author, item.genres].filter(Boolean).join(' • ');
-        subDiv.textContent = subText;
-        subDiv.title = subText;
+        subDiv.textContent = [item.author, remainingGenres].filter(Boolean).join(' • ');
+        subDiv.title = [item.author, item.genres].filter(Boolean).join(' • ');
         bodyDiv.appendChild(subDiv);
       }
 

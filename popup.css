@@ -2467,6 +2467,93 @@ textarea {
   display: none;
 }
 
+.search-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.search-bar-row input[type="search"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.filters-toggle-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.filters-toggle-btn:hover,
+.filters-toggle-btn[aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.filters-chevron {
+  display: inline-block;
+  font-size: 10px;
+  transition: transform 0.2s ease;
+}
+
+.filters-toggle-btn[aria-expanded="true"] .filters-chevron {
+  transform: rotate(180deg);
+}
+
+.filters-active-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.filters-active-badge.hidden {
+  display: none;
+}
+
+.filters-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.22s ease, opacity 0.18s ease;
+}
+
+.filters-accordion.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.filters-accordion-inner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filters-accordion.open .filters-accordion-inner {
+  padding-top: 2px;
+}
+
 .field-label-row {
   display: flex;
   align-items: center;
@@ -2507,6 +2594,12 @@ textarea {
   white-space: nowrap;
   padding: 4px 8px;
   font-size: 11px;
+}
+
+.pill-genre {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.3);
+  color: var(--text);
 }
 
 .pill-filterable {

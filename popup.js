@@ -1879,10 +1879,35 @@
     }
   };
 
+  const updateActiveFiltersBadge = () => {
+    const badge = $('activeFiltersBadge');
+    if (!badge) return;
+    let count = 0;
+    if (filterType && filterType.value) count++;
+    if (filterStatus && filterStatus.value) count++;
+    if (filterTag && filterTag.value) count++;
+    if (genreFilter && genreFilter.value) count++;
+    if (filterFavoritesOnly) count++;
+    if (filterTodayOnly) count++;
+    if (filterStalledOnly) count++;
+    badge.textContent = String(count);
+    badge.classList.toggle('hidden', count === 0);
+  };
+
+  const toggleFiltersBtn = $('toggleFiltersBtn');
+  const filtersAccordion = $('filtersAccordion');
+  if (toggleFiltersBtn && filtersAccordion) {
+    toggleFiltersBtn.addEventListener('click', () => {
+      const isOpen = filtersAccordion.classList.toggle('open');
+      toggleFiltersBtn.setAttribute('aria-expanded', String(isOpen));
+    });
+  }
+
   // Render List
   const renderList = () => {
     populateTagFilter();
     populateGenreFilter();
+    updateActiveFiltersBadge();
     const query = normalizeText(searchInput.value);
     const fType = filterType.value;
     const fStatus = filterStatus.value;
@@ -2091,6 +2116,24 @@
         metaDiv.appendChild(tagPill);
       }
 
+      const itemGenresList = parseTags(item.genres);
+      for (const genre of itemGenresList.slice(0, 3)) {
+        const genrePill = document.createElement('span');
+        genrePill.className = 'pill pill-genre';
+        genrePill.textContent = genre;
+        makeFilterPill(genrePill, `Filtrar por gênero: ${genre}`, () => {
+          if (genreFilter) {
+            const matchOpt = Array.from(genreFilter.options).find(
+              (o) => o.value.toLowerCase() === genre.toLowerCase()
+            );
+            const targetVal = matchOpt ? matchOpt.value : genre;
+            genreFilter.value = genreFilter.value.toLowerCase() === targetVal.toLowerCase() ? '' : targetVal;
+            renderList();
+          }
+        });
+        metaDiv.appendChild(genrePill);
+      }
+
       const dayStr = item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '';
       if (dayStr !== '') {
         const dayInfo = globalThis.ReadingExtras?.RELEASE_DAYS?.find((d) => d.value === dayStr);
@@ -2180,12 +2223,12 @@
       }
       bodyDiv.appendChild(metaDiv);
 
-      if (item.author || item.genres) {
+      const remainingGenres = itemGenresList.slice(3).join(', ');
+      if (item.author || remainingGenres) {
         const subDiv = document.createElement('div');
         subDiv.className = 'card-sub';
-        const subText = [item.author, item.genres].filter(Boolean).join(' • ');
-        subDiv.textContent = subText;
-        subDiv.title = subText;
+        subDiv.textContent = [item.author, remainingGenres].filter(Boolean).join(' • ');
+        subDiv.title = [item.author, item.genres].filter(Boolean).join(' • ');
         bodyDiv.appendChild(subDiv);
       }
 
