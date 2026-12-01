@@ -76,67 +76,66 @@
 
     <div id="tab-list" class="tab-panel active">
     <section class="filters">
-      <div class="search-bar-row">
+      <div class="search-bar-wrap">
         <input id="searchInput" type="search" placeholder="Buscar por nome, publicadora, autor ou gênero..." />
-        <button type="button" id="toggleFiltersBtn" class="filters-toggle-btn" aria-expanded="false" aria-controls="filtersAccordion" title="Mostrar ou ocultar filtros">
-          <span>🎛️ Filtros</span>
-          <span id="activeFiltersBadge" class="filters-active-badge hidden">0</span>
-          <span class="filters-chevron">▾</span>
-        </button>
-      </div>
-      <div id="filtersAccordion" class="filters-accordion">
-        <div class="filters-accordion-inner">
-          <div class="status-chips" id="statusChips" role="group" aria-label="Filtro rápido por status">
-            <button type="button" class="chip active" data-status="">Todos</button>
-            <button type="button" class="chip" data-status="Lendo">Lendo</button>
-            <button type="button" class="chip" data-status="Completo">Completo</button>
-            <button type="button" class="chip" data-status="Planejando">Planejando</button>
-            <button type="button" class="chip" data-status="Em Pausa">Em Pausa</button>
-            <button type="button" class="chip" id="filterFavChip">⭐ Favoritos</button>
-            <button type="button" class="chip" id="filterTodayChip">📅 Hoje</button>
-            <button type="button" class="chip" id="filterStalledChip">⏳ Paradas</button>
-            <button type="button" class="chip" id="openScheduleBtn" title="Agenda semanal de lançamentos">📅 Agenda</button>
-            <button type="button" class="chip" id="checkMangaDexBtn" title="Verificar novos capítulos no MangaDex">🔄 Verificar novos</button>
-            <button type="button" class="chip" id="selectModeBtn" title="Selecionar várias obras">☑️ Selecionar</button>
-            <button type="button" class="chip" id="toggleStatsBtn" title="Estatísticas">📊</button>
-          </div>
-          <div class="filter-row">
-            <select id="filterType" aria-label="Filtrar por tipo">
-              <option value="">Todos os tipos</option>
-              <option value="Mangá">Mangá</option>
-              <option value="Manhwa">Manhwa</option>
-              <option value="Manhua">Manhua</option>
-              <option value="Webtoon">Webtoon</option>
-              <option value="HQ / Comic">HQ / Comic</option>
-              <option value="Novel">Novel</option>
-              <option value="Outro">Outro</option>
-            </select>
-            <select id="filterStatus" aria-label="Filtrar por status">
-              <option value="">Todos os status</option>
-              <option value="Lendo">Lendo</option>
-              <option value="Completo">Completo</option>
-              <option value="Planejando">Planejando</option>
-              <option value="Em Pausa">Em Pausa</option>
-              <option value="Dropado">Dropado</option>
-            </select>
-            <select id="filterTag" aria-label="Filtrar por tag">
-              <option value="">Todas as tags</option>
-            </select>
-            <select id="genreFilter" aria-label="Filtrar por gênero">
-              <option value="">Todos os gêneros</option>
-            </select>
-            <div class="sort-group">
-              <select id="sortBy" aria-label="Ordenar por">
-                <option value="updated">Recentes</option>
-                <option value="title">Nome A–Z</option>
-                <option value="chapter">Maior Cap.</option>
-                <option value="rating">Maior Nota ★</option>
-              </select>
-              <button type="button" id="sortDirBtn" class="sort-dir-btn" title="Inverter direção da ordenação" aria-label="Direção da ordenação">↓</button>
+        <div id="filtersAccordion" class="filters-accordion">
+          <div class="filters-accordion-inner">
+            <div class="status-chips" id="statusChips" role="group" aria-label="Filtro rápido por status">
+              <button type="button" class="chip active" data-status="">Todos</button>
+              <button type="button" class="chip" data-status="Lendo">Lendo</button>
+              <button type="button" class="chip" data-status="Completo">Completo</button>
+              <button type="button" class="chip" data-status="Planejando">Planejando</button>
+              <button type="button" class="chip" data-status="Em Pausa">Em Pausa</button>
+              <button type="button" class="chip" id="filterFavChip">⭐ Favoritos</button>
+              <button type="button" class="chip" id="filterTodayChip">📅 Hoje</button>
+              <button type="button" class="chip" id="filterStalledChip">⏳ Paradas</button>
+              <button type="button" class="chip" id="openScheduleBtn" title="Agenda semanal de lançamentos">📅 Agenda</button>
+              <button type="button" class="chip" id="checkMangaDexBtn" title="Verificar novos capítulos no MangaDex">🔄 Verificar novos</button>
+              <button type="button" class="chip" id="selectModeBtn" title="Selecionar várias obras">☑️ Selecionar</button>
+              <button type="button" class="chip" id="toggleStatsBtn" title="Estatísticas">📊</button>
             </div>
-            <button type="button" id="clearFiltersBtn" class="btn btn-secondary btn-sm hidden" title="Limpar filtros">✕ Limpar</button>
+            <div class="filter-row">
+              <select id="filterType" aria-label="Filtrar por tipo">
+                <option value="">Todos os tipos</option>
+                <option value="Mangá">Mangá</option>
+                <option value="Manhwa">Manhwa</option>
+                <option value="Manhua">Manhua</option>
+                <option value="Webtoon">Webtoon</option>
+                <option value="HQ / Comic">HQ / Comic</option>
+                <option value="Novel">Novel</option>
+                <option value="Outro">Outro</option>
+              </select>
+              <select id="filterStatus" aria-label="Filtrar por status">
+                <option value="">Todos os status</option>
+                <option value="Lendo">Lendo</option>
+                <option value="Completo">Completo</option>
+                <option value="Planejando">Planejando</option>
+                <option value="Em Pausa">Em Pausa</option>
+                <option value="Dropado">Dropado</option>
+              </select>
+              <select id="filterTag" aria-label="Filtrar por tag">
+                <option value="">Todas as tags</option>
+              </select>
+              <select id="genreFilter" aria-label="Filtrar por gênero">
+                <option value="">Todos os gêneros</option>
+              </select>
+              <div class="sort-group">
+                <select id="sortBy" aria-label="Ordenar por">
+                  <option value="updated">Recentes</option>
+                  <option value="title">Nome A–Z</option>
+                  <option value="chapter">Maior Cap.</option>
+                  <option value="rating">Maior Nota ★</option>
+                </select>
+                <button type="button" id="sortDirBtn" class="sort-dir-btn" title="Inverter direção da ordenação" aria-label="Direção da ordenação">↓</button>
+              </div>
+              <button type="button" id="clearFiltersBtn" class="btn btn-secondary btn-sm hidden" title="Limpar filtros">✕ Limpar</button>
+            </div>
           </div>
         </div>
+        <button type="button" id="toggleFiltersBtn" class="filters-toggle-btn" aria-expanded="false" aria-controls="filtersAccordion" title="Mostrar ou ocultar filtros">
+          <span class="filters-chevron">▾</span>
+          <span id="activeFiltersBadge" class="filters-active-badge hidden">0</span>
+        </button>
       </div>
     </section>
 

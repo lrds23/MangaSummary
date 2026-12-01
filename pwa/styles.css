@@ -2190,31 +2190,34 @@ textarea:focus {
 }
 
 /* Notifications Bell & Modal */
-.search-bar-row {
+.search-bar-wrap {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 0;
 }
 
-.search-bar-row input[type="search"] {
-  flex: 1;
-  min-width: 0;
+.search-bar-wrap input[type="search"] {
+  width: 100%;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .filters-toggle-btn {
-  flex: 0 0 auto;
-  display: inline-flex;
+  width: 100%;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 8px;
+  height: 22px;
+  margin-top: -1px;
+  padding: 0 10px;
+  border-radius: 0 0 8px 8px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
@@ -2228,7 +2231,8 @@ textarea:focus {
 
 .filters-chevron {
   display: inline-block;
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 1;
   transition: transform 0.2s ease;
 }
 
@@ -2240,9 +2244,9 @@ textarea:focus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
@@ -2274,7 +2278,10 @@ textarea:focus {
 }
 
 .filters-accordion.open .filters-accordion-inner {
-  padding-top: 2px;
+  padding: 8px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .pill-genre {

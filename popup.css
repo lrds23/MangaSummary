@@ -176,17 +176,20 @@ body {
   width: 100%;
   min-width: 320px;
   max-width: 430px;
-  min-height: 540px;
+  height: 600px;
+  min-height: 600px;
   max-height: 600px;
-  overflow-y: auto;
+  overflow: hidden;
   font-size: 13px;
   line-height: 1.4;
 }
 
 body.full-page {
   width: 100%;
+  height: auto;
   max-height: none;
   min-height: 100vh;
+  overflow-y: auto;
   display: flex;
   justify-content: center;
   padding: 24px 16px;
@@ -195,6 +198,8 @@ body.full-page {
 body.full-page .app {
   width: 100%;
   max-width: 780px;
+  height: auto;
+  min-height: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -205,7 +210,9 @@ body.full-page .app {
 .app {
   display: flex;
   flex-direction: column;
-  min-height: 540px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Header + Sync Sticky Wrapper */
@@ -392,8 +399,35 @@ body.full-page .app {
   display: none;
   padding: 14px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   flex-direction: column;
   gap: 12px;
+}
+
+.tab-panel::-webkit-scrollbar {
+  width: 5px;
+}
+
+.tab-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tab-panel::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.tab-panel::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+body.full-page .tab-panel {
+  overflow-y: visible;
+  scrollbar-gutter: auto;
 }
 
 .tab-panel.active {
@@ -2467,31 +2501,34 @@ textarea {
   display: none;
 }
 
-.search-bar-row {
+.search-bar-wrap {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 0;
 }
 
-.search-bar-row input[type="search"] {
-  flex: 1;
-  min-width: 0;
+.search-bar-wrap input[type="search"] {
+  width: 100%;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .filters-toggle-btn {
-  flex: 0 0 auto;
-  display: inline-flex;
+  width: 100%;
+  display: flex;
   align-items: center;
-  gap: 5px;
-  height: 34px;
+  justify-content: center;
+  gap: 6px;
+  height: 20px;
+  margin-top: -1px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 0 0 8px 8px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
@@ -2505,7 +2542,8 @@ textarea {
 
 .filters-chevron {
   display: inline-block;
-  font-size: 10px;
+  font-size: 12px;
+  line-height: 1;
   transition: transform 0.2s ease;
 }
 
@@ -2517,13 +2555,13 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
+  min-width: 14px;
+  height: 14px;
   padding: 0 4px;
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
 }
 
@@ -2551,7 +2589,10 @@ textarea {
 }
 
 .filters-accordion.open .filters-accordion-inner {
-  padding-top: 2px;
+  padding: 8px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .field-label-row {

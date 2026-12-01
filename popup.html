@@ -251,64 +251,63 @@
     <!-- TAB 2: MINHA LISTA -->
     <section id="tab-list" class="tab-panel">
       <div class="filters">
-        <div class="search-bar-row">
+        <div class="search-bar-wrap">
           <input id="searchInput" type="search" placeholder="Buscar por nome, publicadora, autor ou gênero..." />
-          <button type="button" id="toggleFiltersBtn" class="filters-toggle-btn" aria-expanded="false" aria-controls="filtersAccordion" title="Mostrar ou ocultar filtros">
-            <span>🎛️ Filtros</span>
-            <span id="activeFiltersBadge" class="filters-active-badge hidden">0</span>
-            <span class="filters-chevron">▾</span>
-          </button>
-        </div>
-        <div id="filtersAccordion" class="filters-accordion">
-          <div class="filters-accordion-inner">
-            <div class="filter-row">
-              <select id="filterType" aria-label="Filtrar por tipo">
-                <option value="">Todos os tipos</option>
-                <option value="Mangá">Mangá</option>
-                <option value="Manhwa">Manhwa</option>
-                <option value="Manhua">Manhua</option>
-                <option value="Webtoon">Webtoon</option>
-                <option value="HQ / Comic">HQ / Comic</option>
-                <option value="Novel">Novel</option>
-                <option value="Outro">Outro</option>
-              </select>
-              <select id="filterStatus" aria-label="Filtrar por status">
-                <option value="">Todos os status</option>
-                <option value="Lendo">Lendo</option>
-                <option value="Completo">Completo</option>
-                <option value="Planejando">Planejando</option>
-                <option value="Em Pausa">Em Pausa</option>
-                <option value="Dropado">Dropado</option>
-              </select>
-              <select id="filterTag" aria-label="Filtrar por tag">
-                <option value="">Todas as tags</option>
-              </select>
-              <select id="genreFilter" aria-label="Filtrar por gênero">
-                <option value="">Todos os gêneros</option>
-              </select>
-              <div class="filter-sort-row">
-                <div class="sort-with-dir">
-                  <select id="sortBy" aria-label="Ordenar por">
-                    <option value="updated">Recentes</option>
-                    <option value="title">Nome A–Z</option>
-                    <option value="chapter">Maior Cap.</option>
-                    <option value="rating">Maior Nota ★</option>
-                  </select>
-                  <button type="button" id="sortDirBtn" class="mini-btn sort-dir-btn" title="Inverter ordem">↓</button>
+          <div id="filtersAccordion" class="filters-accordion">
+            <div class="filters-accordion-inner">
+              <div class="filter-row">
+                <select id="filterType" aria-label="Filtrar por tipo">
+                  <option value="">Todos os tipos</option>
+                  <option value="Mangá">Mangá</option>
+                  <option value="Manhwa">Manhwa</option>
+                  <option value="Manhua">Manhua</option>
+                  <option value="Webtoon">Webtoon</option>
+                  <option value="HQ / Comic">HQ / Comic</option>
+                  <option value="Novel">Novel</option>
+                  <option value="Outro">Outro</option>
+                </select>
+                <select id="filterStatus" aria-label="Filtrar por status">
+                  <option value="">Todos os status</option>
+                  <option value="Lendo">Lendo</option>
+                  <option value="Completo">Completo</option>
+                  <option value="Planejando">Planejando</option>
+                  <option value="Em Pausa">Em Pausa</option>
+                  <option value="Dropado">Dropado</option>
+                </select>
+                <select id="filterTag" aria-label="Filtrar por tag">
+                  <option value="">Todas as tags</option>
+                </select>
+                <select id="genreFilter" aria-label="Filtrar por gênero">
+                  <option value="">Todos os gêneros</option>
+                </select>
+                <div class="filter-sort-row">
+                  <div class="sort-with-dir">
+                    <select id="sortBy" aria-label="Ordenar por">
+                      <option value="updated">Recentes</option>
+                      <option value="title">Nome A–Z</option>
+                      <option value="chapter">Maior Cap.</option>
+                      <option value="rating">Maior Nota ★</option>
+                    </select>
+                    <button type="button" id="sortDirBtn" class="mini-btn sort-dir-btn" title="Inverter ordem">↓</button>
+                  </div>
+                  <button type="button" id="clearFiltersBtn" class="mini-btn" title="Limpar filtros">Limpar</button>
                 </div>
-                <button type="button" id="clearFiltersBtn" class="mini-btn" title="Limpar filtros">Limpar</button>
+              </div>
+              <div class="filter-quick-row">
+                <button type="button" id="filterFavoriteBtn" class="filter-chip" aria-pressed="false">⭐ Só favoritos</button>
+                <button type="button" id="filterTodayBtn" class="filter-chip" aria-pressed="false">📅 Hoje</button>
+                <button type="button" id="filterStalledBtn" class="filter-chip" aria-pressed="false" title="Obras em 'Lendo' há 30+ dias sem atualização">⏳ Paradas</button>
+                <button type="button" id="openScheduleBtn" class="filter-chip" title="Ver agenda semanal de lançamentos">📅 Agenda</button>
+                <button type="button" id="toggleStatsBtn" class="filter-chip" aria-expanded="false">📊 Resumo</button>
+                <button type="button" id="checkChaptersBtn" class="filter-chip" title="Verificar novos capítulos">🔄 Verificar novos</button>
+                <button type="button" id="bulkSelectBtn" class="filter-chip" aria-pressed="false" title="Selecionar várias obras">☑️ Selecionar</button>
               </div>
             </div>
-            <div class="filter-quick-row">
-              <button type="button" id="filterFavoriteBtn" class="filter-chip" aria-pressed="false">⭐ Só favoritos</button>
-              <button type="button" id="filterTodayBtn" class="filter-chip" aria-pressed="false">📅 Hoje</button>
-              <button type="button" id="filterStalledBtn" class="filter-chip" aria-pressed="false" title="Obras em 'Lendo' há 30+ dias sem atualização">⏳ Paradas</button>
-              <button type="button" id="openScheduleBtn" class="filter-chip" title="Ver agenda semanal de lançamentos">📅 Agenda</button>
-              <button type="button" id="toggleStatsBtn" class="filter-chip" aria-expanded="false">📊 Resumo</button>
-              <button type="button" id="checkChaptersBtn" class="filter-chip" title="Verificar novos capítulos">🔄 Verificar novos</button>
-              <button type="button" id="bulkSelectBtn" class="filter-chip" aria-pressed="false" title="Selecionar várias obras">☑️ Selecionar</button>
-            </div>
           </div>
+          <button type="button" id="toggleFiltersBtn" class="filters-toggle-btn" aria-expanded="false" aria-controls="filtersAccordion" title="Mostrar ou ocultar filtros">
+            <span class="filters-chevron">▾</span>
+            <span id="activeFiltersBadge" class="filters-active-badge hidden">0</span>
+          </button>
         </div>
       </div>
 
