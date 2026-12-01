@@ -71,6 +71,23 @@
   const syncNowBtn = $('syncNowBtn');
   const logoutBtn = $('logoutBtn');
 
+  const logsCount = $('logsCount');
+  const logsViewer = $('logsViewer');
+  const copyLogsBtn = $('copyLogsBtn');
+  const downloadLogsBtn = $('downloadLogsBtn');
+  const clearLogsBtn = $('clearLogsBtn');
+
+  // Auto-track Elements
+  const AUTO_DOMAINS_KEY = 'auto_track_domains';
+  const IGNORED_DOMAINS_KEY = 'ignored_domains';
+  const autoTrackBanner = $('autoTrackBanner');
+  const autoTrackText = $('autoTrackText');
+  const enableAutoTrackBtn = $('enableAutoTrackBtn');
+  const dismissAutoTrackBtn = $('dismissAutoTrackBtn');
+  const autoDomainsCount = $('autoDomainsCount');
+  const autoDomainsList = $('autoDomainsList');
+  let currentTabHost = '';
+
   // Helpers
   const showToast = (msg) => {
     toastEl.textContent = msg;
@@ -177,9 +194,53 @@
         if (!silent) showToast('Sincronizado com a nuvem!');
       }
     } catch (err) {
+      if (globalThis.AppLogger) {
+        globalThis.AppLogger.logError('popup:runCloudSync', err);
+      }
       if (!silent) showToast(err.message || 'Erro ao sincronizar.');
     } finally {
       await updateSyncUI();
+    }
+  };
+
+  const refreshLogsUI = async () => {
+    if (!globalThis.AppLogger) return;
+    const logs = await globalThis.AppLogger.getLogs();
+    logsCount.textContent = String(logs.length);
+    logsViewer.textContent = await globalThis.AppLogger.formatLogs();
+  };
+
+  const refreshAutoDomainsUI = async () => {
+    const stored = await chrome.storage.local.get(AUTO_DOMAINS_KEY);
+    const domains = Array.isArray(stored[AUTO_DOMAINS_KEY]) ? stored[AUTO_DOMAINS_KEY] : [];
+    autoDomainsCount.textContent = String(domains.length);
+    autoDomainsList.innerHTML = '';
+    if (!domains.length) {
+      const empty = document.createElement('span');
+      empty.className = 'sync-text';
+      empty.textContent = 'Nenhum domínio ativado.';
+      autoDomainsList.appendChild(empty);
+      return;
+    }
+    for (const domain of domains) {
+      const row = document.createElement('div');
+      row.className = 'auto-domain-item';
+      const label = document.createElement('span');
+      label.textContent = domain;
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'small-icon-btn delete';
+      rmBtn.textContent = '✕';
+      rmBtn.title = 'Remover domínio';
+      rmBtn.addEventListener('click', async () => {
+        const next = domains.filter((d) => d !== domain);
+        await chrome.storage.local.set({ [AUTO_DOMAINS_KEY]: next });
+        await refreshAutoDomainsUI();
+        showToast(`${domain} removido.`);
+      });
+      row.appendChild(label);
+      row.appendChild(rmBtn);
+      autoDomainsList.appendChild(row);
     }
   };
 
@@ -188,8 +249,32 @@
     supabaseUrlInput.value = cfg.url;
     supabaseKeyInput.value = cfg.anonKey;
     redirectUrlInput.value = window.SupabaseSync.getRedirectUrl();
+    await refreshAutoDomainsUI();
+    await refreshLogsUI();
     settingsModal.classList.remove('hidden');
   };
+
+  copyLogsBtn.addEventListener('click', async () => {
+    if (!globalThis.AppLogger) return;
+    const text = await globalThis.AppLogger.formatLogs();
+    await navigator.clipboard.writeText(text);
+    showToast('Logs copiados!');
+  });
+
+  downloadLogsBtn.addEventListener('click', async () => {
+    if (!globalThis.AppLogger) return;
+    const text = await globalThis.AppLogger.formatLogs();
+    const date = new Date().toISOString().slice(0, 10);
+    downloadFile(`leituras-hq-logs-${date}.txt`, text, 'text/plain;charset=utf-8');
+    showToast('Arquivo de log baixado!');
+  });
+
+  clearLogsBtn.addEventListener('click', async () => {
+    if (!globalThis.AppLogger) return;
+    await globalThis.AppLogger.clearLogs();
+    await refreshLogsUI();
+    showToast('Logs limpos.');
+  });
 
   const closeSettingsModal = () => {
     settingsModal.classList.add('hidden');
@@ -223,6 +308,9 @@
       await window.SupabaseSync.signInWithGoogle();
       await runCloudSync(false);
     } catch (err) {
+      if (globalThis.AppLogger) {
+        globalThis.AppLogger.logError('popup:googleLogin', err);
+      }
       await updateSyncUI();
       showToast(err.message || 'Falha no login Google.');
     }
@@ -326,6 +414,32 @@
         return;
       }
 
+      // Check if site looks like a comic/manga reader and offer auto-tracking
+      try {
+        currentTabHost = new URL(tab.url).hostname.replace(/^www\./i, '').toLowerCase();
+      } catch {
+        currentTabHost = '';
+      }
+
+      if (currentTabHost) {
+        const domStored = await chrome.storage.local.get([AUTO_DOMAINS_KEY, IGNORED_DOMAINS_KEY]);
+        const autoDomains = Array.isArray(domStored[AUTO_DOMAINS_KEY]) ? domStored[AUTO_DOMAINS_KEY] : [];
+        const ignoredDomains = Array.isArray(domStored[IGNORED_DOMAINS_KEY]) ? domStored[IGNORED_DOMAINS_KEY] : [];
+
+        const looksLikeReader =
+          Boolean(data.chapter) ||
+          /manga|manhwa|manhua|webtoon|comic|chapter|cap[ií]tulo|leitor/i.test(
+            `${tab.url} ${data.type} ${data.genres}`
+          );
+
+        if (looksLikeReader && !autoDomains.includes(currentTabHost) && !ignoredDomains.includes(currentTabHost)) {
+          autoTrackText.textContent = `Site de leitura (${currentTabHost}). Gravar capítulos automaticamente?`;
+          autoTrackBanner.classList.remove('hidden');
+        } else {
+          autoTrackBanner.classList.add('hidden');
+        }
+      }
+
       const existing = findExistingMatch(data);
       if (existing) {
         populateForm({
@@ -394,6 +508,33 @@
   });
 
   resetBtn.addEventListener('click', clearForm);
+
+  enableAutoTrackBtn.addEventListener('click', async () => {
+    if (!currentTabHost) return;
+    const stored = await chrome.storage.local.get([AUTO_DOMAINS_KEY, IGNORED_DOMAINS_KEY]);
+    const autoDomains = Array.isArray(stored[AUTO_DOMAINS_KEY]) ? stored[AUTO_DOMAINS_KEY] : [];
+    const ignoredDomains = Array.isArray(stored[IGNORED_DOMAINS_KEY]) ? stored[IGNORED_DOMAINS_KEY] : [];
+    if (!autoDomains.includes(currentTabHost)) autoDomains.push(currentTabHost);
+    const nextIgnored = ignoredDomains.filter((d) => d !== currentTabHost);
+    await chrome.storage.local.set({
+      [AUTO_DOMAINS_KEY]: autoDomains,
+      [IGNORED_DOMAINS_KEY]: nextIgnored
+    });
+    autoTrackBanner.classList.add('hidden');
+    showToast(`Auto-gravação ativada para ${currentTabHost}!`);
+    if (titleInput.value.trim() && urlInput.value.trim()) {
+      form.requestSubmit();
+    }
+  });
+
+  dismissAutoTrackBtn.addEventListener('click', async () => {
+    if (!currentTabHost) return;
+    const stored = await chrome.storage.local.get(IGNORED_DOMAINS_KEY);
+    const ignoredDomains = Array.isArray(stored[IGNORED_DOMAINS_KEY]) ? stored[IGNORED_DOMAINS_KEY] : [];
+    if (!ignoredDomains.includes(currentTabHost)) ignoredDomains.push(currentTabHost);
+    await chrome.storage.local.set({ [IGNORED_DOMAINS_KEY]: ignoredDomains });
+    autoTrackBanner.classList.add('hidden');
+  });
   reExtractBtn.addEventListener('click', () => {
     switchTab('save');
     extractFromActiveTab();
@@ -743,6 +884,18 @@
       await extractFromActiveTab();
     }
   };
+
+  window.addEventListener('error', (e) => {
+    if (globalThis.AppLogger) {
+      globalThis.AppLogger.logError('popup:windowError', e.error || e.message);
+    }
+  });
+
+  window.addEventListener('unhandledrejection', (e) => {
+    if (globalThis.AppLogger) {
+      globalThis.AppLogger.logError('popup:unhandledRejection', e.reason);
+    }
+  });
 
   init();
 })();

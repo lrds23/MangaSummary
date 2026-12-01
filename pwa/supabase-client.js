@@ -230,6 +230,21 @@
     updatedAt: Number(row.updated_at) || Date.now()
   });
 
+  const readApiError = async (res, source) => {
+    const body = await res.text().catch(() => '');
+    const msg = `HTTP ${res.status}${body ? ': ' + body : ''}`;
+    if (globalThis.AppLogger) {
+      await globalThis.AppLogger.logError(source, msg);
+    }
+    if (res.status === 404 || body.includes('PGRST205')) {
+      return new Error("Tabela 'readings' não encontrada no Supabase. Rode o supabase/schema.sql.");
+    }
+    if (res.status === 401 || res.status === 403) {
+      return new Error('Sessão expirada ou sem permissão (RLS). Entre novamente com Google.');
+    }
+    return new Error(`Erro na nuvem (${res.status})`);
+  };
+
   const upsertReading = async (item) => {
     const ctx = await ensureValidSession();
     if (!ctx) return false;
@@ -246,7 +261,7 @@
       },
       body: JSON.stringify(toDbRow(item, userId))
     });
-    if (!res.ok) throw new Error('Erro ao salvar na nuvem');
+    if (!res.ok) throw await readApiError(res, 'supabase:upsertReading');
     return true;
   };
 
@@ -268,7 +283,7 @@
       },
       body: JSON.stringify(rows)
     });
-    if (!res.ok) throw new Error('Erro ao sincronizar lote');
+    if (!res.ok) throw await readApiError(res, 'supabase:upsertBatch');
     return true;
   };
 
@@ -320,9 +335,17 @@
         Authorization: `Bearer ${ctx.session.access_token}`
       }
     });
-    if (!res.ok) throw new Error('Falha ao buscar leituras da nuvem');
-    const remoteRows = await res.json();
-    const remoteMap = new Map(remoteRows.map((r) => [r.id, fromDbRow(r)]));
+    if (!res.ok) throw await readApiError(res, 'supabase:fetchReadings');
+
+    const remoteRows = res.status === 204 ? [] : await res.json();
+    const safeRemoteRows = Array.isArray(remoteRows) ? remoteRows : [];
+
+    // Se não houver nada na nuvem nem local, encerra sem trabalho extra
+    if (safeRemoteRows.length === 0 && localReadings.length === 0) {
+      return { synced: true, readings: [] };
+    }
+
+    const remoteMap = new Map(safeRemoteRows.map((r) => [r.id, fromDbRow(r)]));
 
     // 3. Merge local & remote by ID (newest updatedAt wins)
     const pendingDeleteSet = new Set(await getPendingDeletes());

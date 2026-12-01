@@ -57,6 +57,14 @@
         <button id="saveAsNewBtn" class="banner-link hidden" type="button">Salvar como novo</button>
       </div>
 
+      <div id="autoTrackBanner" class="banner banner-auto hidden">
+        <span id="autoTrackText"></span>
+        <div class="banner-actions">
+          <button id="enableAutoTrackBtn" class="mini-btn mini-btn-accent" type="button">Sim, ativar</button>
+          <button id="dismissAutoTrackBtn" class="mini-btn" type="button">Não</button>
+        </div>
+      </div>
+
       <form id="readingForm" class="form" autocomplete="off">
         <input type="hidden" id="entryId" />
 
@@ -230,11 +238,31 @@
           <button type="submit" class="btn btn-primary">Salvar Config</button>
         </div>
       </form>
+
+      <details class="extra-details" id="autoDomainsDetails">
+        <summary>Domínios com gravação automática (<span id="autoDomainsCount">0</span>)</summary>
+        <div class="extra-body">
+          <div id="autoDomainsList" class="auto-domains-list"></div>
+        </div>
+      </details>
+
+      <details class="extra-details" id="logsDetails">
+        <summary>Logs de erro (<span id="logsCount">0</span>)</summary>
+        <div class="extra-body">
+          <pre id="logsViewer" class="logs-viewer">Nenhum erro registrado.</pre>
+          <div class="form-actions">
+            <button type="button" id="copyLogsBtn" class="btn btn-secondary">Copiar logs</button>
+            <button type="button" id="downloadLogsBtn" class="btn btn-secondary">Baixar .txt</button>
+            <button type="button" id="clearLogsBtn" class="btn btn-secondary">Limpar</button>
+          </div>
+        </div>
+      </details>
     </div>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="logger.js"></script>
   <script src="config.js"></script>
   <script src="supabase-client.js"></script>
   <script src="popup.js"></script>

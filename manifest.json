@@ -8,8 +8,16 @@
     "storage",
     "activeTab",
     "scripting",
-    "identity"
+    "identity",
+    "tabs"
   ],
+  "host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Salvar ou ver leituras",
