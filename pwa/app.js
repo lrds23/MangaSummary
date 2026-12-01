@@ -1957,14 +1957,47 @@
       const metaDiv = document.createElement('div');
       metaDiv.className = 'card-meta';
 
+      const makeFilterPill = (el, filterTitle, handler) => {
+        el.classList.add('pill-filterable');
+        el.title = filterTitle;
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        const trigger = (e) => {
+          e.stopPropagation();
+          handler();
+        };
+        el.addEventListener('click', trigger);
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            trigger(e);
+          }
+        });
+      };
+
+      const typeVal = item.type || 'Mangá';
       const typePill = document.createElement('span');
       typePill.className = 'pill pill-type';
-      typePill.textContent = item.type || 'Mangá';
+      typePill.textContent = typeVal;
+      makeFilterPill(typePill, `Filtrar por tipo: ${typeVal}`, () => {
+        if (filterType) {
+          filterType.value = filterType.value === typeVal ? '' : typeVal;
+          renderList();
+        }
+      });
       metaDiv.appendChild(typePill);
 
+      const statusVal = item.status || 'Lendo';
       const statusPill = document.createElement('span');
-      statusPill.className = `pill pill-status-${item.status || 'Lendo'}`;
-      statusPill.textContent = item.status || 'Lendo';
+      statusPill.className = `pill pill-status-${statusVal}`;
+      statusPill.textContent = statusVal;
+      makeFilterPill(statusPill, `Filtrar por status: ${statusVal}`, () => {
+        if (filterStatus) {
+          filterStatus.value = filterStatus.value === statusVal ? '' : statusVal;
+          statusChips.forEach((c) => c.classList.toggle('active', c.dataset.status === filterStatus.value));
+          renderList();
+        }
+      });
       metaDiv.appendChild(statusPill);
 
       if (item.rating > 0) {
@@ -1978,6 +2011,12 @@
         const pubPill = document.createElement('span');
         pubPill.className = 'pill';
         pubPill.textContent = item.publisher;
+        makeFilterPill(pubPill, `Filtrar por publicadora: ${item.publisher}`, () => {
+          if (searchInput) {
+            searchInput.value = searchInput.value.trim() === item.publisher ? '' : item.publisher;
+            renderList();
+          }
+        });
         metaDiv.appendChild(pubPill);
       }
 
@@ -1988,6 +2027,20 @@
           const dayPill = document.createElement('span');
           dayPill.className = 'pill pill-day';
           dayPill.textContent = `📅 ${dayObj.short}`;
+          const isToday = rDay === String(new Date().getDay());
+          makeFilterPill(
+            dayPill,
+            isToday ? `Lança: ${dayObj.label} (clique para filtrar Hoje)` : `Lança: ${dayObj.label} (clique para abrir Agenda)`,
+            () => {
+              if (isToday && filterTodayChip) {
+                filterTodayOnly = !filterTodayOnly;
+                filterTodayChip.classList.toggle('active', filterTodayOnly);
+                renderList();
+              } else if (typeof openScheduleModal === 'function') {
+                openScheduleModal();
+              }
+            }
+          );
           metaDiv.appendChild(dayPill);
         }
       }
@@ -2009,6 +2062,12 @@
         const tagPill = document.createElement('span');
         tagPill.className = 'pill pill-tag';
         tagPill.textContent = tag;
+        makeFilterPill(tagPill, `Filtrar por tag: ${tag}`, () => {
+          if (filterTag) {
+            filterTag.value = filterTag.value.toLowerCase() === tag.toLowerCase() ? '' : tag;
+            renderList();
+          }
+        });
         metaDiv.appendChild(tagPill);
       }
 
@@ -2036,7 +2095,13 @@
         const stalledPill = document.createElement('span');
         stalledPill.className = 'pill pill-stalled';
         stalledPill.textContent = `⏳ ${days}d`;
-        stalledPill.title = `Sem atualização há ${days} dias`;
+        makeFilterPill(stalledPill, `Sem atualização há ${days} dias (clique para filtrar Paradas)`, () => {
+          if (filterStalledChip) {
+            filterStalledOnly = !filterStalledOnly;
+            filterStalledChip.classList.toggle('active', filterStalledOnly);
+            renderList();
+          }
+        });
         metaDiv.appendChild(stalledPill);
       }
       bodyDiv.appendChild(metaDiv);
@@ -2044,7 +2109,9 @@
       if (item.author || item.genres) {
         const subDiv = document.createElement('div');
         subDiv.className = 'card-sub';
-        subDiv.textContent = [item.author, item.genres].filter(Boolean).join(' • ');
+        const subText = [item.author, item.genres].filter(Boolean).join(' • ');
+        subDiv.textContent = subText;
+        subDiv.title = subText;
         bodyDiv.appendChild(subDiv);
       }
 

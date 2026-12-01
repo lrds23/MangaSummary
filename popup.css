@@ -2467,10 +2467,41 @@ textarea {
   display: none;
 }
 
+.notif-modal-header {
+  gap: 8px;
+}
+
+.notif-modal-header h2 {
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .notif-modal-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+}
+
+.notif-mark-all-btn {
+  width: auto !important;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.pill-filterable {
+  cursor: pointer;
+  transition: filter 0.15s, border-color 0.15s;
+}
+
+.pill-filterable:hover {
+  filter: brightness(1.15);
+  border-color: var(--accent);
 }
 
 .notifications-list {

@@ -2162,6 +2162,16 @@ textarea:focus {
 }
 
 /* Notifications Bell & Modal */
+.pill-filterable {
+  cursor: pointer;
+  transition: filter 0.15s, border-color 0.15s;
+}
+
+.pill-filterable:hover {
+  filter: brightness(1.15);
+  border-color: var(--accent);
+}
+
 .notif-btn {
   position: relative;
 }
