@@ -645,3 +645,73 @@ textarea:focus {
 .extra-body {
   margin-top: 10px;
 }
+
+.results-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.search-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.g-card {
+  background: #141720;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.15s;
+}
+
+.g-card:hover {
+  border-color: var(--accent);
+}
+
+.g-card-site {
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.g-card-host {
+  color: #86efac;
+  font-weight: 600;
+}
+
+.g-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #93c5fd;
+  text-decoration: none;
+}
+
+.g-card-title:hover {
+  text-decoration: underline;
+}
+
+.g-card-url {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.g-card-snippet {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.engine-subform {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 12px;
+}

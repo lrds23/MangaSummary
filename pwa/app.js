@@ -33,9 +33,15 @@
   const enginesCountBadge = $('enginesCountBadge');
   const multiSearchForm = $('multiSearchForm');
   const multiSearchInput = $('multiSearchInput');
+  const searchResultsHeader = $('searchResultsHeader');
+  const searchResultsCount = $('searchResultsCount');
+  const openAllResultsBtn = $('openAllResultsBtn');
+  const searchResultsList = $('searchResultsList');
+  const searchPromptEmpty = $('searchPromptEmpty');
+  const manageEnginesDetails = $('manageEnginesDetails');
+  const enginesManageCount = $('enginesManageCount');
   const enginesList = $('enginesList');
   const enginesEmptyState = $('enginesEmptyState');
-  const engineFormDetails = $('engineFormDetails');
   const engineForm = $('engineForm');
   const engineIdInput = $('engineIdInput');
   const engineNameInput = $('engineNameInput');
@@ -43,6 +49,7 @@
   const insertPlaceholderBtn = $('insertPlaceholderBtn');
   const cancelEngineBtn = $('cancelEngineBtn');
   const saveEngineBtn = $('saveEngineBtn');
+  let lastGeneratedUrls = [];
 
   // Edit Modal Elements
   const editModal = $('editModal');
@@ -563,6 +570,7 @@
     if (!globalThis.SearchEngines) return;
     const engines = await globalThis.SearchEngines.getEngines();
     enginesCountBadge.textContent = String(engines.length);
+    enginesManageCount.textContent = String(engines.length);
     enginesList.innerHTML = '';
 
     if (!engines.length) {
@@ -582,6 +590,9 @@
       cb.checked = eng.enabled !== false;
       cb.addEventListener('change', async () => {
         await globalThis.SearchEngines.toggleEngine(eng.id, cb.checked);
+        if (multiSearchInput.value.trim()) {
+          await renderSearchResults(multiSearchInput.value.trim());
+        }
       });
       card.appendChild(cb);
 
@@ -600,21 +611,6 @@
       const actions = document.createElement('div');
       actions.className = 'engine-actions';
 
-      const goBtn = document.createElement('button');
-      goBtn.type = 'button';
-      goBtn.className = 'small-icon-btn';
-      goBtn.textContent = '🔎';
-      goBtn.title = `Buscar apenas em ${eng.name || eng.host}`;
-      goBtn.addEventListener('click', () => {
-        const term = multiSearchInput.value.trim();
-        if (!term) {
-          multiSearchInput.focus();
-          return showToast('Digite um termo para buscar.');
-        }
-        const targetUrl = globalThis.SearchEngines.buildSearchUrl(eng.template, term);
-        if (targetUrl) window.open(targetUrl, '_blank', 'noopener');
-      });
-
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'small-icon-btn';
@@ -624,7 +620,7 @@
         engineNameInput.value = eng.name || '';
         engineTemplateInput.value = eng.template || '';
         saveEngineBtn.textContent = 'Atualizar Site';
-        engineFormDetails.open = true;
+        manageEnginesDetails.open = true;
       });
 
       const delBtn = document.createElement('button');
@@ -634,10 +630,12 @@
       delBtn.addEventListener('click', async () => {
         await globalThis.SearchEngines.removeEngine(eng.id);
         await renderEngines();
+        if (multiSearchInput.value.trim()) {
+          await renderSearchResults(multiSearchInput.value.trim());
+        }
         showToast('Site removido.');
       });
 
-      actions.appendChild(goBtn);
       actions.appendChild(editBtn);
       actions.appendChild(delBtn);
       card.appendChild(actions);
@@ -645,6 +643,87 @@
     }
     enginesList.appendChild(frag);
   };
+
+  const renderSearchResults = async (term) => {
+    const cleanTerm = (term || '').trim();
+    searchResultsList.innerHTML = '';
+    lastGeneratedUrls = [];
+
+    if (!cleanTerm) {
+      searchResultsHeader.classList.add('hidden');
+      searchPromptEmpty.classList.remove('hidden');
+      return;
+    }
+
+    const engines = await globalThis.SearchEngines.getEngines();
+    const active = engines.filter((eng) => eng.enabled !== false && eng.template);
+
+    if (!active.length) {
+      searchResultsHeader.classList.add('hidden');
+      searchPromptEmpty.classList.remove('hidden');
+      return showToast('Marque ou cadastre ao menos um site.');
+    }
+
+    searchPromptEmpty.classList.add('hidden');
+    searchResultsHeader.classList.remove('hidden');
+    searchResultsCount.textContent = `${active.length} site(s) para "${cleanTerm}"`;
+
+    const frag = document.createDocumentFragment();
+    for (const eng of active) {
+      const targetUrl = globalThis.SearchEngines.buildSearchUrl(eng.template, cleanTerm);
+      if (!targetUrl) continue;
+      lastGeneratedUrls.push(targetUrl);
+
+      const card = document.createElement('article');
+      card.className = 'g-card';
+
+      const siteLine = document.createElement('div');
+      siteLine.className = 'g-card-site';
+      const siteName = document.createElement('span');
+      siteName.textContent = eng.name || eng.host;
+      const dot = document.createElement('span');
+      dot.textContent = '•';
+      const hostEl = document.createElement('span');
+      hostEl.className = 'g-card-host';
+      hostEl.textContent = eng.host || '';
+      siteLine.appendChild(siteName);
+      siteLine.appendChild(dot);
+      siteLine.appendChild(hostEl);
+      card.appendChild(siteLine);
+
+      const link = document.createElement('a');
+      link.className = 'g-card-title';
+      link.href = targetUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = `Buscar "${cleanTerm}" em ${eng.name || eng.host}`;
+      card.appendChild(link);
+
+      const urlLine = document.createElement('div');
+      urlLine.className = 'g-card-url';
+      urlLine.textContent = targetUrl;
+      card.appendChild(urlLine);
+
+      const snippet = document.createElement('div');
+      snippet.className = 'g-card-snippet';
+      snippet.textContent = `Pesquisa direta no catálogo de ${eng.name || eng.host}.`;
+      card.appendChild(snippet);
+
+      frag.appendChild(card);
+    }
+    searchResultsList.appendChild(frag);
+  };
+
+  openAllResultsBtn.addEventListener('click', () => {
+    let blocked = false;
+    for (const u of lastGeneratedUrls) {
+      const win = window.open(u, '_blank', 'noopener');
+      if (!win) blocked = true;
+    }
+    if (blocked) {
+      showToast('Navegador bloqueou múltiplas abas — libere pop-ups para este site.');
+    }
+  });
 
   insertPlaceholderBtn.addEventListener('click', () => {
     const ph = globalThis.SearchEngines.PLACEHOLDER;
@@ -668,30 +747,16 @@
       template
     });
     resetEngineForm();
-    engineFormDetails.open = false;
     await renderEngines();
+    if (multiSearchInput.value.trim()) {
+      await renderSearchResults(multiSearchInput.value.trim());
+    }
     showToast('Site de busca salvo!');
   });
 
   multiSearchForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const term = multiSearchInput.value.trim();
-    if (!term) return;
-    const engines = await globalThis.SearchEngines.getEngines();
-    const active = engines.filter((eng) => eng.enabled !== false && eng.template);
-    if (!active.length) return showToast('Marque ou cadastre ao menos um site.');
-
-    let blocked = false;
-    for (const eng of active) {
-      const targetUrl = globalThis.SearchEngines.buildSearchUrl(eng.template, term);
-      if (targetUrl) {
-        const win = window.open(targetUrl, '_blank', 'noopener');
-        if (!win) blocked = true;
-      }
-    }
-    if (blocked) {
-      showToast('Navegador bloqueou múltiplas abas — libere pop-ups para este site.');
-    }
+    await renderSearchResults(multiSearchInput.value);
   });
 
   // Register Service Worker
