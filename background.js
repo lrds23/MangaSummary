@@ -5,6 +5,8 @@ const SESSION_KEY = 'supabase_session';
 const READINGS_KEY = 'readings';
 const AUTO_DOMAINS_KEY = 'auto_track_domains';
 const IGNORED_DOMAINS_KEY = 'ignored_domains';
+const PROMPT_NEW_MANGA_KEY = 'prompt_new_manga';
+const tabTimers = new Map();
 
 const normalizeText = (str) =>
   (str || '')
@@ -302,6 +304,73 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
   return result;
 };
 
+const fetchMangaDexMetadata = async (rawUrl) => {
+  const result = { title: '', chapter: '', type: '', author: '', genres: '', publisher: 'MangaDex', coverUrl: '' };
+  try {
+    let mangaId = '';
+    const titleMatch = rawUrl.match(/mangadex\.org\/title\/([0-9a-f-]{36})/i);
+    const chapMatch = rawUrl.match(/mangadex\.org\/chapter\/([0-9a-f-]{36})/i);
+
+    if (chapMatch) {
+      const chapRes = await fetch(`https://api.mangadex.org/chapter/${chapMatch[1]}`);
+      if (chapRes.ok) {
+        const chapJson = await chapRes.json();
+        const attrs = chapJson?.data?.attributes || {};
+        if (attrs.chapter) result.chapter = String(attrs.chapter);
+        const rel = (chapJson?.data?.relationships || []).find((r) => r.type === 'manga');
+        if (rel) mangaId = rel.id;
+      }
+    } else if (titleMatch) {
+      mangaId = titleMatch[1];
+    }
+
+    if (!mangaId) return result;
+
+    const mangaRes = await fetch(
+      `https://api.mangadex.org/manga/${mangaId}?includes[]=author&includes[]=artist&includes[]=cover_art`
+    );
+    if (!mangaRes.ok) return result;
+    const mangaJson = await mangaRes.json();
+    const data = mangaJson?.data;
+    if (!data) return result;
+
+    const attrs = data.attributes || {};
+    const titles = attrs.title || {};
+    result.title =
+      titles['pt-br'] || titles.en || titles['ja-ro'] || Object.values(titles)[0] || '';
+
+    const lang = attrs.originalLanguage;
+    if (lang === 'ko') result.type = 'Manhwa';
+    else if (lang === 'zh' || lang === 'zh-hk') result.type = 'Manhua';
+    else if (lang === 'ja') result.type = 'Mangá';
+
+    const tags = Array.isArray(attrs.tags) ? attrs.tags : [];
+    result.genres = tags
+      .filter((t) => t?.attributes?.group === 'genre' || t?.attributes?.group === 'theme')
+      .map((t) => t?.attributes?.name?.en || Object.values(t?.attributes?.name || {})[0])
+      .filter(Boolean)
+      .slice(0, 8)
+      .join(', ');
+
+    const rels = Array.isArray(data.relationships) ? data.relationships : [];
+    const authors = rels
+      .filter((r) => r.type === 'author' || r.type === 'artist')
+      .map((r) => r?.attributes?.name)
+      .filter(Boolean);
+    if (authors.length) {
+      result.author = Array.from(new Set(authors)).join(', ');
+    }
+
+    const coverRel = rels.find((r) => r.type === 'cover_art' && r?.attributes?.fileName);
+    if (coverRel) {
+      result.coverUrl = `https://uploads.mangadex.org/covers/${mangaId}/${coverRel.attributes.fileName}.256.jpg`;
+    }
+  } catch {
+    // Ignore MangaDex API errors
+  }
+  return result;
+};
+
 const enrichReadingFromSeriesPage = async (readingId) => {
   try {
     const stored = await chrome.storage.local.get(READINGS_KEY);
@@ -313,27 +382,35 @@ const enrichReadingFromSeriesPage = async (readingId) => {
     const needsEnrich = !item.genres || !item.author || !item.coverUrl || item.type === 'Mangá';
     if (!needsEnrich) return;
 
-    const seriesUrl = getSeriesPageUrl(item.url);
-    if (!seriesUrl) return;
+    let meta;
+    if (/mangadex\.org/i.test(item.url)) {
+      meta = await fetchMangaDexMetadata(item.url);
+    } else {
+      const seriesUrl = getSeriesPageUrl(item.url);
+      if (!seriesUrl) return;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
-    let html = '';
-    try {
-      const res = await fetch(seriesUrl, {
-        signal: controller.signal,
-        headers: { Accept: 'text/html,application/xhtml+xml' }
-      });
-      if (!res.ok) return;
-      html = await res.text();
-    } finally {
-      clearTimeout(timer);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      let html = '';
+      try {
+        const res = await fetch(seriesUrl, {
+          signal: controller.signal,
+          headers: { Accept: 'text/html,application/xhtml+xml' }
+        });
+        if (!res.ok) return;
+        html = await res.text();
+      } finally {
+        clearTimeout(timer);
+      }
+      meta = extractSeriesMetadataFromHtml(html, seriesUrl);
     }
 
-    const meta = extractSeriesMetadataFromHtml(html, seriesUrl);
     let changed = false;
-
     const updated = { ...item };
+    if (meta.title && (!updated.title || /^(?:chapter|cap[ií]tulo)\s*\d+/i.test(updated.title))) {
+      updated.title = meta.title;
+      changed = true;
+    }
     if (!updated.genres && meta.genres) {
       updated.genres = meta.genres;
       changed = true;
@@ -366,6 +443,95 @@ const enrichReadingFromSeriesPage = async (readingId) => {
   }
 };
 
+// In-page floating prompt (Shadow DOM) for new mangas on auto-track domains
+const injectNewMangaPrompt = (payload) => {
+  const HOST_ID = 'manga-summary-float-prompt';
+  const existing = document.getElementById(HOST_ID);
+  if (existing) existing.remove();
+
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  host.style.cssText = 'position:fixed;bottom:18px;right:18px;z-index:2147483647;';
+  const shadow = host.attachShadow({ mode: 'open' });
+
+  const style = document.createElement('style');
+  style.textContent = `
+    .card {
+      width: 300px;
+      background: #181b24;
+      color: #eef1f7;
+      border: 1px solid #7c5cff;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hdr { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #b7a6ff; font-weight: 700; }
+    .close { background: none; border: none; color: #9aa4b8; cursor: pointer; font-size: 14px; padding: 0 2px; }
+    .title { font-weight: 700; font-size: 13px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sub { font-size: 12px; color: #9aa4b8; }
+    .btns { display: flex; gap: 6px; margin-top: 2px; }
+    .btn { flex: 1; border: none; border-radius: 7px; padding: 7px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .btn-save { background: #7c5cff; color: #fff; }
+    .btn-save:hover { background: #6a46f5; }
+    .btn-no { background: #222633; color: #eef1f7; border: 1px solid #2e3446; }
+    .mute { background: none; border: none; color: #9aa4b8; font-size: 11px; text-decoration: underline; cursor: pointer; align-self: flex-start; padding: 0; }
+  `;
+
+  const card = document.createElement('div');
+  card.className = 'card';
+
+  const hdr = document.createElement('div');
+  hdr.className = 'hdr';
+  const hdrTxt = document.createElement('span');
+  hdrTxt.textContent = '📖 Novo mangá detectado';
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'close';
+  closeBtn.textContent = '✕';
+  closeBtn.onclick = () => host.remove();
+  hdr.append(hdrTxt, closeBtn);
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'title';
+  titleEl.textContent = payload.title;
+
+  const subEl = document.createElement('div');
+  subEl.className = 'sub';
+  subEl.textContent = `Capítulo ${payload.chapter} • Salvar na sua lista?`;
+
+  const btns = document.createElement('div');
+  btns.className = 'btns';
+  const saveBtn = document.createElement('button');
+  saveBtn.className = 'btn btn-save';
+  saveBtn.textContent = 'Salvar';
+  saveBtn.onclick = () => {
+    chrome.runtime.sendMessage({ type: 'SAVE_PROMPTED_READING', data: payload });
+    host.remove();
+  };
+
+  const noBtn = document.createElement('button');
+  noBtn.className = 'btn btn-no';
+  noBtn.textContent = 'Agora não';
+  noBtn.onclick = () => host.remove();
+  btns.append(saveBtn, noBtn);
+
+  const muteBtn = document.createElement('button');
+  muteBtn.className = 'mute';
+  muteBtn.textContent = 'Não perguntar para novos mangás';
+  muteBtn.onclick = () => {
+    chrome.runtime.sendMessage({ type: 'DISABLE_NEW_MANGA_PROMPT' });
+    host.remove();
+  };
+
+  card.append(hdr, titleEl, subEl, btns, muteBtn);
+  shadow.append(style, card);
+  document.body.appendChild(host);
+};
+
 // Auto-track chapter reading on approved domains
 const handleAutoTrackTab = async (tabId, tabUrl) => {
   const host = getHostname(tabUrl);
@@ -379,11 +545,13 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
   const stored = await chrome.storage.local.get([
     AUTO_DOMAINS_KEY,
     IGNORED_DOMAINS_KEY,
-    READINGS_KEY
+    READINGS_KEY,
+    PROMPT_NEW_MANGA_KEY
   ]);
   const autoDomains = Array.isArray(stored[AUTO_DOMAINS_KEY]) ? stored[AUTO_DOMAINS_KEY] : [];
   const ignoredDomains = Array.isArray(stored[IGNORED_DOMAINS_KEY]) ? stored[IGNORED_DOMAINS_KEY] : [];
   const existingReadings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+  const promptNewManga = stored[PROMPT_NEW_MANGA_KEY] !== false;
 
   // Auto-capture search URL pattern when user searches on a saved/tracked reading site
   const readingHosts = existingReadings.map((r) => getHostname(r.url)).filter(Boolean);
@@ -442,6 +610,16 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
 
     if (idx >= 0) {
       const existing = readings[idx];
+      const oldNum = parseFloat(String(existing.chapter || '').replace(',', '.'));
+      const newNum = parseFloat(String(data.chapter || '').replace(',', '.'));
+
+      // Never regress a higher saved chapter when re-reading an older chapter
+      if (!Number.isNaN(oldNum) && !Number.isNaN(newNum) && newNum < oldNum) {
+        chrome.action.setBadgeText({ text: String(existing.chapter).slice(0, 4), tabId }).catch(() => {});
+        chrome.action.setBadgeBackgroundColor({ color: '#22c55e', tabId }).catch(() => {});
+        return;
+      }
+
       if (existing.chapter === data.chapter && existing.url === data.url) {
         chrome.action.setBadgeText({ text: String(data.chapter).slice(0, 4), tabId }).catch(() => {});
         chrome.action.setBadgeBackgroundColor({ color: '#22c55e', tabId }).catch(() => {});
@@ -459,22 +637,15 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
       };
       readings[idx] = savedItem;
     } else {
-      savedItem = {
-        id: generateId(),
-        title: data.title,
-        chapter: data.chapter,
-        type: data.type || 'Mangá',
-        url: data.url,
-        publisher: data.publisher || '',
-        status: 'Lendo',
-        author: data.author || '',
-        genres: data.genres || '',
-        coverUrl: data.coverUrl || '',
-        notes: '',
-        createdAt: now,
-        updatedAt: now
-      };
-      readings.unshift(savedItem);
+      // New manga on an auto-track domain: ask user via floating card if enabled
+      if (promptNewManga) {
+        await chrome.scripting.executeScript({
+          target: { tabId },
+          func: injectNewMangaPrompt,
+          args: [data]
+        });
+      }
+      return;
     }
 
     await chrome.storage.local.set({ [READINGS_KEY]: readings });
@@ -491,10 +662,30 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
   }
 };
 
+// Debounced listener for both full page loads and SPA URL changes (changeInfo.url)
+const scheduleAutoTrack = (tabId, tabUrl) => {
+  if (tabTimers.has(tabId)) {
+    clearTimeout(tabTimers.get(tabId));
+  }
+  const timer = setTimeout(() => {
+    tabTimers.delete(tabId);
+    handleAutoTrackTab(tabId, tabUrl);
+  }, 1500);
+  tabTimers.set(tabId, timer);
+};
+
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status !== 'complete') return;
-  if (!tab?.url || !/^https?:\/\//i.test(tab.url)) return;
-  handleAutoTrackTab(tabId, tab.url);
+  if (changeInfo.status !== 'complete' && !changeInfo.url) return;
+  const targetUrl = changeInfo.url || tab?.url;
+  if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return;
+  scheduleAutoTrack(tabId, targetUrl);
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (tabTimers.has(tabId)) {
+    clearTimeout(tabTimers.get(tabId));
+    tabTimers.delete(tabId);
+  }
 });
 
 // Search verification helper
@@ -590,6 +781,61 @@ const verifySingleEngine = async (eng, term) => {
 // Runtime message handlers
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg) return false;
+
+  if (msg.type === 'SAVE_PROMPTED_READING' && msg.data) {
+    (async () => {
+      try {
+        const d = msg.data;
+        const stored = await chrome.storage.local.get(READINGS_KEY);
+        const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+        const matched = globalThis.SiteRules.findMatchingReading(readings, {
+          url: d.url,
+          title: d.title
+        });
+        const now = Date.now();
+        let savedItem;
+        if (matched) {
+          savedItem = { ...matched, chapter: d.chapter || matched.chapter, url: d.url || matched.url, updatedAt: now };
+          const i = readings.findIndex((r) => r.id === matched.id);
+          readings[i] = savedItem;
+        } else {
+          savedItem = {
+            id: generateId(),
+            title: d.title,
+            chapter: d.chapter || '',
+            type: d.type || 'Mangá',
+            url: d.url,
+            publisher: d.publisher || '',
+            status: 'Lendo',
+            author: d.author || '',
+            genres: d.genres || '',
+            coverUrl: d.coverUrl || '',
+            notes: '',
+            createdAt: now,
+            updatedAt: now
+          };
+          readings.unshift(savedItem);
+        }
+        await chrome.storage.local.set({ [READINGS_KEY]: readings });
+        if (_sender?.tab?.id && savedItem.chapter) {
+          chrome.action.setBadgeText({ text: String(savedItem.chapter).slice(0, 4), tabId: _sender.tab.id }).catch(() => {});
+          chrome.action.setBadgeBackgroundColor({ color: '#22c55e', tabId: _sender.tab.id }).catch(() => {});
+        }
+        await pushItemToSupabase(savedItem);
+        await enrichReadingFromSeriesPage(savedItem.id);
+      } catch (err) {
+        await globalThis.AppLogger.logError('background:savePrompted', err);
+      }
+    })();
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (msg.type === 'DISABLE_NEW_MANGA_PROMPT') {
+    chrome.storage.local.set({ [PROMPT_NEW_MANGA_KEY]: false });
+    sendResponse({ ok: true });
+    return false;
+  }
 
   if (msg.type === 'ENRICH_READING') {
     if (msg.id) {

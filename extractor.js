@@ -227,7 +227,9 @@
       '.manga-title',
       '.infox h1.entry-title',
       'h1[itemprop="name"]',
-      '[data-testid="manga-title"]'
+      '[data-testid="manga-title"]',
+      'a[href*="/title/"][class*="title" i]',
+      'a[href*="/comics/"]:not([href*="/chapter/"])'
     ];
 
     for (const sel of seriesSelectors) {

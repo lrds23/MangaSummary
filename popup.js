@@ -86,6 +86,8 @@
   const dismissAutoTrackBtn = $('dismissAutoTrackBtn');
   const autoDomainsCount = $('autoDomainsCount');
   const autoDomainsList = $('autoDomainsList');
+  const promptNewMangaToggle = $('promptNewMangaToggle');
+  const PROMPT_NEW_MANGA_KEY = 'prompt_new_manga';
   const siteRulesCount = $('siteRulesCount');
   const siteRulesList = $('siteRulesList');
   let currentTabHost = '';
@@ -285,7 +287,8 @@
   };
 
   const refreshAutoDomainsUI = async () => {
-    const stored = await chrome.storage.local.get(AUTO_DOMAINS_KEY);
+    const stored = await chrome.storage.local.get([AUTO_DOMAINS_KEY, PROMPT_NEW_MANGA_KEY]);
+    promptNewMangaToggle.checked = stored[PROMPT_NEW_MANGA_KEY] !== false;
     const domains = Array.isArray(stored[AUTO_DOMAINS_KEY]) ? stored[AUTO_DOMAINS_KEY] : [];
     autoDomainsCount.textContent = String(domains.length);
     autoDomainsList.innerHTML = '';
@@ -390,6 +393,14 @@
   };
 
   settingsBtn.addEventListener('click', openSettingsModal);
+  promptNewMangaToggle.addEventListener('change', async () => {
+    await chrome.storage.local.set({ [PROMPT_NEW_MANGA_KEY]: promptNewMangaToggle.checked });
+    showToast(
+      promptNewMangaToggle.checked
+        ? 'Aviso para novos mangás ativado.'
+        : 'Aviso desativado (apenas obras salvas serão atualizadas).'
+    );
+  });
   closeSettingsBtn.addEventListener('click', closeSettingsModal);
   cancelSettingsBtn.addEventListener('click', closeSettingsModal);
   copyRedirectBtn.addEventListener('click', async () => {
