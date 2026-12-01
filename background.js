@@ -22,6 +22,25 @@ const getHostname = (rawUrl) => {
   }
 };
 
+const isNonReadingPage = (rawUrl) => {
+  try {
+    const u = new URL(rawUrl);
+    const path = u.pathname.replace(/\/+$/, '') || '/';
+    const hasChapterQuery = /[?&](?:chapter|cap|ch|ep|episode)=/i.test(u.search);
+    if (path === '/' && !hasChapterQuery) return true;
+    if (
+      /^\/(?:home|index(?:\.html?)?|latest|popular|trending|updates|genres?|tags?|search|login|register|signup|account|profile|bookmarks?|library|history|about|contact|dmca|privacy|terms)$/i.test(
+        path
+      )
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+};
+
 const generateId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
@@ -127,6 +146,11 @@ const pushItemToSupabase = async (item) => {
 const handleAutoTrackTab = async (tabId, tabUrl) => {
   const host = getHostname(tabUrl);
   if (!host) return;
+
+  if (isNonReadingPage(tabUrl)) {
+    chrome.action.setBadgeText({ text: '', tabId }).catch(() => {});
+    return;
+  }
 
   const stored = await chrome.storage.local.get([
     AUTO_DOMAINS_KEY,

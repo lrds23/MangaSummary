@@ -27,7 +27,7 @@
   const importJsonBtn = $('importJsonBtn');
   const importFileInput = $('importFileInput');
 
-  // Edit Modal
+  // Edit Modal Elements
   const editModal = $('editModal');
   const editModalTitle = $('editModalTitle');
   const closeEditModalBtn = $('closeEditModalBtn');
@@ -141,6 +141,22 @@
     }
   };
 
+  const syncCloudAction = async (fn, source) => {
+    try {
+      const session = await window.SupabaseSync.getSession();
+      if (!session || !session.user) return;
+      await updateSyncUI('syncing');
+      await fn();
+    } catch (err) {
+      if (globalThis.AppLogger) {
+        globalThis.AppLogger.logError(source, err);
+      }
+      showToast(err.message || 'Erro ao sincronizar alteração.');
+    } finally {
+      await updateSyncUI();
+    }
+  };
+
   // Edit Modal
   const openEditModal = (item = null) => {
     if (item) {
@@ -209,7 +225,7 @@
     saveReadings();
     renderList();
     closeEditModal();
-    window.SupabaseSync.upsertReading(entry).catch(() => {});
+    syncCloudAction(() => window.SupabaseSync.upsertReading(entry), 'pwa:autoUpsert');
   });
 
   // Settings Modal
@@ -374,7 +390,7 @@
         item.updatedAt = Date.now();
         saveReadings();
         renderList();
-        window.SupabaseSync.upsertReading(item).catch(() => {});
+        syncCloudAction(() => window.SupabaseSync.upsertReading(item), 'pwa:plusOneSync');
         showToast(`${item.title}: Cap. ${item.chapter}`);
       });
       chapGroup.appendChild(plusBtn);
@@ -397,7 +413,7 @@
         readings = readings.filter((r) => r.id !== item.id);
         saveReadings();
         renderList();
-        window.SupabaseSync.deleteReading(item.id).catch(() => {});
+        syncCloudAction(() => window.SupabaseSync.deleteReading(item.id), 'pwa:deleteSync');
         showToast('Leitura removida.');
       });
 

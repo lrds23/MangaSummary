@@ -106,6 +106,25 @@
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
 
+  const isNonReadingPage = (rawUrl) => {
+    try {
+      const u = new URL(rawUrl);
+      const path = u.pathname.replace(/\/+$/, '') || '/';
+      const hasChapterQuery = /[?&](?:chapter|cap|ch|ep|episode)=/i.test(u.search);
+      if (path === '/' && !hasChapterQuery) return true;
+      if (
+        /^\/(?:home|index(?:\.html?)?|latest|popular|trending|updates|genres?|tags?|search|login|register|signup|account|profile|bookmarks?|library|history|about|contact|dmca|privacy|terms)$/i.test(
+          path
+        )
+      ) {
+        return true;
+      }
+      return false;
+    } catch {
+      return true;
+    }
+  };
+
   const generateId = () =>
     typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
@@ -174,6 +193,23 @@
       googleLoginBtn.classList.remove('hidden');
       syncNowBtn.classList.add('hidden');
       logoutBtn.classList.add('hidden');
+    }
+  };
+
+  const syncCloudAction = async (fn, source) => {
+    if (!window.SupabaseSync) return;
+    try {
+      const session = await window.SupabaseSync.getSession();
+      if (!session || !session.user) return;
+      await updateSyncUI('syncing');
+      await fn();
+    } catch (err) {
+      if (globalThis.AppLogger) {
+        globalThis.AppLogger.logError(source, err);
+      }
+      showToast(err.message || 'Erro ao sincronizar alteração.');
+    } finally {
+      await updateSyncUI();
     }
   };
 
@@ -401,6 +437,13 @@
         return;
       }
 
+      if (isNonReadingPage(tab.url)) {
+        clearForm();
+        autoTrackBanner.classList.add('hidden');
+        setBanner('info', 'Página inicial do site — abra uma obra ou capítulo para extrair.');
+        return;
+      }
+
       const results = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         files: ['extractor.js']
@@ -583,9 +626,7 @@
     }
 
     await saveReadings();
-    if (window.SupabaseSync) {
-      window.SupabaseSync.upsertReading(entryData).catch(() => {});
-    }
+    syncCloudAction(() => window.SupabaseSync.upsertReading(entryData), 'popup:autoUpsert');
     entryIdInput.value = entryData.id;
     saveBtn.textContent = 'Atualizar Leitura';
     setBanner('update', 'Salvo na sua lista.', true);
@@ -718,9 +759,7 @@
         item.chapter = String(next);
         item.updatedAt = Date.now();
         await saveReadings();
-        if (window.SupabaseSync) {
-          window.SupabaseSync.upsertReading(item).catch(() => {});
-        }
+        syncCloudAction(() => window.SupabaseSync.upsertReading(item), 'popup:plusOneSync');
         renderList();
         showToast(`${item.title}: Cap. ${item.chapter}`);
       });
@@ -749,9 +788,7 @@
       delBtn.addEventListener('click', async () => {
         readings = readings.filter((r) => r.id !== item.id);
         await saveReadings();
-        if (window.SupabaseSync) {
-          window.SupabaseSync.deleteReading(item.id).catch(() => {});
-        }
+        syncCloudAction(() => window.SupabaseSync.deleteReading(item.id), 'popup:deleteSync');
         renderList();
         showToast('Leitura removida.');
       });
@@ -896,6 +933,16 @@
       globalThis.AppLogger.logError('popup:unhandledRejection', e.reason);
     }
   });
+
+  if (chrome?.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[STORAGE_KEY]) {
+        readings = Array.isArray(changes[STORAGE_KEY].newValue) ? changes[STORAGE_KEY].newValue : [];
+        listCountBadge.textContent = String(readings.length);
+        renderList();
+      }
+    });
+  }
 
   init();
 })();
