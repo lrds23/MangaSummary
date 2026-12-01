@@ -24,6 +24,9 @@ create index if not exists readings_user_updated_idx
 
 alter table public.readings enable row level security;
 
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.readings to authenticated;
+
 drop policy if exists "Users can view own readings" on public.readings;
 create policy "Users can view own readings"
   on public.readings for select
