@@ -385,6 +385,12 @@
       } else if ((localItem.updatedAt || 0) > (remoteItem.updatedAt || 0)) {
         mergedMap.set(localItem.id, localItem);
         toPush.push(localItem);
+      } else if (localItem.latestChapter && remoteItem.chapter === localItem.chapter) {
+        mergedMap.set(localItem.id, {
+          ...remoteItem,
+          latestChapter: localItem.latestChapter,
+          latestChapterUrl: localItem.latestChapterUrl || ''
+        });
       }
     }
 

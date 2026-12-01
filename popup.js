@@ -1188,7 +1188,7 @@
     if (globalThis.SearchEngines) {
       const reg = await globalThis.SearchEngines.registerFromReadingUrl(entryData.url);
       if (reg) {
-        syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(reg), 'popup:engineAutoSync');
+        syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(reg), 'popup:engineAutoSync', 'engines');
       }
       await renderEngines();
     }
@@ -1757,7 +1757,8 @@
         await globalThis.SearchEngines.toggleEngine(eng.id, cb.checked);
         syncCloudAction(
           () => window.SupabaseSync.upsertSearchEngine({ ...eng, enabled: cb.checked, updatedAt: Date.now() }),
-          'popup:engineToggleSync'
+          'popup:engineToggleSync',
+          'engines'
         );
         if (multiSearchInput.value.trim()) {
           await renderSearchResults(multiSearchInput.value.trim());
@@ -2005,7 +2006,7 @@
       name,
       template
     });
-    syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(savedEng), 'popup:engineUpsertSync');
+    syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(savedEng), 'popup:engineUpsertSync', 'engines');
     closeEngineModal();
     await renderEngines();
     if (multiSearchInput.value.trim()) {

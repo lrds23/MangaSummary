@@ -125,6 +125,9 @@ const pushItemToSupabase = async (item) => {
       genres: item.genres || '',
       cover_url: item.coverUrl || '',
       notes: item.notes || '',
+      tags: item.tags || '',
+      is_favorite: Boolean(item.isFavorite),
+      history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
       created_at: item.createdAt || Date.now(),
       updated_at: item.updatedAt || Date.now()
     };
@@ -385,7 +388,7 @@ const enrichReadingFromSeriesPage = async (readingId) => {
     if (idx < 0) return;
 
     const item = readings[idx];
-    const needsEnrich = !item.genres || !item.author || !item.coverUrl || item.type === 'Mangá';
+    const needsEnrich = !item.genres || !item.author || !item.coverUrl;
     if (!needsEnrich) return;
 
     let meta;
@@ -440,10 +443,24 @@ const enrichReadingFromSeriesPage = async (readingId) => {
 
     if (!changed) return;
 
-    updated.updatedAt = Date.now();
-    readings[idx] = updated;
-    await chrome.storage.local.set({ [READINGS_KEY]: readings });
-    await pushItemToSupabase(updated);
+    // Re-read fresh readings before writing to avoid overwriting concurrent updates
+    const freshStored = await chrome.storage.local.get(READINGS_KEY);
+    const freshReadings = Array.isArray(freshStored[READINGS_KEY]) ? freshStored[READINGS_KEY] : [];
+    const freshIdx = freshReadings.findIndex((r) => r.id === readingId);
+    if (freshIdx < 0) return;
+
+    const merged = { ...freshReadings[freshIdx] };
+    if (meta.title && (!merged.title || /^(?:chapter|cap[ií]tulo)\s*\d+/i.test(merged.title))) merged.title = meta.title;
+    if (!merged.genres && meta.genres) merged.genres = meta.genres;
+    if (!merged.author && meta.author) merged.author = meta.author;
+    if (!merged.publisher && meta.publisher) merged.publisher = meta.publisher;
+    if (!merged.coverUrl && meta.coverUrl) merged.coverUrl = meta.coverUrl;
+    if (merged.type === 'Mangá' && meta.type && meta.type !== 'Mangá') merged.type = meta.type;
+    merged.updatedAt = Date.now();
+
+    freshReadings[freshIdx] = merged;
+    await chrome.storage.local.set({ [READINGS_KEY]: freshReadings });
+    await pushItemToSupabase(merged);
   } catch (err) {
     await globalThis.AppLogger.logError('background:enrichSeries', err);
   }
@@ -604,7 +621,9 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
     await globalThis.SiteRules.learnFromUrl(data.url || tabUrl, data.chapter);
     await globalThis.SearchEngines.registerFromReadingUrl(data.url || tabUrl);
 
-    const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+    // Re-read fresh readings before mutating to avoid overwriting concurrent changes
+    const freshStored = await chrome.storage.local.get(READINGS_KEY);
+    const readings = Array.isArray(freshStored[READINGS_KEY]) ? freshStored[READINGS_KEY] : [];
     const matched = globalThis.SiteRules.findMatchingReading(readings, {
       url: data.url || tabUrl,
       title: data.title
@@ -650,6 +669,13 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
           : [],
         updatedAt: now
       };
+      if (savedItem.latestChapter) {
+        const latNum = parseFloat(String(savedItem.latestChapter).replace(',', '.'));
+        if (!Number.isNaN(newNum) && !Number.isNaN(latNum) && newNum >= latNum) {
+          delete savedItem.latestChapter;
+          delete savedItem.latestChapterUrl;
+        }
+      }
       readings[idx] = savedItem;
     } else {
       // New manga on an auto-track domain: ask user via floating card if enabled
@@ -786,8 +812,9 @@ const verifySingleEngine = async (eng, term) => {
     }
 
     return { id: eng.id, status: 'not_found' };
-  } catch {
-    return { id: eng.id, status: 'unknown', reason: 'Tempo esgotado' };
+  } catch (err) {
+    const reason = err?.name === 'AbortError' ? 'Tempo esgotado' : 'Erro de rede';
+    return { id: eng.id, status: 'unknown', reason };
   } finally {
     clearTimeout(timer);
   }
@@ -830,13 +857,17 @@ const checkSingleReadingChapter = async (item, rules) => {
       if (!mangaId) return null;
 
       const feedRes = await fetchWithTimeout(
-        `https://api.mangadex.org/manga/${mangaId}/feed?translatedLanguage[]=pt-br&translatedLanguage[]=en&order[chapter]=desc&limit=1`,
+        `https://api.mangadex.org/manga/${mangaId}/feed?translatedLanguage[]=pt-br&translatedLanguage[]=en&order[chapter]=desc&limit=5`,
         {},
         4500
       );
       if (!feedRes.ok) return null;
       const feedJson = await feedRes.json();
-      const latestData = feedJson?.data?.[0];
+      const entries = Array.isArray(feedJson?.data) ? feedJson.data : [];
+      const latestData = entries.find((e) => {
+        const c = e?.attributes?.chapter;
+        return c && !Number.isNaN(parseFloat(String(c).replace(',', '.')));
+      });
       const latestChap = latestData?.attributes?.chapter;
       if (!latestChap) return null;
 
@@ -1057,12 +1088,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
         await pushItemToSupabase(savedItem);
         await enrichReadingFromSeriesPage(savedItem.id);
+        sendResponse({ ok: true });
       } catch (err) {
         await globalThis.AppLogger.logError('background:savePrompted', err);
+        sendResponse({ ok: false, error: err?.message || 'Erro ao salvar.' });
       }
     })();
-    sendResponse({ ok: true });
-    return false;
+    return true;
   }
 
   if (msg.type === 'DISABLE_NEW_MANGA_PROMPT') {

@@ -1346,7 +1346,8 @@
         await globalThis.SearchEngines.toggleEngine(eng.id, cb.checked);
         syncCloudAction(
           () => window.SupabaseSync.upsertSearchEngine({ ...eng, enabled: cb.checked, updatedAt: Date.now() }),
-          'pwa:engineToggleSync'
+          'pwa:engineToggleSync',
+          'engines'
         );
         if (multiSearchInput.value.trim()) {
           await renderSearchResults(multiSearchInput.value.trim());
@@ -1501,7 +1502,7 @@
       name,
       template
     });
-    syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(savedEng), 'pwa:engineUpsertSync');
+    syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(savedEng), 'pwa:engineUpsertSync', 'engines');
     closeEngineModal();
     await renderEngines();
     if (multiSearchInput.value.trim()) {
