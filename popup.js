@@ -1376,9 +1376,18 @@
     });
   }
 
+  const syncTitleTooltip = () => {
+    if (titleInput) titleInput.title = titleInput.value.trim();
+  };
+
+  if (titleInput) {
+    titleInput.addEventListener('input', syncTitleTooltip);
+  }
+
   const clearForm = () => {
     entryIdInput.value = '';
     titleInput.value = '';
+    syncTitleTooltip();
     chapterInput.value = '';
     typeInput.value = 'Mangá';
     urlInput.value = '';
@@ -1401,6 +1410,7 @@
   const populateForm = (item) => {
     entryIdInput.value = item.id || '';
     titleInput.value = item.title || '';
+    syncTitleTooltip();
     chapterInput.value = item.chapter || '';
     typeInput.value = item.type || 'Mangá';
     urlInput.value = item.url || '';
@@ -1491,6 +1501,7 @@
       if (!data) {
         urlInput.value = tab.url;
         titleInput.value = tab.title || '';
+        syncTitleTooltip();
         setBanner('warn', 'Não foi possível extrair detalhes. Preencha manualmente.');
         return;
       }
