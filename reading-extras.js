@@ -471,29 +471,70 @@
 
       if (!mangaId) return null;
 
-      const feedUrl = `https://api.mangadex.org/manga/${mangaId}/feed?translatedLanguage[]=pt-br&translatedLanguage[]=en&order[chapter]=desc&limit=5`;
-      const res = await fetch(feedUrl, { headers: { Accept: 'application/json' } });
-      if (!res.ok) return null;
-      const json = await res.json();
-      const list = Array.isArray(json?.data) ? json.data : [];
+      const currentNum = parseChapNum(reading?.chapter);
+      const minNum = Number.isFinite(currentNum) ? currentNum : 0;
 
-      let best = null;
-      let bestNum = -Infinity;
-      for (const ch of list) {
-        const num = parseChapNum(ch?.attributes?.chapter);
-        if (Number.isFinite(num) && num > bestNum) {
-          bestNum = num;
-          best = ch;
+      const fetchFeedPage = async (offset = 0) => {
+        const feedUrl = `https://api.mangadex.org/manga/${mangaId}/feed?translatedLanguage[]=pt-br&translatedLanguage[]=en&order[chapter]=asc&limit=100&offset=${offset}`;
+        const res = await fetch(feedUrl, { headers: { Accept: 'application/json' } });
+        if (!res.ok) return null;
+        return res.json();
+      };
+
+      const pickNext = (entries) => {
+        let next = null;
+        let nextNum = Infinity;
+        for (const ch of entries) {
+          const num = parseChapNum(ch?.attributes?.chapter);
+          if (!Number.isFinite(num) || num <= minNum) continue;
+          if (
+            num < nextNum ||
+            (num === nextNum &&
+              ch?.attributes?.translatedLanguage === 'pt-br' &&
+              next?.attributes?.translatedLanguage !== 'pt-br')
+          ) {
+            nextNum = num;
+            next = ch;
+          }
+        }
+        return next;
+      };
+
+      const firstPage = await fetchFeedPage(0);
+      if (!firstPage) return null;
+      const total = Number(firstPage.total) || 0;
+      let candidate = pickNext(Array.isArray(firstPage.data) ? firstPage.data : []);
+
+      if (!candidate && total > 100) {
+        let lo = 100;
+        let hi = Math.max(100, total - 1);
+        for (let step = 0; step < 6 && lo <= hi; step++) {
+          const mid = Math.floor((lo + hi) / 200) * 100 || lo;
+          const page = await fetchFeedPage(mid);
+          if (!page) break;
+          const entries = Array.isArray(page.data) ? page.data : [];
+          const nums = entries.map((e) => parseChapNum(e?.attributes?.chapter)).filter(Number.isFinite);
+          const minOnPage = nums.length ? Math.min(...nums) : Infinity;
+          const maxOnPage = nums.length ? Math.max(...nums) : -Infinity;
+
+          const found = pickNext(entries);
+          if (found) {
+            candidate = found;
+            if (minOnPage <= minNum || mid <= 100) break;
+            hi = mid - 100;
+          } else if (maxOnPage <= minNum) {
+            lo = mid + 100;
+          } else {
+            break;
+          }
         }
       }
 
-      if (!best || !Number.isFinite(bestNum)) return null;
-      const currentNum = parseChapNum(reading?.chapter);
-      if (Number.isFinite(currentNum) && bestNum <= currentNum) return null;
+      if (!candidate) return null;
 
       return {
-        latestChapter: String(best.attributes.chapter),
-        latestChapterUrl: `https://mangadex.org/chapter/${best.id}`
+        latestChapter: String(candidate.attributes.chapter),
+        latestChapterUrl: `https://mangadex.org/chapter/${candidate.id}`
       };
     } catch {
       return null;
