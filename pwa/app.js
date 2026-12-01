@@ -13,19 +13,25 @@
   let lastActiveTab = 'list';
   let filterFavOnly = false;
   let filterTodayOnly = false;
+  let filterStalledOnly = false;
   let toastTimer = null;
 
   const $ = (id) => document.getElementById(id);
 
   const totalCount = $('totalCount');
   const installPwaBtn = $('installPwaBtn');
+  const offlineQueueBtn = $('offlineQueueBtn');
+  const lockNowBtn = $('lockNowBtn');
   const addNewBtn = $('addNewBtn');
   const globalHistoryBtn = $('globalHistoryBtn');
   const themeToggleBtn = $('themeToggleBtn');
   const settingsBtn = $('settingsBtn');
+  const headerMenuBtn = $('headerMenuBtn');
+  const headerMenuDropdown = $('headerMenuDropdown');
   const statusChips = document.querySelectorAll('#statusChips .chip[data-status]');
   const filterFavChip = $('filterFavChip');
   const filterTodayChip = $('filterTodayChip');
+  const filterStalledChip = $('filterStalledChip');
   const toggleStatsBtn = $('toggleStatsBtn');
   const statsPanel = $('statsPanel');
 
@@ -107,6 +113,10 @@
   const releaseDayInput = $('releaseDayInput');
   const altUrlsList = $('altUrlsList');
   const addAltUrlBtn = $('addAltUrlBtn');
+  const relatedSection = $('relatedSection');
+  const relatedChipsList = $('relatedChipsList');
+  const relatedSelect = $('relatedSelect');
+  const linkRelatedBtn = $('linkRelatedBtn');
   const coverUrlInput = $('coverUrlInput');
   const ratingPicker = $('ratingPicker');
   const notesInput = $('notesInput');
@@ -136,6 +146,19 @@
   const scanDuplicatesBtn = $('scanDuplicatesBtn');
   const duplicatesList = $('duplicatesList');
 
+  // Security (PIN) & Integrity Elements
+  const pinLockOverlay = $('pinLockOverlay');
+  const pinUnlockInput = $('pinUnlockInput');
+  const pinUnlockBtn = $('pinUnlockBtn');
+  const pinUnlockError = $('pinUnlockError');
+  const pinForgotBtn = $('pinForgotBtn');
+  const pinStatusLabel = $('pinStatusLabel');
+  const pinSetupInput = $('pinSetupInput');
+  const savePinBtn = $('savePinBtn');
+  const removePinBtn = $('removePinBtn');
+  const runIntegrityCheckBtn = $('runIntegrityCheckBtn');
+  const integrityReportBox = $('integrityReportBox');
+
   const toastEl = $('toast');
   const toastText = $('toastText');
   const toastUndoBtn = $('toastUndoBtn');
@@ -143,8 +166,43 @@
   let deferredInstallPrompt = null;
 
   const applyModeIcon = (mode) => {
-    if (themeToggleBtn) themeToggleBtn.textContent = mode === 'light' ? '🌙' : '☀️';
+    if (!themeToggleBtn) return;
+    const iconEl = themeToggleBtn.querySelector('.menu-ico');
+    (iconEl || themeToggleBtn).textContent = mode === 'light' ? '🌙' : '☀️';
   };
+
+  const closeHeaderMenu = () => {
+    if (!headerMenuDropdown || !headerMenuBtn) return;
+    headerMenuDropdown.classList.add('hidden');
+    headerMenuBtn.setAttribute('aria-expanded', 'false');
+  };
+
+  if (headerMenuBtn && headerMenuDropdown) {
+    headerMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = headerMenuDropdown.classList.contains('hidden');
+      headerMenuDropdown.classList.toggle('hidden', !willOpen);
+      headerMenuBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    headerMenuDropdown.addEventListener('click', (e) => {
+      if (e.target.closest('.header-menu-item')) {
+        closeHeaderMenu();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!headerMenuDropdown.classList.contains('hidden') && !e.target.closest('.header-menu-wrap')) {
+        closeHeaderMenu();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !headerMenuDropdown.classList.contains('hidden')) {
+        closeHeaderMenu();
+      }
+    });
+  }
 
   const initTheme = async () => {
     if (globalThis.AppPreferences) {
@@ -342,7 +400,58 @@
     }
   };
 
-  const syncCloudAction = async (fn, source, category = 'readings') => {
+  const refreshOfflineQueueBadge = async () => {
+    if (!offlineQueueBtn || !globalThis.SecuritySync) return;
+    const queue = await globalThis.SecuritySync.getQueue();
+    if (queue.length > 0) {
+      offlineQueueBtn.textContent = `📡 ${queue.length} pendentes`;
+      offlineQueueBtn.classList.remove('hidden');
+    } else {
+      offlineQueueBtn.textContent = '📡 0';
+      offlineQueueBtn.classList.add('hidden');
+    }
+  };
+
+  const flushOfflineQueue = async () => {
+    if (!globalThis.SecuritySync || !window.SupabaseSync) return;
+    const queue = await globalThis.SecuritySync.getQueue();
+    if (!queue.length) {
+      await refreshOfflineQueueBadge();
+      return;
+    }
+    const ctx = await window.SupabaseSync.ensureValidSession();
+    if (!ctx) return;
+    const res = await globalThis.SecuritySync.flushQueue(window.SupabaseSync);
+    await refreshOfflineQueueBadge();
+    if (res.processed > 0) {
+      showToast(`Fila offline sincronizada (${res.processed} alteração(ões)).`);
+    }
+  };
+
+  if (offlineQueueBtn) {
+    offlineQueueBtn.addEventListener('click', async () => {
+      if (!navigator.onLine) {
+        showToast('Você está offline. Conecte-se para sincronizar.');
+        return;
+      }
+      await flushOfflineQueue();
+    });
+  }
+
+  window.addEventListener('online', () => {
+    flushOfflineQueue();
+  });
+
+  const enqueueOfflineOps = async (queueOp) => {
+    if (!queueOp || !globalThis.SecuritySync) return;
+    const ops = Array.isArray(queueOp) ? queueOp : [queueOp];
+    for (const op of ops) {
+      if (op) await globalThis.SecuritySync.enqueueSyncOp(op);
+    }
+    await refreshOfflineQueueBadge();
+  };
+
+  const syncCloudAction = async (fn, source, category = 'readings', queueOp = null) => {
     if (!syncPrefs.autoSyncOnChange) return;
     if (category === 'readings' && !syncPrefs.syncReadings) return;
     if (category === 'engines' && !syncPrefs.syncSearchEngines) return;
@@ -351,9 +460,23 @@
     try {
       const session = await window.SupabaseSync.getSession();
       if (!session || !session.user) return;
+      if (queueOp && globalThis.SecuritySync && !navigator.onLine) {
+        await enqueueOfflineOps(queueOp);
+        showToast('Sem conexão — alteração salva na fila offline.');
+        return;
+      }
       await updateSyncUI('syncing');
       await fn();
     } catch (err) {
+      if (
+        queueOp &&
+        globalThis.SecuritySync &&
+        (globalThis.SecuritySync.isNetworkError(err) || !navigator.onLine)
+      ) {
+        await enqueueOfflineOps(queueOp);
+        showToast('Sem conexão — alteração salva na fila offline.');
+        return;
+      }
       if (globalThis.AppLogger) {
         globalThis.AppLogger.logError(source, err);
       }
@@ -435,6 +558,102 @@
     addAltUrlBtn.addEventListener('click', () => renderAltUrlRow('', ''));
   }
 
+  const syncRelatedPair = (idA, idB) => {
+    const itemA = readings.find((r) => r.id === idA);
+    const itemB = readings.find((r) => r.id === idB);
+    const queueOps = [];
+    if (itemA) queueOps.push({ type: 'upsert', id: itemA.id, item: itemA });
+    if (itemB) queueOps.push({ type: 'upsert', id: itemB.id, item: itemB });
+    syncCloudAction(
+      async () => {
+        if (itemA) await window.SupabaseSync.upsertReading(itemA);
+        if (itemB) await window.SupabaseSync.upsertReading(itemB);
+      },
+      'pwa:relatedSync',
+      'readings',
+      queueOps
+    );
+  };
+
+  const renderRelatedModalSection = (currentId) => {
+    if (!relatedSection || !relatedChipsList || !relatedSelect || !linkRelatedBtn) return;
+    const currentItem = readings.find((r) => r.id === currentId);
+    if (!currentId || !currentItem || !globalThis.ReadingExtras) {
+      relatedSection.classList.add('hidden');
+      return;
+    }
+
+    relatedSection.classList.remove('hidden');
+    relatedChipsList.innerHTML = '';
+
+    const linked = globalThis.ReadingExtras.getRelatedReadings(readings, currentItem);
+    const linkedIds = new Set(linked.map((r) => r.id));
+
+    for (const rel of linked) {
+      const chip = document.createElement('span');
+      chip.className = 'related-chip';
+      const label = document.createElement('span');
+      label.textContent = `📚 ${rel.title}`;
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'related-chip-remove';
+      removeBtn.textContent = '✕';
+      removeBtn.title = `Desvincular ${rel.title}`;
+      removeBtn.setAttribute('aria-label', `Desvincular ${rel.title}`);
+      removeBtn.addEventListener('click', () => {
+        readings = globalThis.ReadingExtras.unlinkRelatedReadings(readings, currentId, rel.id);
+        saveReadings();
+        renderList();
+        renderRelatedModalSection(currentId);
+        syncRelatedPair(currentId, rel.id);
+        showToast(`"${rel.title}" desvinculada.`);
+      });
+      chip.append(label, removeBtn);
+      relatedChipsList.appendChild(chip);
+    }
+
+    const candidates = readings
+      .filter((r) => r.id && r.id !== currentId && !linkedIds.has(r.id))
+      .sort((a, b) => (a.title || '').localeCompare(b.title || '', 'pt-BR'));
+
+    relatedSelect.innerHTML = '';
+    if (!candidates.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Nenhuma outra obra disponível';
+      relatedSelect.appendChild(opt);
+      relatedSelect.disabled = true;
+      linkRelatedBtn.disabled = true;
+    } else {
+      relatedSelect.disabled = false;
+      linkRelatedBtn.disabled = false;
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Selecionar obra...';
+      relatedSelect.appendChild(placeholder);
+      for (const c of candidates) {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.title || 'Sem título';
+        relatedSelect.appendChild(opt);
+      }
+    }
+  };
+
+  if (linkRelatedBtn) {
+    linkRelatedBtn.addEventListener('click', () => {
+      const currentId = entryIdInput.value.trim();
+      const targetId = relatedSelect?.value || '';
+      if (!currentId || !targetId || !globalThis.ReadingExtras) return;
+      readings = globalThis.ReadingExtras.linkRelatedReadings(readings, currentId, targetId);
+      saveReadings();
+      renderList();
+      renderRelatedModalSection(currentId);
+      syncRelatedPair(currentId, targetId);
+      showToast('Obra vinculada!');
+    });
+  }
+
   // Edit Modal
   const openEditModal = (item = null) => {
     if (altUrlsList) altUrlsList.innerHTML = '';
@@ -459,6 +678,7 @@
       coverUrlInput.value = item.coverUrl || '';
       setRatingPicker(item.rating || 0);
       notesInput.value = item.notes || '';
+      renderRelatedModalSection(item.id);
     } else {
       editModalTitle.textContent = 'Nova Leitura';
       readingForm.reset();
@@ -467,6 +687,7 @@
       statusInput.value = 'Lendo';
       if (releaseDayInput) releaseDayInput.value = '';
       setRatingPicker(0);
+      if (relatedSection) relatedSection.classList.add('hidden');
     }
     editModal.classList.remove('hidden');
   };
@@ -507,6 +728,9 @@
     const idx = readings.findIndex((r) => r.id === entry.id);
     const existingHistory = idx >= 0 ? readings[idx].history : [];
     entry.isFavorite = idx >= 0 ? Boolean(readings[idx].isFavorite) : false;
+    if (idx >= 0 && Array.isArray(readings[idx].relatedIds)) {
+      entry.relatedIds = readings[idx].relatedIds;
+    }
     entry.history = globalThis.ReadingExtras
       ? globalThis.ReadingExtras.recordHistory(existingHistory, entry.chapter, entry.url)
       : existingHistory || [];
@@ -535,7 +759,12 @@
       await globalThis.SearchEngines.registerFromReadingUrl(entry.url);
       await renderEngines();
     }
-    syncCloudAction(() => window.SupabaseSync.upsertReading(entry), 'pwa:autoUpsert');
+    syncCloudAction(
+      () => window.SupabaseSync.upsertReading(entry),
+      'pwa:autoUpsert',
+      'readings',
+      { type: 'upsert', id: entry.id, item: entry }
+    );
   });
 
   // Settings Page
@@ -740,12 +969,20 @@
           .map((r) => (r.id === mergedItem.id ? mergedItem : r));
         saveReadings();
         renderList();
-        syncCloudAction(async () => {
-          await window.SupabaseSync.upsertReading(mergedItem);
-          for (const rid of removedIds) {
-            await window.SupabaseSync.deleteReading(rid);
-          }
-        }, 'pwa:mergeDuplicates');
+        syncCloudAction(
+          async () => {
+            await window.SupabaseSync.upsertReading(mergedItem);
+            for (const rid of removedIds) {
+              await window.SupabaseSync.deleteReading(rid);
+            }
+          },
+          'pwa:mergeDuplicates',
+          'readings',
+          [
+            { type: 'upsert', id: mergedItem.id, item: mergedItem },
+            ...removedIds.map((rid) => ({ type: 'delete', id: rid }))
+          ]
+        );
         showToast(`"${mergedItem.title}" mesclada!`);
         scanAndRenderDuplicates();
       });
@@ -769,6 +1006,7 @@
     renderIconsConfig();
     renderSyncPrefsUI();
     await renderAutoBackups();
+    await refreshPinUI();
     switchTab('settings');
   };
 
@@ -895,6 +1133,45 @@
       bars.appendChild(row);
     }
     statsPanel.appendChild(bars);
+
+    if (globalThis.ReadingExtras?.generateSummaryCardDataUrl) {
+      const cardActions = document.createElement('div');
+      cardActions.className = 'stats-card-actions';
+
+      const genBtn = document.createElement('button');
+      genBtn.type = 'button';
+      genBtn.className = 'btn btn-secondary btn-sm';
+      genBtn.textContent = '🖼️ Gerar Card PNG';
+
+      const previewWrap = document.createElement('div');
+      previewWrap.className = 'summary-card-preview hidden';
+
+      const previewImg = document.createElement('img');
+      previewImg.className = 'summary-card-img';
+      previewImg.alt = 'Resumo da Biblioteca';
+
+      const downloadLink = document.createElement('a');
+      downloadLink.className = 'btn btn-primary btn-sm summary-card-download';
+      downloadLink.download = 'leituras-hq-resumo.png';
+      downloadLink.textContent = '⬇️ Baixar PNG';
+
+      genBtn.addEventListener('click', () => {
+        const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#7c5cff';
+        const dataUrl = globalThis.ReadingExtras.generateSummaryCardDataUrl(readings, { accentColor: accent });
+        if (!dataUrl) {
+          showToast('Não foi possível gerar a imagem.');
+          return;
+        }
+        previewImg.src = dataUrl;
+        downloadLink.href = dataUrl;
+        previewWrap.classList.remove('hidden');
+        showToast('Card resumo gerado!');
+      });
+
+      previewWrap.append(previewImg, downloadLink);
+      cardActions.append(genBtn, previewWrap);
+      statsPanel.appendChild(cardActions);
+    }
   };
 
   const renderGlobalHistory = (query = '') => {
@@ -1023,6 +1300,35 @@
   };
 
   // Render List
+  const jumpToReading = (targetId, targetTitle = '') => {
+    if (!targetId) return;
+    let targetCard = Array.from(listContainer.children).find((el) => el.dataset?.readingId === targetId);
+    if (!targetCard) {
+      searchInput.value = '';
+      filterType.value = '';
+      filterStatus.value = '';
+      if (filterTag) filterTag.value = '';
+      filterFavOnly = false;
+      filterTodayOnly = false;
+      filterStalledOnly = false;
+      statusChips.forEach((c) => c.classList.toggle('active', c.dataset.status === ''));
+      if (filterFavChip) filterFavChip.classList.remove('active');
+      if (filterTodayChip) filterTodayChip.classList.remove('active');
+      if (filterStalledChip) filterStalledChip.classList.remove('active');
+      renderList();
+      targetCard = Array.from(listContainer.children).find((el) => el.dataset?.readingId === targetId);
+    }
+    if (!targetCard) {
+      showToast(targetTitle ? `Obra "${targetTitle}" não encontrada.` : 'Obra não encontrada.');
+      return;
+    }
+    targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    targetCard.classList.remove('card-highlight');
+    void targetCard.offsetWidth;
+    targetCard.classList.add('card-highlight');
+    setTimeout(() => targetCard.classList.remove('card-highlight'), 1800);
+  };
+
   const renderList = () => {
     populateTagFilter();
     const query = normalizeText(searchInput.value);
@@ -1039,6 +1345,12 @@
       .filter((item) => {
         if (filterFavOnly && !item.isFavorite) return false;
         if (filterTodayOnly && String(item.releaseDay ?? '') !== String(new Date().getDay())) return false;
+        if (
+          filterStalledOnly &&
+          (!globalThis.ReadingExtras?.isStalledReading || !globalThis.ReadingExtras.isStalledReading(item, 30))
+        ) {
+          return false;
+        }
         if (fType && item.type !== fType) return false;
         if (fStatus && item.status !== fStatus) return false;
         if (fTag) {
@@ -1085,6 +1397,7 @@
 
       const card = document.createElement('article');
       card.className = 'card';
+      if (item.id) card.dataset.readingId = item.id;
       card.addEventListener('click', (e) => {
         if (e.target.closest('a, button, input, .card-actions')) return;
         if (cardHref) window.open(cardHref, '_blank', 'noopener');
@@ -1220,6 +1533,18 @@
           metaDiv.appendChild(newPill);
         }
       }
+
+      const isStalled = globalThis.ReadingExtras?.isStalledReading
+        ? globalThis.ReadingExtras.isStalledReading(item, 30)
+        : false;
+      if (isStalled) {
+        const days = globalThis.ReadingExtras.getDaysSinceUpdate(item);
+        const stalledPill = document.createElement('span');
+        stalledPill.className = 'pill pill-stalled';
+        stalledPill.textContent = `⏳ ${days}d`;
+        stalledPill.title = `Sem atualização há ${days} dias`;
+        metaDiv.appendChild(stalledPill);
+      }
       bodyDiv.appendChild(metaDiv);
 
       if (item.author || item.genres) {
@@ -1227,6 +1552,68 @@
         subDiv.className = 'card-sub';
         subDiv.textContent = [item.author, item.genres].filter(Boolean).join(' • ');
         bodyDiv.appendChild(subDiv);
+      }
+
+      const relatedList = globalThis.ReadingExtras?.getRelatedReadings
+        ? globalThis.ReadingExtras.getRelatedReadings(readings, item)
+        : [];
+      if (relatedList.length > 0) {
+        const relRow = document.createElement('div');
+        relRow.className = 'card-related';
+        for (const rel of relatedList) {
+          const relBtn = document.createElement('button');
+          relBtn.type = 'button';
+          relBtn.className = 'pill pill-related';
+          relBtn.textContent = `📚 ${rel.title}`;
+          relBtn.title = `Ir para ${rel.title}`;
+          relBtn.addEventListener('click', () => jumpToReading(rel.id, rel.title));
+          relRow.appendChild(relBtn);
+        }
+        bodyDiv.appendChild(relRow);
+      }
+
+      if (isStalled) {
+        const stalledActions = document.createElement('div');
+        stalledActions.className = 'stalled-actions';
+
+        const pauseBtn = document.createElement('button');
+        pauseBtn.type = 'button';
+        pauseBtn.className = 'stalled-action-btn';
+        pauseBtn.textContent = 'Pausar';
+        pauseBtn.addEventListener('click', () => {
+          item.status = 'Em Pausa';
+          item.updatedAt = Date.now();
+          saveReadings();
+          renderList();
+          syncCloudAction(
+            () => window.SupabaseSync.upsertReading(item),
+            'pwa:stalledPauseSync',
+            'readings',
+            { type: 'upsert', id: item.id, item }
+          );
+          showToast(`"${item.title}" marcada como Em Pausa.`);
+        });
+
+        const dropBtn = document.createElement('button');
+        dropBtn.type = 'button';
+        dropBtn.className = 'stalled-action-btn stalled-action-btn--drop';
+        dropBtn.textContent = 'Dropar';
+        dropBtn.addEventListener('click', () => {
+          item.status = 'Dropado';
+          item.updatedAt = Date.now();
+          saveReadings();
+          renderList();
+          syncCloudAction(
+            () => window.SupabaseSync.upsertReading(item),
+            'pwa:stalledDropSync',
+            'readings',
+            { type: 'upsert', id: item.id, item }
+          );
+          showToast(`"${item.title}" marcada como Dropado.`);
+        });
+
+        stalledActions.append(pauseBtn, dropBtn);
+        bodyDiv.appendChild(stalledActions);
       }
       card.appendChild(bodyDiv);
 
@@ -1246,22 +1633,30 @@
       plusBtn.className = 'plus-one-btn';
       plusBtn.textContent = '+1';
       plusBtn.addEventListener('click', () => {
-        const current = parseFloat((item.chapter || '0').replace(',', '.'));
-        const next = Number.isNaN(current) ? 1 : Math.round((current + 1) * 100) / 100;
-        item.chapter = String(next);
+        const nextChapter = globalThis.ReadingExtras?.incrementChapterString
+          ? globalThis.ReadingExtras.incrementChapterString(item.chapter)
+          : String((parseFloat(String(item.chapter || '0').replace(',', '.')) || 0) + 1);
+        item.chapter = nextChapter;
         if (item.latestChapter) {
+          const nextNum = parseFloat(String(nextChapter).replace(',', '.'));
           const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
-          if (!Number.isNaN(latestNum) && next >= latestNum) {
+          if (!Number.isNaN(latestNum) && !Number.isNaN(nextNum) && nextNum >= latestNum) {
             delete item.latestChapter;
+            delete item.latestChapterUrl;
           }
         }
         item.updatedAt = Date.now();
-        if (globalThis.ReadingExtras) {
-          item.history = globalThis.ReadingExtras.recordHistory(item.history, item.chapter, item.url);
+        if (globalThis.ReadingExtras?.recordHistory) {
+          item.history = globalThis.ReadingExtras.recordHistory(item.history, nextChapter, item.url);
         }
         saveReadings();
         renderList();
-        syncCloudAction(() => window.SupabaseSync.upsertReading(item), 'pwa:plusOneSync');
+        syncCloudAction(
+          () => window.SupabaseSync.upsertReading(item),
+          'pwa:plusOneSync',
+          'readings',
+          { type: 'upsert', id: item.id, item }
+        );
         showToast(`${item.title}: Cap. ${item.chapter}`);
       });
       chapGroup.appendChild(plusBtn);
@@ -1281,7 +1676,12 @@
         item.updatedAt = Date.now();
         saveReadings();
         renderList();
-        syncCloudAction(() => window.SupabaseSync.upsertReading(item), 'pwa:favSync');
+        syncCloudAction(
+          () => window.SupabaseSync.upsertReading(item),
+          'pwa:favSync',
+          'readings',
+          { type: 'upsert', id: item.id, item }
+        );
       });
 
       const editBtn = document.createElement('button');
@@ -1303,12 +1703,23 @@
 
         if (pendingUndoDelete) {
           clearTimeout(pendingUndoDelete.timer);
-          syncCloudAction(() => window.SupabaseSync.deleteReading(pendingUndoDelete.id), 'pwa:deleteSync');
+          const pendingId = pendingUndoDelete.id;
+          syncCloudAction(
+            () => window.SupabaseSync.deleteReading(pendingId),
+            'pwa:deleteSync',
+            'readings',
+            { type: 'delete', id: pendingId }
+          );
         }
 
         const timer = setTimeout(() => {
           pendingUndoDelete = null;
-          syncCloudAction(() => window.SupabaseSync.deleteReading(deletedItem.id), 'pwa:deleteSync');
+          syncCloudAction(
+            () => window.SupabaseSync.deleteReading(deletedItem.id),
+            'pwa:deleteSync',
+            'readings',
+            { type: 'delete', id: deletedItem.id }
+          );
         }, 4500);
 
         pendingUndoDelete = { id: deletedItem.id, timer };
@@ -1366,6 +1777,14 @@
     filterTodayChip.addEventListener('click', () => {
       filterTodayOnly = !filterTodayOnly;
       filterTodayChip.classList.toggle('active', filterTodayOnly);
+      renderList();
+    });
+  }
+
+  if (filterStalledChip) {
+    filterStalledChip.addEventListener('click', () => {
+      filterStalledOnly = !filterStalledOnly;
+      filterStalledChip.classList.toggle('active', filterStalledOnly);
       renderList();
     });
   }
@@ -1458,6 +1877,7 @@
         rating: Math.max(0, Math.min(5, Number(item.rating) || 0)),
         notes: String(item.notes || ''),
         isFavorite: Boolean(item.isFavorite),
+        relatedIds: Array.isArray(item.relatedIds) ? item.relatedIds : [],
         history: Array.isArray(item.history) ? item.history : [],
         createdAt: item.createdAt || Date.now(),
         updatedAt: item.updatedAt || Date.now()
@@ -1480,6 +1900,7 @@
           altUrls: Array.from(mergedAltMap.values()),
           rating: cleanItem.rating || existing.rating || 0,
           isFavorite: existing.isFavorite || cleanItem.isFavorite,
+          relatedIds: Array.isArray(existing.relatedIds) && existing.relatedIds.length ? existing.relatedIds : cleanItem.relatedIds,
           history: existing.history?.length ? existing.history : cleanItem.history
         };
         updated++;
@@ -1921,9 +2342,161 @@
     }
   };
 
+  // PIN Lock & Data Integrity
+  const refreshPinUI = async () => {
+    if (!globalThis.SecuritySync) return;
+    const cfg = await globalThis.SecuritySync.getPinConfig();
+    if (lockNowBtn) {
+      lockNowBtn.classList.toggle('hidden', !cfg.enabled);
+    }
+    if (pinStatusLabel) {
+      pinStatusLabel.textContent = cfg.enabled ? '🔒 PIN ativo nesta sessão/dispositivo' : '🔓 PIN desativado';
+    }
+    if (removePinBtn) {
+      removePinBtn.classList.toggle('hidden', !cfg.enabled);
+    }
+  };
+
+  const showPinLockOverlay = () => {
+    if (!pinLockOverlay) return;
+    if (pinUnlockError) {
+      pinUnlockError.textContent = '';
+      pinUnlockError.classList.add('hidden');
+    }
+    if (pinUnlockInput) {
+      pinUnlockInput.value = '';
+    }
+    pinLockOverlay.classList.remove('hidden');
+    if (pinUnlockInput) {
+      setTimeout(() => pinUnlockInput.focus(), 50);
+    }
+  };
+
+  const hidePinLockOverlay = () => {
+    if (!pinLockOverlay) return;
+    pinLockOverlay.classList.add('hidden');
+    if (pinUnlockError) {
+      pinUnlockError.textContent = '';
+      pinUnlockError.classList.add('hidden');
+    }
+    if (pinUnlockInput) pinUnlockInput.value = '';
+  };
+
+  const handlePinUnlock = async () => {
+    if (!globalThis.SecuritySync || !pinUnlockInput) return;
+    const ok = await globalThis.SecuritySync.verifyPin(pinUnlockInput.value);
+    if (ok) {
+      hidePinLockOverlay();
+      return;
+    }
+    if (pinUnlockError) {
+      pinUnlockError.textContent = 'PIN incorreto. Tente novamente.';
+      pinUnlockError.classList.remove('hidden');
+    }
+    pinUnlockInput.value = '';
+    pinUnlockInput.focus();
+  };
+
+  if (pinUnlockBtn) {
+    pinUnlockBtn.addEventListener('click', handlePinUnlock);
+  }
+  if (pinUnlockInput) {
+    pinUnlockInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handlePinUnlock();
+      }
+    });
+  }
+  if (lockNowBtn) {
+    lockNowBtn.addEventListener('click', () => {
+      if (!globalThis.SecuritySync) return;
+      globalThis.SecuritySync.lockSession();
+      showPinLockOverlay();
+    });
+  }
+  if (pinForgotBtn) {
+    pinForgotBtn.addEventListener('click', async () => {
+      if (!globalThis.SecuritySync) return;
+      const confirmed = window.confirm(
+        'Redefinir o PIN irá apagar todas as leituras salvas localmente neste dispositivo. Deseja continuar?'
+      );
+      if (!confirmed) return;
+      await globalThis.SecuritySync.removePin();
+      readings = [];
+      saveReadings();
+      renderList();
+      hidePinLockOverlay();
+      await refreshPinUI();
+      showToast('PIN redefinido e dados locais limpos.');
+    });
+  }
+  if (savePinBtn && pinSetupInput) {
+    savePinBtn.addEventListener('click', async () => {
+      if (!globalThis.SecuritySync) return;
+      try {
+        await globalThis.SecuritySync.setPin(pinSetupInput.value);
+        pinSetupInput.value = '';
+        await refreshPinUI();
+        showToast('PIN definido com sucesso!');
+      } catch (err) {
+        showToast(err.message || 'PIN inválido. Use 4 a 6 dígitos numéricos.');
+      }
+    });
+  }
+  if (removePinBtn) {
+    removePinBtn.addEventListener('click', async () => {
+      if (!globalThis.SecuritySync) return;
+      await globalThis.SecuritySync.removePin();
+      if (pinSetupInput) pinSetupInput.value = '';
+      await refreshPinUI();
+      showToast('PIN removido.');
+    });
+  }
+
+  if (runIntegrityCheckBtn && integrityReportBox) {
+    runIntegrityCheckBtn.addEventListener('click', () => {
+      if (!globalThis.SecuritySync?.auditAndRepairReadings) return;
+      const { readings: repaired, report } = globalThis.SecuritySync.auditAndRepairReadings(readings);
+      if (report.fixedCount > 0) {
+        readings = repaired;
+        saveReadings();
+        renderList();
+      }
+      integrityReportBox.innerHTML = '';
+      const summary = document.createElement('p');
+      summary.className = 'integrity-summary';
+      summary.textContent =
+        report.fixedCount > 0
+          ? `🩺 ${report.total} obra(s) verificada(s) — ${report.fixedCount} registro(s) reparado(s).`
+          : `✅ Biblioteca íntegra (${report.total} obra(s) verificada(s), nenhum problema encontrado).`;
+      integrityReportBox.appendChild(summary);
+
+      if (report.issues.length > 0) {
+        const ul = document.createElement('ul');
+        ul.className = 'integrity-issues-list';
+        for (const issue of report.issues) {
+          const li = document.createElement('li');
+          li.textContent = issue;
+          ul.appendChild(li);
+        }
+        integrityReportBox.appendChild(ul);
+      }
+      integrityReportBox.classList.remove('hidden');
+      showToast(report.fixedCount > 0 ? 'Biblioteca reparada!' : 'Nenhum problema encontrado.');
+    });
+  }
+
   // Init
   const init = async () => {
     await initTheme();
+    if (globalThis.SecuritySync) {
+      const pinCfg = await globalThis.SecuritySync.getPinConfig();
+      if (pinCfg.enabled && !globalThis.SecuritySync.isSessionUnlocked()) {
+        showPinLockOverlay();
+      }
+      await refreshPinUI();
+    }
     loadReadings();
     if (globalThis.ReadingExtras?.maybeDailyBackup) {
       await globalThis.ReadingExtras.maybeDailyBackup(readings);
@@ -1943,6 +2516,8 @@
       showToast('Erro ao finalizar login Google.');
     }
     await updateSyncUI();
+    await refreshOfflineQueueBadge();
+    await flushOfflineQueue();
     handleShareTarget();
     if (syncPrefs.syncOnStartup) {
       await runCloudSync(true);

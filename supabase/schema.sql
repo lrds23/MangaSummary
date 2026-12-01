@@ -21,6 +21,7 @@ create table if not exists public.readings (
   alt_urls jsonb not null default '[]'::jsonb,
   is_favorite boolean not null default false,
   history jsonb not null default '[]'::jsonb,
+  related_ids jsonb not null default '[]'::jsonb,
   created_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
   updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
 );
@@ -31,6 +32,7 @@ alter table public.readings add column if not exists release_day text not null d
 alter table public.readings add column if not exists alt_urls jsonb not null default '[]'::jsonb;
 alter table public.readings add column if not exists is_favorite boolean not null default false;
 alter table public.readings add column if not exists history jsonb not null default '[]'::jsonb;
+alter table public.readings add column if not exists related_ids jsonb not null default '[]'::jsonb;
 
 create index if not exists readings_user_updated_idx
   on public.readings (user_id, updated_at desc);

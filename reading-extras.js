@@ -407,6 +407,311 @@
     };
   };
 
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const getDaysSinceUpdate = (item, now = Date.now()) => {
+    if (!item) return 0;
+    const rawTs = item.updatedAt || item.createdAt;
+    if (!rawTs) return 0;
+    const ts = Number(rawTs);
+    const refNow = Number(now);
+    if (!Number.isFinite(ts) || !Number.isFinite(refNow)) return 0;
+    return Math.floor(Math.max(0, refNow - ts) / DAY_MS);
+  };
+
+  const isStalledReading = (item, thresholdDays = 30, now = Date.now()) => {
+    if (!item) return false;
+    return (item.status || 'Lendo') === 'Lendo' && getDaysSinceUpdate(item, now) >= thresholdDays;
+  };
+
+  const incrementChapterString = (chapter) => {
+    const raw = String(chapter ?? '').trim().replace(',', '.');
+    if (!raw) return '1';
+    let num = parseFloat(raw);
+    if (!Number.isFinite(num)) {
+      const match = raw.match(/\d+(?:\.\d+)?/);
+      if (!match) return '1';
+      num = parseFloat(match[0]);
+    }
+    if (!Number.isFinite(num) || num < 0) return '1';
+    return String(Math.floor(num) + 1);
+  };
+
+  const getRelatedReadings = (readings, item) => {
+    const list = Array.isArray(readings) ? readings : [];
+    const ids = Array.isArray(item?.relatedIds) ? item.relatedIds : [];
+    if (!ids.length) return [];
+    const idSet = new Set(ids.filter((id) => id && id !== item?.id));
+    if (!idSet.size) return [];
+    return list.filter((r) => r && r.id && idSet.has(r.id));
+  };
+
+  const linkRelatedReadings = (readings, sourceId, targetId) => {
+    const list = Array.isArray(readings) ? readings : [];
+    if (!sourceId || !targetId || sourceId === targetId) return list;
+    const hasSource = list.some((r) => r && r.id === sourceId);
+    const hasTarget = list.some((r) => r && r.id === targetId);
+    if (!hasSource || !hasTarget) return list;
+    const now = Date.now();
+    return list.map((r) => {
+      if (!r) return r;
+      if (r.id === sourceId) {
+        const nextIds = Array.from(new Set([...(Array.isArray(r.relatedIds) ? r.relatedIds : []), targetId]));
+        return { ...r, relatedIds: nextIds, updatedAt: now };
+      }
+      if (r.id === targetId) {
+        const nextIds = Array.from(new Set([...(Array.isArray(r.relatedIds) ? r.relatedIds : []), sourceId]));
+        return { ...r, relatedIds: nextIds, updatedAt: now };
+      }
+      return r;
+    });
+  };
+
+  const unlinkRelatedReadings = (readings, sourceId, targetId) => {
+    const list = Array.isArray(readings) ? readings : [];
+    if (!sourceId || !targetId || sourceId === targetId) return list;
+    const now = Date.now();
+    return list.map((r) => {
+      if (!r) return r;
+      if (r.id === sourceId) {
+        const nextIds = (Array.isArray(r.relatedIds) ? r.relatedIds : []).filter((id) => id !== targetId);
+        return { ...r, relatedIds: nextIds, updatedAt: now };
+      }
+      if (r.id === targetId) {
+        const nextIds = (Array.isArray(r.relatedIds) ? r.relatedIds : []).filter((id) => id !== sourceId);
+        return { ...r, relatedIds: nextIds, updatedAt: now };
+      }
+      return r;
+    });
+  };
+
+  const drawRoundedRect = (ctx, x, y, w, h, r) => {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  };
+
+  const truncateCanvasText = (ctx, text, maxWidth) => {
+    const str = String(text || '');
+    if (ctx.measureText(str).width <= maxWidth) return str;
+    let lo = 0;
+    let hi = str.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (ctx.measureText(str.slice(0, mid) + '…').width <= maxWidth) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return str.slice(0, lo) + '…';
+  };
+
+  const generateSummaryCardDataUrl = (readings, options = {}) => {
+    const list = Array.isArray(readings) ? readings : [];
+    const stats = computeStats(list);
+    const width = 1080;
+    const height = 600;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+
+    const accent = options.accentColor || '#7c5cff';
+    const accent2 = '#2dd4bf';
+
+    // Background
+    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+    bgGrad.addColorStop(0, '#0d1017');
+    bgGrad.addColorStop(1, '#161b28');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle top accent bar
+    const topGrad = ctx.createLinearGradient(0, 0, width, 0);
+    topGrad.addColorStop(0, accent);
+    topGrad.addColorStop(1, accent2);
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, width, 6);
+
+    // Header
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '700 28px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText('Leituras HQ — Resumo da Biblioteca', 48, 56);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 15px system-ui, -apple-system, Segoe UI, sans-serif';
+    const subtitle = options.subtitle || `${stats.total} ${stats.total === 1 ? 'obra catalogada' : 'obras catalogadas'}`;
+    ctx.fillText(subtitle, 48, 82);
+
+    // 4 Stat Boxes
+    const statBoxes = [
+      { label: 'Total de Obras', value: String(stats.total), color: '#a78bfa' },
+      { label: 'Capítulos Lidos', value: stats.totalChapters.toLocaleString('pt-BR'), color: '#2dd4bf' },
+      { label: 'Em Andamento', value: String(stats.byStatus['Lendo'] || 0), color: '#60a5fa' },
+      { label: 'Concluídas + Fav.', value: `${stats.byStatus['Completo'] || 0} + ${stats.favorites}`, color: '#fbbf24' }
+    ];
+
+    const boxGap = 20;
+    const boxW = (width - 96 - boxGap * 3) / 4;
+    const boxY = 108;
+    const boxH = 104;
+
+    statBoxes.forEach((box, idx) => {
+      const bx = 48 + idx * (boxW + boxGap);
+      drawRoundedRect(ctx, bx, boxY, boxW, boxH, 14);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = box.color;
+      ctx.font = '700 32px system-ui, -apple-system, Segoe UI, sans-serif';
+      ctx.fillText(truncateCanvasText(ctx, box.value, boxW - 32), bx + 18, boxY + 52);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 14px system-ui, -apple-system, Segoe UI, sans-serif';
+      ctx.fillText(box.label, bx + 18, boxY + 82);
+    });
+
+    // Lower Panels
+    const panelY = 236;
+    const panelH = 296;
+    const leftW = 368;
+    const rightX = 48 + leftW + 24;
+    const rightW = width - 48 - rightX;
+
+    // Left Panel: Top 3 Gêneros
+    drawRoundedRect(ctx, 48, panelY, leftW, panelH, 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#f1f5f9';
+    ctx.font = '700 17px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText('Top 3 Gêneros', 70, panelY + 34);
+
+    const genreCounts = {};
+    for (const item of list) {
+      const parts = String(item?.genres || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const g of parts) {
+        genreCounts[g] = (genreCounts[g] || 0) + 1;
+      }
+    }
+    const topGenres = Object.entries(genreCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+
+    if (!topGenres.length) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '400 14px system-ui, -apple-system, Segoe UI, sans-serif';
+      ctx.fillText('Nenhum gênero informado.', 70, panelY + 80);
+    } else {
+      const maxCount = topGenres[0][1] || 1;
+      topGenres.forEach(([genre, count], idx) => {
+        const gy = panelY + 66 + idx * 72;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '600 15px system-ui, -apple-system, Segoe UI, sans-serif';
+        ctx.fillText(truncateCanvasText(ctx, genre, leftW - 110), 70, gy + 16);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 14px system-ui, -apple-system, Segoe UI, sans-serif';
+        const countLabel = `${count}`;
+        const cw = ctx.measureText(countLabel).width;
+        ctx.fillText(countLabel, 48 + leftW - 22 - cw, gy + 16);
+
+        const barW = leftW - 44;
+        drawRoundedRect(ctx, 70, gy + 28, barW, 10, 5);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fill();
+
+        const fillW = Math.max(12, Math.round((count / maxCount) * barW));
+        drawRoundedRect(ctx, 70, gy + 28, fillW, 10, 5);
+        ctx.fillStyle = idx === 0 ? accent : idx === 1 ? '#38bdf8' : accent2;
+        ctx.fill();
+      });
+    }
+
+    // Right Panel: Top 4 Destaques
+    drawRoundedRect(ctx, rightX, panelY, rightW, panelH, 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#f1f5f9';
+    ctx.font = '700 17px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText('Top 4 Destaques', rightX + 22, panelY + 34);
+
+    const highlights = [...list]
+      .sort((a, b) => {
+        const favDiff = (b?.isFavorite ? 1 : 0) - (a?.isFavorite ? 1 : 0);
+        if (favDiff !== 0) return favDiff;
+        const ratDiff = (Number(b?.rating) || 0) - (Number(a?.rating) || 0);
+        if (ratDiff !== 0) return ratDiff;
+        const chA = parseFloat(String(a?.chapter || '0').replace(',', '.')) || 0;
+        const chB = parseFloat(String(b?.chapter || '0').replace(',', '.')) || 0;
+        if (chB !== chA) return chB - chA;
+        return (Number(b?.updatedAt) || 0) - (Number(a?.updatedAt) || 0);
+      })
+      .slice(0, 4);
+
+    if (!highlights.length) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '400 14px system-ui, -apple-system, Segoe UI, sans-serif';
+      ctx.fillText('Nenhuma obra cadastrada ainda.', rightX + 22, panelY + 80);
+    } else {
+      highlights.forEach((item, idx) => {
+        const hy = panelY + 56 + idx * 56;
+        drawRoundedRect(ctx, rightX + 18, hy, rightW - 36, 46, 10);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+        ctx.fill();
+
+        const badge = item.isFavorite ? '★ ' : '';
+        const ratingNum = Math.max(0, Math.min(5, Math.floor(Number(item.rating) || 0)));
+        const ratingText = ratingNum > 0 ? `${ratingNum}/5` : '';
+        const chapText = item.chapter ? `Cap. ${item.chapter}` : 'Sem cap.';
+        const statusText = item.status || 'Lendo';
+        const metaText = [chapText, statusText, ratingText].filter(Boolean).join(' • ');
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '500 13px system-ui, -apple-system, Segoe UI, sans-serif';
+        const metaW = ctx.measureText(metaText).width;
+        ctx.fillText(metaText, rightX + rightW - 32 - metaW, hy + 28);
+
+        ctx.fillStyle = item.isFavorite ? '#fde68a' : '#f8fafc';
+        ctx.font = '600 15px system-ui, -apple-system, Segoe UI, sans-serif';
+        const maxTitleW = Math.max(80, rightW - 64 - metaW);
+        ctx.fillText(truncateCanvasText(ctx, `${badge}${item.title || 'Sem título'}`, maxTitleW), rightX + 32, hy + 28);
+      });
+    }
+
+    // Footer
+    const dateStr = new Date().toLocaleDateString('pt-BR');
+    ctx.fillStyle = '#64748b';
+    ctx.font = '500 14px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText(`Atualizado em ${dateStr}`, 48, 566);
+
+    const brand = 'leituras-hq';
+    const bw = ctx.measureText(brand).width;
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 14px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText(brand, width - 48 - bw, 566);
+
+    return canvas.toDataURL('image/png');
+  };
+
   globalThis.ReadingExtras = {
     RELEASE_DAYS,
     recordHistory,
@@ -418,6 +723,13 @@
     maybeDailyBackup,
     generateMarkdownExport,
     findDuplicateGroups,
-    mergeDuplicateGroup
+    mergeDuplicateGroup,
+    getDaysSinceUpdate,
+    isStalledReading,
+    incrementChapterString,
+    getRelatedReadings,
+    linkRelatedReadings,
+    unlinkRelatedReadings,
+    generateSummaryCardDataUrl
   };
 })();

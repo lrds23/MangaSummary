@@ -1,4 +1,4 @@
-importScripts('logger.js', 'site-rules.js', 'search-engines.js', 'reading-extras.js');
+importScripts('logger.js', 'site-rules.js', 'search-engines.js', 'reading-extras.js', 'security-sync.js');
 
 const CONFIG_KEY = 'supabase_config';
 const SESSION_KEY = 'supabase_session';
@@ -98,7 +98,12 @@ const pushItemToSupabase = async (item) => {
         headers: { apikey: anonKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: session.refresh_token })
       });
-      if (!refRes.ok) return;
+      if (!refRes.ok) {
+        if (refRes.status >= 500) {
+          await globalThis.SecuritySync?.enqueueSyncOp({ type: 'upsert', id: item.id, item });
+        }
+        return;
+      }
       const refData = await refRes.json();
       session = {
         access_token: refData.access_token,
@@ -131,6 +136,7 @@ const pushItemToSupabase = async (item) => {
       alt_urls: Array.isArray(item.altUrls) ? item.altUrls : [],
       is_favorite: Boolean(item.isFavorite),
       history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
+      related_ids: Array.isArray(item.relatedIds) ? item.relatedIds : [],
       created_at: item.createdAt || Date.now(),
       updated_at: item.updatedAt || Date.now()
     };
@@ -149,9 +155,15 @@ const pushItemToSupabase = async (item) => {
     if (!res.ok) {
       const body = await res.text().catch(() => '');
       await globalThis.AppLogger.logError('background:autoSync', `HTTP ${res.status}: ${body}`);
+      if (res.status === 0 || res.status >= 500) {
+        await globalThis.SecuritySync?.enqueueSyncOp({ type: 'upsert', id: item.id, item });
+      }
     }
   } catch (err) {
     await globalThis.AppLogger.logError('background:autoSync', err);
+    if (globalThis.SecuritySync?.isNetworkError(err)) {
+      await globalThis.SecuritySync.enqueueSyncOp({ type: 'upsert', id: item.id, item });
+    }
   }
 };
 
@@ -1011,13 +1023,322 @@ const ensureCheckChaptersAlarm = () => {
   }
 };
 
+// In-page Shadow DOM toast for quick feedback on context menu actions
+const injectContextToast = (message, isError) => {
+  const HOST_ID = 'manga-summary-context-toast';
+  const existing = document.getElementById(HOST_ID);
+  if (existing) existing.remove();
+
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  host.style.cssText = 'position:fixed;bottom:18px;right:18px;z-index:2147483647;';
+  const shadow = host.attachShadow({ mode: 'open' });
+
+  const style = document.createElement('style');
+  style.textContent = `
+    .toast {
+      max-width: 320px;
+      background: #181b24;
+      color: #eef1f7;
+      border: 1px solid ${isError ? '#ef4444' : '#22c55e'};
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+      line-height: 1.35;
+    }
+  `;
+  const box = document.createElement('div');
+  box.className = 'toast';
+  box.textContent = message;
+  shadow.append(style, box);
+  document.body.appendChild(host);
+  setTimeout(() => host.remove(), 3200);
+};
+
+const showFeedbackOnTab = async (tabId, message, isError = false) => {
+  if (tabId) {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        func: injectContextToast,
+        args: [message, isError]
+      });
+      return;
+    } catch {
+      // Fallback to OS notification below when tab cannot be scripted
+    }
+  }
+  if (chrome.notifications?.create) {
+    chrome.notifications.create(`ctx-feedback-${Date.now()}`, {
+      type: 'basic',
+      iconUrl: 'icons/icon128.png',
+      title: 'Leituras HQ',
+      message
+    });
+  }
+};
+
+const extractChapterFromLinkUrl = (rawUrl, rule) => {
+  if (!rawUrl) return '';
+  if (rule?.regex) {
+    try {
+      const m = rawUrl.match(new RegExp(rule.regex, 'i'));
+      if (m && m[1]) return m[1];
+    } catch {
+      // Ignore malformed stored regex
+    }
+  }
+  const match =
+    rawUrl.match(/\/(?:chapter|capitulo|cap|chap|ch|episodio|episode|ep)[-_/]?(\d+(?:[.,]\d+)?)/i) ||
+    rawUrl.match(/[?&](?:chapter|cap|ch|ep|episode)=(\d+(?:[.,]\d+)?)/i) ||
+    rawUrl.match(/\/c(\d+(?:[.,]\d+)?)(?:\/|$)/i);
+  return match && match[1] ? match[1].replace(',', '.') : '';
+};
+
+const upsertReadingFromData = async (d, tabId) => {
+  const stored = await chrome.storage.local.get(READINGS_KEY);
+  const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+  const matched = globalThis.SiteRules.findMatchingReading(readings, {
+    url: d.url,
+    title: d.title
+  });
+  const now = Date.now();
+  let savedItem;
+  let action = 'created';
+
+  if (matched) {
+    action = 'updated';
+    const nextUrl = globalThis.SiteRules.getSeriesUrl(d.url || matched.url);
+    const nextChapter = d.chapter || matched.chapter;
+    savedItem = {
+      ...matched,
+      chapter: nextChapter,
+      url: nextUrl,
+      publisher: matched.publisher || d.publisher || '',
+      author: matched.author || d.author || '',
+      genres: matched.genres || d.genres || '',
+      coverUrl: matched.coverUrl || d.coverUrl || '',
+      isFavorite: Boolean(matched.isFavorite),
+      history: globalThis.ReadingExtras?.recordHistory
+        ? globalThis.ReadingExtras.recordHistory(matched.history, nextChapter, nextUrl)
+        : Array.isArray(matched.history)
+        ? matched.history
+        : [],
+      updatedAt: now
+    };
+    if (savedItem.latestChapter && nextChapter) {
+      const newNum = parseFloat(String(nextChapter).replace(',', '.'));
+      const latNum = parseFloat(String(savedItem.latestChapter).replace(',', '.'));
+      if (!Number.isNaN(newNum) && !Number.isNaN(latNum) && newNum >= latNum) {
+        delete savedItem.latestChapter;
+        delete savedItem.latestChapterUrl;
+      }
+    }
+    const i = readings.findIndex((r) => r.id === matched.id);
+    readings[i] = savedItem;
+  } else {
+    if (d.chapter) {
+      const learnedRule = await globalThis.SiteRules.learnFromUrl(d.url, d.chapter);
+      if (learnedRule) {
+        await chrome.storage.local.set({ rules_updated_at: Date.now() });
+      }
+    }
+    await globalThis.SearchEngines.registerFromReadingUrl(d.url).catch(() => {});
+    const seriesUrl = globalThis.SiteRules.getSeriesUrl(d.url);
+    savedItem = {
+      id: generateId(),
+      title: d.title,
+      chapter: d.chapter || '',
+      type: d.type || 'Mangá',
+      url: seriesUrl,
+      publisher: d.publisher || '',
+      status: 'Lendo',
+      author: d.author || '',
+      genres: d.genres || '',
+      coverUrl: d.coverUrl || '',
+      notes: '',
+      releaseDay: '',
+      altUrls: [],
+      rating: 0,
+      isFavorite: false,
+      history:
+        d.chapter && globalThis.ReadingExtras?.recordHistory
+          ? globalThis.ReadingExtras.recordHistory([], d.chapter, seriesUrl)
+          : [],
+      createdAt: now,
+      updatedAt: now
+    };
+    readings.unshift(savedItem);
+  }
+
+  await chrome.storage.local.set({ [READINGS_KEY]: readings });
+  if (tabId && savedItem.chapter) {
+    chrome.action.setBadgeText({ text: String(savedItem.chapter).slice(0, 4), tabId }).catch(() => {});
+    chrome.action.setBadgeBackgroundColor({ color: '#22c55e', tabId }).catch(() => {});
+  }
+  await pushItemToSupabase(savedItem);
+  await enrichReadingFromSeriesPage(savedItem.id);
+  return { action, item: savedItem };
+};
+
+const CTX_SAVE_PAGE_ID = 'save-reading-page';
+const CTX_SAVE_LINK_ID = 'save-reading-link';
+
+const ensureContextMenus = () => {
+  if (!chrome.contextMenus?.create) return;
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: CTX_SAVE_PAGE_ID,
+      title: 'Salvar / Atualizar página no Leituras HQ',
+      contexts: ['page', 'selection']
+    });
+    chrome.contextMenus.create({
+      id: CTX_SAVE_LINK_ID,
+      title: 'Salvar / Atualizar link no Leituras HQ',
+      contexts: ['link']
+    });
+  });
+};
+
 chrome.runtime.onInstalled.addListener(() => {
   ensureCheckChaptersAlarm();
+  ensureContextMenus();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   ensureCheckChaptersAlarm();
+  ensureContextMenus();
 });
+
+if (chrome.contextMenus?.onClicked) {
+  chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+    const tabId = tab?.id;
+    try {
+      if (info.menuItemId === CTX_SAVE_LINK_ID && info.linkUrl) {
+        if (!/^https?:\/\//i.test(info.linkUrl)) {
+          await showFeedbackOnTab(tabId, '⚠️ Link inválido para salvar.', true);
+          return;
+        }
+        const linkUrl = info.linkUrl;
+        const rule = await globalThis.SiteRules.getRuleForUrl(linkUrl);
+        const chapter = extractChapterFromLinkUrl(linkUrl, rule);
+
+        const stored = await chrome.storage.local.get(READINGS_KEY);
+        const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+        let matched = globalThis.SiteRules.findMatchingReading(readings, { url: linkUrl, title: '' });
+        let meta = {};
+
+        if (!matched) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 7000);
+          try {
+            const res = await fetch(linkUrl, {
+              signal: controller.signal,
+              headers: { Accept: 'text/html,application/xhtml+xml' }
+            });
+            if (res.ok) {
+              const html = await res.text();
+              meta = extractSeriesMetadataFromHtml(html, linkUrl);
+            }
+          } catch {
+            // Best-effort fetch; fallback below if blocked
+          } finally {
+            clearTimeout(timer);
+          }
+          if (meta.title) {
+            matched = globalThis.SiteRules.findMatchingReading(readings, {
+              url: linkUrl,
+              title: meta.title
+            });
+          }
+        }
+
+        const resolvedTitle = matched?.title || meta.title || '';
+        if (!resolvedTitle) {
+          await showFeedbackOnTab(
+            tabId,
+            '⚠️ Não foi possível extrair o título deste link. Abra a página e tente novamente.',
+            true
+          );
+          return;
+        }
+
+        const { action, item } = await upsertReadingFromData(
+          {
+            url: linkUrl,
+            title: resolvedTitle,
+            chapter,
+            type: meta.type || matched?.type || 'Mangá',
+            publisher: meta.publisher || '',
+            author: meta.author || '',
+            genres: meta.genres || '',
+            coverUrl: meta.coverUrl || ''
+          },
+          tabId
+        );
+        const capLabel = item.chapter ? ` (Cap. ${item.chapter})` : '';
+        await showFeedbackOnTab(
+          tabId,
+          action === 'updated'
+            ? `🔄 Atualizado: ${item.title}${capLabel}`
+            : `✅ Salvo: ${item.title}${capLabel}`
+        );
+        return;
+      }
+
+      if (info.menuItemId === CTX_SAVE_PAGE_ID) {
+        if (!tabId || !tab?.url || !/^https?:\/\//i.test(tab.url)) {
+          await showFeedbackOnTab(tabId, '⚠️ Abra uma página web válida para salvar.', true);
+          return;
+        }
+        const rule = await globalThis.SiteRules.getRuleForUrl(tab.url);
+        if (rule?.regex) {
+          await chrome.scripting.executeScript({
+            target: { tabId },
+            func: (r) => {
+              globalThis.__MANGA_SITE_RULE__ = r;
+            },
+            args: [rule.regex]
+          });
+        }
+        const results = await chrome.scripting.executeScript({
+          target: { tabId },
+          files: ['extractor.js']
+        });
+        const data = results?.[0]?.result || {};
+        if (!data.title && info.selectionText) {
+          data.title = info.selectionText.trim();
+        }
+        if (!data.url) {
+          data.url = tab.url;
+        }
+        if (!data.title) {
+          await showFeedbackOnTab(
+            tabId,
+            '⚠️ Não foi possível identificar o título desta página.',
+            true
+          );
+          return;
+        }
+
+        const { action, item } = await upsertReadingFromData(data, tabId);
+        const capLabel = item.chapter ? ` (Cap. ${item.chapter})` : '';
+        await showFeedbackOnTab(
+          tabId,
+          action === 'updated'
+            ? `🔄 Atualizado: ${item.title}${capLabel}`
+            : `✅ Salvo: ${item.title}${capLabel}`
+        );
+      }
+    } catch (err) {
+      await globalThis.AppLogger.logError('background:contextMenu', err, info.linkUrl || tab?.url);
+      await showFeedbackOnTab(tabId, '❌ Erro ao salvar leitura pelo menu.', true);
+    }
+  });
+}
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm?.name === CHECK_CHAPTERS_ALARM) {
@@ -1034,72 +1355,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'SAVE_PROMPTED_READING' && msg.data) {
     (async () => {
       try {
-        const d = msg.data;
-        const stored = await chrome.storage.local.get(READINGS_KEY);
-        const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
-        const matched = globalThis.SiteRules.findMatchingReading(readings, {
-          url: d.url,
-          title: d.title
-        });
-        const now = Date.now();
-        let savedItem;
-        if (matched) {
-          const nextUrl = globalThis.SiteRules.getSeriesUrl(d.url || matched.url);
-          const nextChapter = d.chapter || matched.chapter;
-          savedItem = {
-            ...matched,
-            chapter: nextChapter,
-            url: nextUrl,
-            isFavorite: Boolean(matched.isFavorite),
-            history: globalThis.ReadingExtras?.recordHistory
-              ? globalThis.ReadingExtras.recordHistory(matched.history, nextChapter, nextUrl)
-              : Array.isArray(matched.history)
-              ? matched.history
-              : [],
-            updatedAt: now
-          };
-          const i = readings.findIndex((r) => r.id === matched.id);
-          readings[i] = savedItem;
-        } else {
-          if (d.chapter) {
-            const learnedRule = await globalThis.SiteRules.learnFromUrl(d.url, d.chapter);
-            if (learnedRule) {
-              await chrome.storage.local.set({ rules_updated_at: Date.now() });
-            }
-          }
-          const seriesUrl = globalThis.SiteRules.getSeriesUrl(d.url);
-          savedItem = {
-            id: generateId(),
-            title: d.title,
-            chapter: d.chapter || '',
-            type: d.type || 'Mangá',
-            url: seriesUrl,
-            publisher: d.publisher || '',
-            status: 'Lendo',
-            author: d.author || '',
-            genres: d.genres || '',
-            coverUrl: d.coverUrl || '',
-            notes: '',
-            releaseDay: '',
-            altUrls: [],
-            rating: 0,
-            isFavorite: false,
-            history:
-              d.chapter && globalThis.ReadingExtras?.recordHistory
-                ? globalThis.ReadingExtras.recordHistory([], d.chapter, seriesUrl)
-                : [],
-            createdAt: now,
-            updatedAt: now
-          };
-          readings.unshift(savedItem);
-        }
-        await chrome.storage.local.set({ [READINGS_KEY]: readings });
-        if (_sender?.tab?.id && savedItem.chapter) {
-          chrome.action.setBadgeText({ text: String(savedItem.chapter).slice(0, 4), tabId: _sender.tab.id }).catch(() => {});
-          chrome.action.setBadgeBackgroundColor({ color: '#22c55e', tabId: _sender.tab.id }).catch(() => {});
-        }
-        await pushItemToSupabase(savedItem);
-        await enrichReadingFromSeriesPage(savedItem.id);
+        await upsertReadingFromData(msg.data, _sender?.tab?.id);
         sendResponse({ ok: true });
       } catch (err) {
         await globalThis.AppLogger.logError('background:savePrompted', err);

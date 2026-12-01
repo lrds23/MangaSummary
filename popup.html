@@ -18,21 +18,37 @@
           </div>
         </div>
         <div class="header-actions">
-          <button id="globalHistoryBtn" class="icon-btn" title="Histórico geral de leituras" type="button">
-            🕒
+          <button id="offlineQueueBtn" class="header-queue-btn hidden" title="Alterações pendentes de sincronização (clique para reenviar)" type="button">
+            📡 0
           </button>
-          <button id="themeToggleBtn" class="icon-btn" title="Alternar tema claro/escuro" type="button">
-            ☀️
+          <button id="lockNowBtn" class="icon-btn hidden" title="Trancar com PIN" type="button">
+            🔒
           </button>
-          <button id="reExtractBtn" class="icon-btn" title="Re-extrair dados da aba atual" type="button">
-            ↻
-          </button>
-          <button id="openFullTabBtn" class="icon-btn" title="Abrir em aba inteira" type="button">
-            ⤢
-          </button>
-          <button id="settingsBtn" class="icon-btn" title="Configurar Supabase e Sincronização" type="button">
-            ⚙
-          </button>
+          <div class="header-menu-wrap">
+            <button id="headerMenuBtn" class="icon-btn" title="Menu" type="button" aria-expanded="false" aria-haspopup="true">
+              ☰
+            </button>
+            <div id="headerMenuDropdown" class="header-menu-dropdown hidden" role="menu">
+              <button id="globalHistoryBtn" class="header-menu-item" role="menuitem" title="Histórico geral de leituras" type="button">
+                <span class="menu-ico">🕒</span><span class="menu-label">Histórico geral</span>
+              </button>
+              <button id="themeToggleBtn" class="header-menu-item" role="menuitem" title="Alternar tema claro/escuro" type="button">
+                <span class="menu-ico">☀️</span><span class="menu-label">Alternar tema</span>
+              </button>
+              <button id="reExtractBtn" class="header-menu-item" role="menuitem" title="Re-extrair dados da aba atual" type="button">
+                <span class="menu-ico">↻</span><span class="menu-label">Re-extrair aba atual</span>
+              </button>
+              <button id="batchCaptureBtn" class="header-menu-item" role="menuitem" title="Capturar abas abertas" type="button">
+                <span class="menu-ico">📑</span><span class="menu-label">Capturar abas abertas</span>
+              </button>
+              <button id="openFullTabBtn" class="header-menu-item" role="menuitem" title="Abrir em aba inteira" type="button">
+                <span class="menu-ico">⤢</span><span class="menu-label">Abrir em aba inteira</span>
+              </button>
+              <button id="settingsBtn" class="header-menu-item" role="menuitem" title="Configurar Supabase e Sincronização" type="button">
+                <span class="menu-ico">⚙</span><span class="menu-label">Configurações</span>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -198,6 +214,16 @@
               <div id="altUrlsList" class="alt-urls-list"></div>
               <button type="button" id="addAltUrlBtn" class="mini-btn alt-add-btn">+ Adicionar fonte</button>
             </div>
+            <div class="field hidden" id="relatedReadingsSection">
+              <label for="relatedSelectInput">Sequências / Spin-offs</label>
+              <div class="input-with-btn">
+                <select id="relatedSelectInput">
+                  <option value="">Selecionar obra...</option>
+                </select>
+                <button type="button" id="linkRelatedBtn" class="mini-btn">Vincular</button>
+              </div>
+              <div id="relatedChipsList" class="related-chips-list"></div>
+            </div>
             <div class="field">
               <label>Avaliação</label>
               <div id="ratingPicker" class="rating-picker" role="group" aria-label="Avaliação de 1 a 5 estrelas">
@@ -254,6 +280,7 @@
         <div class="filter-quick-row">
           <button type="button" id="filterFavoriteBtn" class="filter-chip" aria-pressed="false">⭐ Só favoritos</button>
           <button type="button" id="filterTodayBtn" class="filter-chip" aria-pressed="false">📅 Hoje</button>
+          <button type="button" id="filterStalledBtn" class="filter-chip" aria-pressed="false" title="Obras em 'Lendo' há 30+ dias sem atualização">⏳ Paradas</button>
           <button type="button" id="toggleStatsBtn" class="filter-chip" aria-expanded="false">📊 Resumo</button>
           <button type="button" id="checkChaptersBtn" class="filter-chip" title="Verificar novos capítulos">🔄 Verificar novos</button>
         </div>
@@ -370,6 +397,26 @@
             <input type="checkbox" id="notifyChaptersToggle" checked />
             <span>Notificar novos capítulos no navegador</span>
           </label>
+        </div>
+
+        <div class="sync-pref-card">
+          <div class="pin-settings-header">
+            <span class="pin-settings-title">🔒 Segurança (PIN)</span>
+            <span id="pinStatusLabel" class="sync-text">PIN desativado</span>
+          </div>
+          <div class="field">
+            <input id="pinSetupInput" type="password" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="Digite um PIN de 4 a 6 dígitos" />
+          </div>
+          <div class="pin-settings-actions">
+            <button type="button" id="savePinBtn" class="btn btn-primary btn-sm">Definir / Alterar PIN</button>
+            <button type="button" id="removePinBtn" class="btn btn-secondary btn-sm hidden">Remover PIN</button>
+          </div>
+        </div>
+
+        <div class="sync-pref-card">
+          <span class="pin-settings-title">🩺 Integridade dos Dados</span>
+          <button type="button" id="runIntegrityCheckBtn" class="btn btn-secondary">🩺 Verificar e reparar biblioteca</button>
+          <div id="integrityReportBox" class="integrity-report-box hidden"></div>
         </div>
 
         <details class="extra-details" id="autoDomainsDetails">
@@ -535,6 +582,41 @@
     </div>
   </div>
 
+  <!-- Modal Captura em Lote de Abas Abertas -->
+  <div id="batchCaptureModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="batchCaptureModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="batchCaptureModalTitle">📑 Capturar Abas Abertas</h2>
+        <button id="closeBatchCaptureModalBtn" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <p id="batchCaptureSummary" class="sync-text"></p>
+      <div id="batchCaptureList" class="batch-capture-list"></div>
+      <div class="form-actions">
+        <button type="button" id="cancelBatchCaptureBtn" class="btn btn-secondary">Cancelar</button>
+        <button type="button" id="confirmBatchCaptureBtn" class="btn btn-primary">Salvar Selecionadas</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay de Bloqueio por PIN -->
+  <div id="pinLockOverlay" class="pin-lock-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pinLockTitle">
+    <div class="pin-lock-card">
+      <h2 id="pinLockTitle" class="pin-lock-title">🔒 Leituras HQ bloqueado</h2>
+      <p class="pin-lock-sub">Digite seu PIN para acessar sua biblioteca.</p>
+      <input
+        id="pinUnlockInput"
+        type="password"
+        maxlength="6"
+        inputmode="numeric"
+        autocomplete="off"
+        placeholder="PIN (4–6 dígitos)"
+      />
+      <p id="pinUnlockError" class="pin-lock-error hidden"></p>
+      <button id="pinUnlockBtn" class="btn btn-primary" type="button">Desbloquear</button>
+      <button id="pinForgotBtn" class="pin-lock-forgot" type="button">Redefinir PIN e limpar dados locais</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite">
     <span id="toastText"></span>
     <button id="toastUndoBtn" class="toast-undo hidden" type="button">Desfazer</button>
@@ -547,6 +629,7 @@
   <script src="config.js"></script>
   <script src="supabase-client.js"></script>
   <script src="reading-extras.js"></script>
+  <script src="security-sync.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

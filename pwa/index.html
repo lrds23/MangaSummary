@@ -24,13 +24,28 @@
         </div>
       </div>
       <div class="header-actions">
-        <button id="installPwaBtn" class="btn btn-secondary btn-sm hidden" type="button" title="Instalar app">
-          📲 Instalar
+        <button id="offlineQueueBtn" class="header-queue-btn hidden" type="button" title="Operações pendentes na fila offline — clique para sincronizar">
+          📡 0
         </button>
+        <button id="lockNowBtn" class="icon-btn hidden" type="button" title="Trancar com PIN">🔒</button>
         <button id="addNewBtn" class="btn btn-primary btn-sm" type="button">+ Nova</button>
-        <button id="globalHistoryBtn" class="icon-btn" type="button" title="Histórico geral de leituras">🕒</button>
-        <button id="themeToggleBtn" class="icon-btn" type="button" title="Alternar tema claro/escuro">☀️</button>
-        <button id="settingsBtn" class="icon-btn" type="button" title="Configurar Supabase">⚙</button>
+        <div class="header-menu-wrap">
+          <button id="headerMenuBtn" class="icon-btn" type="button" aria-expanded="false" aria-haspopup="true" title="Menu">☰</button>
+          <div id="headerMenuDropdown" class="header-menu-dropdown hidden" role="menu">
+            <button id="installPwaBtn" class="header-menu-item hidden" type="button" role="menuitem" title="Instalar app">
+              <span class="menu-ico">📲</span><span class="menu-label">Instalar app</span>
+            </button>
+            <button id="globalHistoryBtn" class="header-menu-item" type="button" role="menuitem" title="Histórico geral de leituras">
+              <span class="menu-ico">🕒</span><span class="menu-label">Histórico geral</span>
+            </button>
+            <button id="themeToggleBtn" class="header-menu-item" type="button" role="menuitem" title="Alternar tema claro/escuro">
+              <span class="menu-ico">☀️</span><span class="menu-label">Alternar tema</span>
+            </button>
+            <button id="settingsBtn" class="header-menu-item" type="button" role="menuitem" title="Configurar Supabase">
+              <span class="menu-ico">⚙</span><span class="menu-label">Configurações</span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -69,6 +84,7 @@
         <button type="button" class="chip" data-status="Em Pausa">Em Pausa</button>
         <button type="button" class="chip" id="filterFavChip">⭐ Favoritos</button>
         <button type="button" class="chip" id="filterTodayChip">📅 Hoje</button>
+        <button type="button" class="chip" id="filterStalledChip">⏳ Paradas</button>
         <button type="button" class="chip" id="toggleStatsBtn" title="Estatísticas">📊</button>
       </div>
       <div class="filter-row">
@@ -238,6 +254,38 @@
               <div id="autoBackupsList" class="auto-domains-list"></div>
             </div>
           </details>
+
+          <div class="import-section security-section">
+            <h3>Segurança (PIN)</h3>
+            <p id="pinStatusLabel" class="pin-status-label">PIN desativado</p>
+            <div class="field">
+              <label for="pinSetupInput">Novo PIN (4 a 6 dígitos numéricos)</label>
+              <div class="input-with-btn">
+                <input
+                  id="pinSetupInput"
+                  type="password"
+                  maxlength="6"
+                  inputmode="numeric"
+                  autocomplete="new-password"
+                  placeholder="Ex: 1234"
+                />
+                <button type="button" id="savePinBtn" class="btn btn-primary btn-sm">Definir / Alterar PIN</button>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="button" id="removePinBtn" class="btn btn-secondary btn-sm hidden">Remover PIN</button>
+            </div>
+          </div>
+
+          <div class="import-section security-section">
+            <h3>Integridade dos Dados</h3>
+            <div class="field">
+              <button type="button" id="runIntegrityCheckBtn" class="btn btn-secondary">
+                🩺 Verificar e reparar biblioteca
+              </button>
+            </div>
+            <div id="integrityReportBox" class="integrity-report-box hidden" role="status"></div>
+          </div>
         </div>
 
         <div id="subtab-appearance" class="subtab-panel">
@@ -408,6 +456,14 @@
           <div id="altUrlsList" class="alt-urls-list"></div>
           <button type="button" id="addAltUrlBtn" class="btn btn-secondary btn-sm">+ Adicionar fonte</button>
         </div>
+        <div class="field hidden" id="relatedSection">
+          <label>Sequências / Spin-offs</label>
+          <div id="relatedChipsList" class="related-chips-list"></div>
+          <div class="input-with-btn">
+            <select id="relatedSelect" aria-label="Selecionar obra relacionada"></select>
+            <button type="button" id="linkRelatedBtn" class="mini-btn">Vincular</button>
+          </div>
+        </div>
         <div class="field">
           <label for="coverUrlInput">URL da Capa</label>
           <input id="coverUrlInput" type="url" placeholder="https://..." />
@@ -446,6 +502,24 @@
     </div>
   </div>
 
+  <div id="pinLockOverlay" class="pin-lock-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pinLockTitle">
+    <div class="pin-lock-card">
+      <h2 id="pinLockTitle" class="pin-lock-title">🔒 Leituras HQ bloqueado</h2>
+      <p class="pin-lock-desc">Digite seu PIN para acessar sua biblioteca.</p>
+      <input
+        id="pinUnlockInput"
+        type="password"
+        maxlength="6"
+        inputmode="numeric"
+        autocomplete="off"
+        placeholder="PIN (4–6 dígitos)"
+      />
+      <p id="pinUnlockError" class="pin-error hidden" role="alert"></p>
+      <button id="pinUnlockBtn" class="btn btn-primary" type="button">Desbloquear</button>
+      <button id="pinForgotBtn" class="pin-forgot-btn" type="button">Redefinir PIN e limpar dados locais</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite">
     <span id="toastText"></span>
     <button id="toastUndoBtn" class="toast-undo hidden" type="button">Desfazer</button>
@@ -458,6 +532,7 @@
   <script src="config.js"></script>
   <script src="supabase-client.js"></script>
   <script src="reading-extras.js"></script>
+  <script src="./security-sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

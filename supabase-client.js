@@ -228,6 +228,7 @@
     alt_urls: Array.isArray(item.altUrls) ? item.altUrls : [],
     is_favorite: Boolean(item.isFavorite),
     history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
+    related_ids: Array.isArray(item.relatedIds) ? item.relatedIds : [],
     created_at: item.createdAt || Date.now(),
     updated_at: item.updatedAt || Date.now()
   });
@@ -250,6 +251,7 @@
     altUrls: Array.isArray(row.alt_urls) ? row.alt_urls : [],
     isFavorite: Boolean(row.is_favorite),
     history: Array.isArray(row.history) ? row.history : [],
+    relatedIds: Array.isArray(row.related_ids) ? row.related_ids : [],
     createdAt: Number(row.created_at) || Date.now(),
     updatedAt: Number(row.updated_at) || Date.now()
   });
