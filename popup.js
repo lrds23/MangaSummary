@@ -789,6 +789,7 @@
       coverDiv.className = 'card-cover';
       if (item.coverUrl && /^https?:\/\//i.test(item.coverUrl)) {
         const img = document.createElement('img');
+        img.referrerPolicy = 'no-referrer';
         img.src = item.coverUrl;
         img.alt = '';
         img.loading = 'lazy';
