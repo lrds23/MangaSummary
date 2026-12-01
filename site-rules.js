@@ -22,6 +22,27 @@
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
 
+  // Return full base series URL (origin + path without chapter segment)
+  const getSeriesUrl = (rawUrl) => {
+    try {
+      const u = new URL(rawUrl);
+      let path = u.pathname.replace(/\/+$/, '');
+      path = path
+        .replace(/\/(?:chapter|capitulo|cap|chap|ch|episodio|episode|ep|vol|volume)[-_/]?\d+(?:[.,]\d+)?(?:\/.*)?$/i, '')
+        .replace(/\/c\d+(?:[.,]\d+)?(?:\/.*)?$/i, '')
+        .replace(/[-_](?:chapter|capitulo|cap|chap|ch|ep)[-_/]?\d+(?:[.,]\d+)?$/i, '');
+
+      const params = new URLSearchParams(u.search);
+      for (const k of ['chapter', 'cap', 'ch', 'ep', 'episode']) {
+        params.delete(k);
+      }
+      const qs = params.toString();
+      return `${u.origin}${path || '/'}${qs ? '?' + qs : ''}`;
+    } catch {
+      return rawUrl;
+    }
+  };
+
   // Canonical series key: host + series path without trailing chapter/episode segment
   const getSeriesKey = (rawUrl) => {
     try {
@@ -203,12 +224,57 @@
     return rawUrl;
   };
 
+  const hasChapterInUrl = (rawUrl) => {
+    if (!rawUrl) return false;
+    return (
+      /(?:chapter|cap[ií]tulo|cap|chap|ch|epis[oó]dio|episode|ep)[\/=\-_]+\d+(?:[.,]\d+)?/i.test(rawUrl) ||
+      /[?&](?:chapter|cap|ch|ep|episode)=\d+/i.test(rawUrl) ||
+      /\/c\d+(?:[.,]\d+)?(?:\/|$|\?|#)/i.test(rawUrl)
+    );
+  };
+
+  // If rawUrl is the series main page (no chapter in URL) and we have a chapter + site rule,
+  // build the full chapter URL (e.g. seriesUrl + /chapter/77).
+  const ensureChapterUrl = (rawUrl, chapter, rule = null, fallbackChapterUrl = '') => {
+    const cleanChap = String(chapter || '').trim();
+    if (!rawUrl || !cleanChap) return rawUrl;
+
+    if (hasChapterInUrl(rawUrl)) {
+      return buildChapterUrl(rawUrl, cleanChap, rule);
+    }
+
+    if (fallbackChapterUrl && hasChapterInUrl(fallbackChapterUrl)) {
+      return buildChapterUrl(fallbackChapterUrl, cleanChap, rule);
+    }
+
+    if (rule && rule.template) {
+      const cleanTpl = rule.template.replace('{chapter}', cleanChap);
+      try {
+        const u = new URL(rawUrl);
+        if (cleanTpl.startsWith('?') || cleanTpl.startsWith('&')) {
+          const sep = u.search ? '&' : '?';
+          return `${u.origin}${u.pathname}${u.search}${sep}${cleanTpl.replace(/^[?&]/, '')}`;
+        }
+        const basePath = u.pathname.replace(/\/+$/, '');
+        const suffix = cleanTpl.replace(/^\/+/, '');
+        return `${u.origin}${basePath}/${suffix}`;
+      } catch {
+        // Ignore invalid URL
+      }
+    }
+
+    return rawUrl;
+  };
+
   globalThis.SiteRules = {
     getAllRules,
     getRuleForUrl,
     removeRule,
     learnFromUrl,
     buildChapterUrl,
+    hasChapterInUrl,
+    ensureChapterUrl,
+    getSeriesUrl,
     getSeriesKey,
     findMatchingReading
   };

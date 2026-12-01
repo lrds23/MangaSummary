@@ -349,11 +349,23 @@
 
     const frag = document.createDocumentFragment();
     for (const item of filtered) {
+      const itemHost = (() => {
+        try {
+          return new URL(item.url).hostname.replace(/^www\./i, '').toLowerCase();
+        } catch {
+          return '';
+        }
+      })();
+      const cardHref =
+        globalThis.SiteRules && item.chapter
+          ? globalThis.SiteRules.ensureChapterUrl(item.url, item.chapter, null)
+          : item.url;
+
       const card = document.createElement('article');
       card.className = 'card';
       card.addEventListener('click', (e) => {
         if (e.target.closest('a, button, input, .card-actions')) return;
-        if (item.url) window.open(item.url, '_blank', 'noopener');
+        if (cardHref) window.open(cardHref, '_blank', 'noopener');
       });
 
       const coverDiv = document.createElement('div');
@@ -376,7 +388,7 @@
 
       const titleLink = document.createElement('a');
       titleLink.className = 'card-title';
-      titleLink.href = item.url;
+      titleLink.href = cardHref;
       titleLink.target = '_blank';
       titleLink.rel = 'noopener noreferrer';
       titleLink.textContent = item.title;

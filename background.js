@@ -247,21 +247,24 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
     }
   }
 
-  // 3. Key-value pairs in HTML (Type, Author, Publisher)
+  // 3. Key-value pairs in HTML (Type, Author, Artist, Publisher)
   const findField = (labelRegex) => {
     const re = new RegExp(
       `<(?:h[1-6]|span|p|strong|b|th|dt|div)[^>]*>\\s*(?:${labelRegex})\\s*:?\\s*<\\/(?:h[1-6]|span|p|strong|b|th|dt|div)>\\s*(?:<[^>]+>\\s*)*([^<]{2,80})`,
       'i'
     );
     const m = html.match(re);
-    return m ? decodeHtmlEntities(m[1].trim()) : '';
+    const val = m ? decodeHtmlEntities(m[1].trim()) : '';
+    return /^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?)$/i.test(val) ? '' : val;
   };
 
   if (!result.author) {
-    const rawAuthor = findField('Author|Autor|Writer|Roteirista|Artist|Artista|Creator|Criador');
-    if (rawAuthor && !/^(updating|n\/a|-|—)$/i.test(rawAuthor)) {
-      result.author = rawAuthor;
-    }
+    const a1 = findField('Author|Autor|Writer|Roteirista|Creator|Criador|Story');
+    const a2 = findField('Artist|Artista|Illustrator|Ilustrador|Art');
+    const parts = [];
+    if (a1) parts.push(a1);
+    if (a2 && a2.toLowerCase() !== a1.toLowerCase()) parts.push(a2);
+    if (parts.length) result.author = parts.join(' / ');
   }
 
   if (!result.publisher) {
@@ -625,10 +628,11 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
         chrome.action.setBadgeBackgroundColor({ color: '#22c55e', tabId }).catch(() => {});
         return;
       }
+      const baseSeriesUrl = globalThis.SiteRules.getSeriesUrl(data.url || existing.url);
       savedItem = {
         ...existing,
         chapter: data.chapter || existing.chapter,
-        url: data.url || existing.url,
+        url: baseSeriesUrl || existing.url,
         publisher: existing.publisher || data.publisher,
         author: existing.author || data.author,
         genres: existing.genres || data.genres,
@@ -795,16 +799,24 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const now = Date.now();
         let savedItem;
         if (matched) {
-          savedItem = { ...matched, chapter: d.chapter || matched.chapter, url: d.url || matched.url, updatedAt: now };
+          savedItem = {
+            ...matched,
+            chapter: d.chapter || matched.chapter,
+            url: globalThis.SiteRules.getSeriesUrl(d.url || matched.url),
+            updatedAt: now
+          };
           const i = readings.findIndex((r) => r.id === matched.id);
           readings[i] = savedItem;
         } else {
+          if (d.chapter) {
+            await globalThis.SiteRules.learnFromUrl(d.url, d.chapter);
+          }
           savedItem = {
             id: generateId(),
             title: d.title,
             chapter: d.chapter || '',
             type: d.type || 'Mangá',
-            url: d.url,
+            url: globalThis.SiteRules.getSeriesUrl(d.url),
             publisher: d.publisher || '',
             status: 'Lendo',
             author: d.author || '',

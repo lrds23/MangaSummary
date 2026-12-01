@@ -3,6 +3,7 @@
 
   // State
   let readings = [];
+  let siteRulesCache = {};
   let toastTimer = null;
 
   // DOM Elements
@@ -194,6 +195,9 @@
     const res = await chrome.storage.local.get(STORAGE_KEY);
     readings = Array.isArray(res[STORAGE_KEY]) ? res[STORAGE_KEY] : [];
     listCountBadge.textContent = String(readings.length);
+    if (globalThis.SiteRules) {
+      siteRulesCache = await globalThis.SiteRules.getAllRules();
+    }
   };
 
   const saveReadings = async () => {
@@ -598,12 +602,24 @@
         }
       }
 
+      if (data.chapter && data.url && globalThis.SiteRules) {
+        await globalThis.SiteRules.learnFromUrl(data.url, data.chapter);
+        siteRulesCache = await globalThis.SiteRules.getAllRules();
+      }
+
+      const baseSeriesUrl = globalThis.SiteRules
+        ? globalThis.SiteRules.getSeriesUrl(data.url || tab.url)
+        : data.url || tab.url;
+
       const existing = findExistingMatch(data);
       forceSaveAsNew = false;
       if (existing) {
+        const cleanExistingUrl = globalThis.SiteRules
+          ? globalThis.SiteRules.getSeriesUrl(existing.url || baseSeriesUrl)
+          : existing.url || baseSeriesUrl;
         populateForm({
           ...existing,
-          url: data.url || existing.url,
+          url: baseSeriesUrl || cleanExistingUrl,
           chapter: data.chapter || existing.chapter,
           publisher: existing.publisher || data.publisher,
           author: existing.author || data.author,
@@ -615,7 +631,7 @@
       } else {
         populateForm({
           id: '',
-          url: data.url || tab.url,
+          url: baseSeriesUrl,
           title: data.title || tab.title || '',
           chapter: data.chapter || '',
           type: data.type || 'Mangá',
@@ -719,21 +735,35 @@
 
     const now = Date.now();
     let existingId = entryIdInput.value.trim();
+    let matchedExisting = null;
 
     // Prevent accidental duplicates unless the user explicitly forced "Salvar como novo"
     if (!existingId && !forceSaveAsNew) {
-      const matched = findExistingMatch({ url, title });
-      if (matched) {
-        existingId = matched.id;
+      matchedExisting = findExistingMatch({ url, title });
+      if (matchedExisting) {
+        existingId = matchedExisting.id;
       }
+    } else if (existingId) {
+      matchedExisting = readings.find((r) => r.id === existingId) || null;
+    }
+
+    const chapterVal = chapterInput.value.trim();
+    let finalUrl = url;
+    if (globalThis.SiteRules) {
+      if (chapterVal) {
+        await globalThis.SiteRules.learnFromUrl(url, chapterVal);
+        siteRulesCache = await globalThis.SiteRules.getAllRules();
+      }
+      finalUrl = globalThis.SiteRules.getSeriesUrl(url);
+      urlInput.value = finalUrl;
     }
 
     const entryData = {
       id: existingId || generateId(),
       title,
-      chapter: chapterInput.value.trim(),
+      chapter: chapterVal,
       type: typeInput.value,
-      url,
+      url: finalUrl,
       publisher: publisherInput.value.trim(),
       status: statusInput.value,
       author: authorInput.value.trim(),
@@ -841,13 +871,27 @@
       const bodyDiv = document.createElement('div');
       bodyDiv.className = 'card-body';
 
+      const getHost = (u) => {
+        try {
+          return new URL(u).hostname.replace(/^www\./i, '').toLowerCase();
+        } catch {
+          return '';
+        }
+      };
+      const itemHost = getHost(item.url);
+      const itemRule = itemHost ? siteRulesCache[itemHost] : null;
+      const cardHref =
+        globalThis.SiteRules && item.chapter
+          ? globalThis.SiteRules.ensureChapterUrl(item.url, item.chapter, itemRule)
+          : item.url;
+
       const titleLink = document.createElement('a');
       titleLink.className = 'card-title';
-      titleLink.href = item.url;
+      titleLink.href = cardHref;
       titleLink.target = '_blank';
       titleLink.rel = 'noopener noreferrer';
       titleLink.textContent = item.title;
-      titleLink.title = item.title;
+      titleLink.title = `${item.title} (${cardHref})`;
       bodyDiv.appendChild(titleLink);
 
       const metaDiv = document.createElement('div');
@@ -902,8 +946,7 @@
         const next = Number.isNaN(current) ? 1 : Math.round((current + 1) * 100) / 100;
         item.chapter = String(next);
         if (globalThis.SiteRules && item.url) {
-          const rule = await globalThis.SiteRules.getRuleForUrl(item.url);
-          item.url = globalThis.SiteRules.buildChapterUrl(item.url, item.chapter, rule);
+          item.url = globalThis.SiteRules.getSeriesUrl(item.url);
         }
         item.updatedAt = Date.now();
         await saveReadings();

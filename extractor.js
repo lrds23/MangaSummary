@@ -130,6 +130,21 @@
     }
   });
 
+  // Fallback: label element followed by nextElementSibling value (covers multi-child grids & flex rows)
+  document.querySelectorAll('h2, h3, h4, h5, span, p, strong, b, label').forEach((node) => {
+    if (node.children.length > 0) return;
+    const k = cleanText(node.textContent).replace(/[:：]$/, '');
+    if (k && k.length <= 28 && KNOWN_META_LABELS.test(k)) {
+      const next = node.nextElementSibling;
+      if (next && next !== node) {
+        const v = cleanText(next.textContent);
+        if (v && v.length <= 200 && !KNOWN_META_LABELS.test(v.replace(/[:：]$/, ''))) {
+          addInfoPair(k, v);
+        }
+      }
+    }
+  });
+
   const getFromInfoMap = (keys) => {
     for (const k of keys) {
       for (const [mapKey, mapVal] of Object.entries(infoMap)) {
@@ -356,12 +371,19 @@
 
   const publisher = extractPublisher();
 
-  // 5. Extract Author
+  // 5. Extract Author / Artist
+  const isValidMetaVal = (val) =>
+    Boolean(val) && !/^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?)$/i.test(val.trim());
+
   const extractAuthor = () => {
-    const infoAuthor = getFromInfoMap(['author', 'autor', 'artist', 'artista', 'writer', 'roteirista', 'creator', 'criador']);
-    if (infoAuthor && infoAuthor.toLowerCase() !== 'updating' && infoAuthor.toLowerCase() !== 'n/a') {
-      return infoAuthor;
+    const authorVal = getFromInfoMap(['author', 'autor', 'writer', 'roteirista', 'creator', 'criador', 'story']);
+    const artistVal = getFromInfoMap(['artist', 'artista', 'illustrator', 'ilustrador', 'art']);
+    const parts = [];
+    if (isValidMetaVal(authorVal)) parts.push(authorVal);
+    if (isValidMetaVal(artistVal) && artistVal.toLowerCase() !== (authorVal || '').toLowerCase()) {
+      parts.push(artistVal);
     }
+    if (parts.length > 0) return parts.join(' / ');
 
     if (primaryLd && primaryLd.author) {
       if (typeof primaryLd.author === 'string') return cleanText(primaryLd.author);
