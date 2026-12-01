@@ -343,37 +343,26 @@
   };
 
   const mergeLatestChapter = (winnerItem, localItem, remoteItem) => {
-    const remoteLatest = remoteItem.latestChapter || '';
-    const localLatest = localItem.latestChapter || '';
-    const remoteNum = parseChapterNum(remoteLatest);
-    const localNum = parseChapterNum(localLatest);
+    const currentNum = parseChapterNum(winnerItem.chapter);
+    const otherItem = winnerItem === localItem ? remoteItem : localItem;
+    const winnerLatest = winnerItem.latestChapter || '';
+    const otherLatest = otherItem.latestChapter || '';
 
     let latestChapter = '';
     let latestChapterUrl = '';
 
-    if (remoteLatest && localLatest) {
-      if (!Number.isNaN(remoteNum) && !Number.isNaN(localNum)) {
-        if (remoteNum >= localNum) {
-          latestChapter = remoteLatest;
-          latestChapterUrl = remoteItem.latestChapterUrl || '';
-        } else {
-          latestChapter = localLatest;
-          latestChapterUrl = localItem.latestChapterUrl || '';
-        }
-      } else {
-        latestChapter = remoteLatest;
-        latestChapterUrl = remoteItem.latestChapterUrl || '';
+    if (winnerLatest) {
+      latestChapter = winnerLatest;
+      latestChapterUrl = winnerItem.latestChapterUrl || '';
+    } else if (otherLatest) {
+      const otherNum = parseChapterNum(otherLatest);
+      if (Number.isNaN(currentNum) || Number.isNaN(otherNum) || otherNum > currentNum) {
+        latestChapter = otherLatest;
+        latestChapterUrl = otherItem.latestChapterUrl || '';
       }
-    } else if (remoteLatest) {
-      latestChapter = remoteLatest;
-      latestChapterUrl = remoteItem.latestChapterUrl || '';
-    } else if (localLatest) {
-      latestChapter = localLatest;
-      latestChapterUrl = localItem.latestChapterUrl || '';
     }
 
     if (latestChapter) {
-      const currentNum = parseChapterNum(winnerItem.chapter);
       const latestNum = parseChapterNum(latestChapter);
       if (
         (!Number.isNaN(currentNum) && !Number.isNaN(latestNum) && currentNum >= latestNum) ||

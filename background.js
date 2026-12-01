@@ -1272,7 +1272,8 @@ const checkNewChapters = async (forceNotify = false) => {
         readings[index] = {
           ...item,
           latestChapter: res.latestChapter,
-          latestChapterUrl: res.latestChapterUrl
+          latestChapterUrl: res.latestChapterUrl,
+          updatedAt: Date.now()
         };
         anyChanged = true;
         newlyFound.push(readings[index]);
