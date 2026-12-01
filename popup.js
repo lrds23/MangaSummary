@@ -24,6 +24,7 @@
 
   const reExtractBtn = $('reExtractBtn');
   const openFullTabBtn = $('openFullTabBtn');
+  const globalHistoryBtn = $('globalHistoryBtn');
   const themeToggleBtn = $('themeToggleBtn');
 
   const extractBanner = $('extractBanner');
@@ -1268,13 +1269,6 @@
         renderList();
       });
 
-      const histBtn = document.createElement('button');
-      histBtn.type = 'button';
-      histBtn.className = 'small-icon-btn';
-      histBtn.title = 'Histórico de capítulos';
-      histBtn.textContent = '🕒';
-      histBtn.addEventListener('click', () => openHistoryModal(item));
-
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.className = 'small-icon-btn';
@@ -1321,7 +1315,6 @@
       });
 
       btnsDiv.appendChild(favBtn);
-      btnsDiv.appendChild(histBtn);
       btnsDiv.appendChild(editBtn);
       btnsDiv.appendChild(delBtn);
       actionsDiv.appendChild(btnsDiv);
@@ -1416,40 +1409,47 @@
     if (historyModal) historyModal.classList.add('hidden');
   };
 
-  const renderHistoryEntries = (item, query = '') => {
+  const renderGlobalHistory = (query = '') => {
     if (!historyList) return;
     historyList.innerHTML = '';
-    const entries = Array.isArray(item.history) ? item.history : [];
-    const q = normalizeText(query);
 
-    const filtered = entries.filter((h) => {
+    const allEntries = [];
+    for (const item of readings) {
+      const list = Array.isArray(item.history) ? item.history : [];
+      for (const h of list) {
+        allEntries.push({
+          title: item.title || 'Sem título',
+          seriesUrl: item.url || '',
+          chapter: h.chapter || '',
+          url: h.url || '',
+          readAt: Number(h.readAt) || 0
+        });
+      }
+    }
+
+    allEntries.sort((a, b) => b.readAt - a.readAt);
+
+    const q = normalizeText(query);
+    const filtered = allEntries.filter((e) => {
       if (!q) return true;
-      const dateStr = h.readAt
-        ? new Date(h.readAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+      const dateStr = e.readAt
+        ? new Date(e.readAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
         : '';
-      return normalizeText(`cap ${h.chapter} ${h.chapter} ${dateStr}`).includes(q);
+      return normalizeText(`${e.title} cap ${e.chapter} ${e.chapter} ${dateStr}`).includes(q);
     });
 
     if (!filtered.length) {
       const empty = document.createElement('p');
       empty.className = 'sync-text';
-      empty.textContent = entries.length
-        ? 'Nenhum capítulo encontrado para essa busca.'
+      empty.textContent = allEntries.length
+        ? 'Nenhum registro encontrado para essa busca.'
         : 'Nenhum capítulo registrado no histórico ainda.';
       historyList.appendChild(empty);
       return;
     }
 
-    const host = (() => {
-      try {
-        return new URL(item.url).hostname.replace(/^www\./i, '').toLowerCase();
-      } catch {
-        return '';
-      }
-    })();
-    const rule = host ? siteRulesCache[host] : null;
-
-    for (const h of filtered) {
+    const frag = document.createDocumentFragment();
+    for (const h of filtered.slice(0, 200)) {
       const row = document.createElement('div');
       row.className = 'history-item';
 
@@ -1458,7 +1458,7 @@
 
       const chapEl = document.createElement('span');
       chapEl.className = 'history-item-chap';
-      chapEl.textContent = `Cap. ${h.chapter}`;
+      chapEl.textContent = `${h.title} — Cap. ${h.chapter}`;
 
       const dateEl = document.createElement('span');
       dateEl.className = 'history-item-date';
@@ -1469,11 +1469,19 @@
       main.append(chapEl, dateEl);
       row.appendChild(main);
 
+      const host = (() => {
+        try {
+          return new URL(h.seriesUrl).hostname.replace(/^www\./i, '').toLowerCase();
+        } catch {
+          return '';
+        }
+      })();
+      const rule = host ? siteRulesCache[host] : null;
       const targetUrl =
         h.url ||
-        (globalThis.SiteRules && item.url
-          ? globalThis.SiteRules.ensureChapterUrl(item.url, h.chapter, rule)
-          : item.url);
+        (globalThis.SiteRules && h.seriesUrl
+          ? globalThis.SiteRules.ensureChapterUrl(h.seriesUrl, h.chapter, rule)
+          : h.seriesUrl);
 
       if (targetUrl) {
         const link = document.createElement('a');
@@ -1485,24 +1493,29 @@
         row.appendChild(link);
       }
 
-      historyList.appendChild(row);
+      frag.appendChild(row);
     }
+    historyList.appendChild(frag);
   };
 
-  const openHistoryModal = (item) => {
+  const openGlobalHistoryModal = () => {
     if (!historyModal || !historyList) return;
     if (historyModalTitle) {
-      historyModalTitle.textContent = `Histórico — ${item.title || 'Leitura'}`;
+      historyModalTitle.textContent = 'Histórico Geral de Leituras';
     }
     const historySearchInput = $('historySearchInput');
     if (historySearchInput) {
       historySearchInput.value = '';
-      historySearchInput.oninput = () => renderHistoryEntries(item, historySearchInput.value);
+      historySearchInput.oninput = () => renderGlobalHistory(historySearchInput.value);
     }
-    renderHistoryEntries(item, '');
+    renderGlobalHistory('');
     historyModal.classList.remove('hidden');
     if (historySearchInput) historySearchInput.focus();
   };
+
+  if (globalHistoryBtn) {
+    globalHistoryBtn.addEventListener('click', openGlobalHistoryModal);
+  }
 
   if (closeHistoryModalBtn) {
     closeHistoryModalBtn.addEventListener('click', closeHistoryModal);
