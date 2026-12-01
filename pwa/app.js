@@ -12,6 +12,7 @@
   };
   let lastActiveTab = 'list';
   let filterFavOnly = false;
+  let filterTodayOnly = false;
   let toastTimer = null;
 
   const $ = (id) => document.getElementById(id);
@@ -24,6 +25,7 @@
   const settingsBtn = $('settingsBtn');
   const statusChips = document.querySelectorAll('#statusChips .chip[data-status]');
   const filterFavChip = $('filterFavChip');
+  const filterTodayChip = $('filterTodayChip');
   const toggleStatsBtn = $('toggleStatsBtn');
   const statsPanel = $('statsPanel');
 
@@ -102,6 +104,9 @@
   const authorInput = $('authorInput');
   const genresInput = $('genresInput');
   const tagsInput = $('tagsInput');
+  const releaseDayInput = $('releaseDayInput');
+  const altUrlsList = $('altUrlsList');
+  const addAltUrlBtn = $('addAltUrlBtn');
   const coverUrlInput = $('coverUrlInput');
   const ratingPicker = $('ratingPicker');
   const notesInput = $('notesInput');
@@ -128,6 +133,8 @@
   const syncAllNowBtn = $('syncAllNowBtn');
   const backupsCount = $('backupsCount');
   const autoBackupsList = $('autoBackupsList');
+  const scanDuplicatesBtn = $('scanDuplicatesBtn');
+  const duplicatesList = $('duplicatesList');
 
   const toastEl = $('toast');
   const toastText = $('toastText');
@@ -374,8 +381,63 @@
     });
   }
 
+  const renderAltUrlRow = (label = '', url = '') => {
+    if (!altUrlsList) return;
+    const row = document.createElement('div');
+    row.className = 'alt-url-row';
+
+    const labelInp = document.createElement('input');
+    labelInp.type = 'text';
+    labelInp.className = 'alt-url-label';
+    labelInp.placeholder = 'Site (ex: MangaDex)';
+    labelInp.value = label || '';
+
+    const urlInp = document.createElement('input');
+    urlInp.type = 'url';
+    urlInp.className = 'alt-url-href';
+    urlInp.placeholder = 'https://...';
+    urlInp.value = url || '';
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'small-icon-btn alt-url-remove';
+    removeBtn.textContent = '✕';
+    removeBtn.title = 'Remover fonte';
+    removeBtn.setAttribute('aria-label', 'Remover fonte');
+    removeBtn.addEventListener('click', () => row.remove());
+
+    row.append(labelInp, urlInp, removeBtn);
+    altUrlsList.appendChild(row);
+  };
+
+  const getAltUrlsFromForm = () => {
+    if (!altUrlsList) return [];
+    const rows = altUrlsList.querySelectorAll('.alt-url-row');
+    const result = [];
+    rows.forEach((row) => {
+      const label = row.querySelector('.alt-url-label')?.value.trim() || '';
+      const url = row.querySelector('.alt-url-href')?.value.trim() || '';
+      if (!url) return;
+      let resolvedLabel = label;
+      if (!resolvedLabel) {
+        try {
+          resolvedLabel = new URL(url).hostname.replace(/^www\./i, '');
+        } catch {
+          resolvedLabel = 'Alternativo';
+        }
+      }
+      result.push({ label: resolvedLabel, url });
+    });
+    return result;
+  };
+
+  if (addAltUrlBtn) {
+    addAltUrlBtn.addEventListener('click', () => renderAltUrlRow('', ''));
+  }
+
   // Edit Modal
   const openEditModal = (item = null) => {
+    if (altUrlsList) altUrlsList.innerHTML = '';
     if (item) {
       editModalTitle.textContent = 'Editar Leitura';
       entryIdInput.value = item.id || '';
@@ -388,6 +450,12 @@
       authorInput.value = item.author || '';
       genresInput.value = item.genres || '';
       if (tagsInput) tagsInput.value = item.tags || '';
+      if (releaseDayInput) releaseDayInput.value = item.releaseDay != null ? String(item.releaseDay) : '';
+      if (Array.isArray(item.altUrls)) {
+        for (const alt of item.altUrls) {
+          if (alt?.url) renderAltUrlRow(alt.label || '', alt.url);
+        }
+      }
       coverUrlInput.value = item.coverUrl || '';
       setRatingPicker(item.rating || 0);
       notesInput.value = item.notes || '';
@@ -397,6 +465,7 @@
       entryIdInput.value = '';
       typeInput.value = 'Mangá';
       statusInput.value = 'Lendo';
+      if (releaseDayInput) releaseDayInput.value = '';
       setRatingPicker(0);
     }
     editModal.classList.remove('hidden');
@@ -427,6 +496,8 @@
       author: authorInput.value.trim(),
       genres: genresInput.value.trim(),
       tags: tagsInput ? tagsInput.value.trim() : '',
+      releaseDay: releaseDayInput ? releaseDayInput.value : '',
+      altUrls: getAltUrlsFromForm(),
       coverUrl: coverUrlInput.value.trim(),
       rating: currentEditRating,
       notes: notesInput.value.trim(),
@@ -620,6 +691,74 @@
     }
     autoBackupsList.appendChild(frag);
   };
+
+  const scanAndRenderDuplicates = () => {
+    if (!duplicatesList || !globalThis.ReadingExtras?.findDuplicateGroups) return;
+    const groups = globalThis.ReadingExtras.findDuplicateGroups(readings);
+    duplicatesList.innerHTML = '';
+
+    if (!groups.length) {
+      const empty = document.createElement('p');
+      empty.className = 'search-hint';
+      empty.textContent = 'Nenhuma obra duplicada ou parecida encontrada.';
+      duplicatesList.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const group of groups) {
+      const row = document.createElement('div');
+      row.className = 'auto-backup-item';
+
+      const info = document.createElement('div');
+      info.className = 'auto-backup-info';
+
+      const title = document.createElement('span');
+      title.className = 'auto-backup-title';
+      title.textContent = group.map((g) => g.title).join(' / ');
+
+      const meta = document.createElement('span');
+      meta.className = 'auto-backup-meta';
+      meta.textContent = group
+        .map((g) => {
+          const pub = g.publisher || 'Sem site';
+          return g.chapter ? `${pub} (Cap. ${g.chapter})` : pub;
+        })
+        .join(' • ');
+
+      info.append(title, meta);
+
+      const mergeBtn = document.createElement('button');
+      mergeBtn.type = 'button';
+      mergeBtn.className = 'mini-btn';
+      mergeBtn.textContent = 'Mesclar';
+      mergeBtn.addEventListener('click', () => {
+        const { mergedItem, removedIds } = globalThis.ReadingExtras.mergeDuplicateGroup(group);
+        const removedSet = new Set(removedIds);
+        readings = readings
+          .filter((r) => !removedSet.has(r.id))
+          .map((r) => (r.id === mergedItem.id ? mergedItem : r));
+        saveReadings();
+        renderList();
+        syncCloudAction(async () => {
+          await window.SupabaseSync.upsertReading(mergedItem);
+          for (const rid of removedIds) {
+            await window.SupabaseSync.deleteReading(rid);
+          }
+        }, 'pwa:mergeDuplicates');
+        showToast(`"${mergedItem.title}" mesclada!`);
+        scanAndRenderDuplicates();
+      });
+
+      row.append(info, mergeBtn);
+      frag.appendChild(row);
+    }
+    duplicatesList.appendChild(frag);
+  };
+
+  if (scanDuplicatesBtn) {
+    scanDuplicatesBtn.addEventListener('click', scanAndRenderDuplicates);
+  }
 
   const openSettingsModal = async () => {
     const cfg = await window.SupabaseSync.getConfig();
@@ -899,6 +1038,7 @@
     const filtered = readings
       .filter((item) => {
         if (filterFavOnly && !item.isFavorite) return false;
+        if (filterTodayOnly && String(item.releaseDay ?? '') !== String(new Date().getDay())) return false;
         if (fType && item.type !== fType) return false;
         if (fStatus && item.status !== fStatus) return false;
         if (fTag) {
@@ -1032,6 +1172,30 @@
         pubPill.className = 'pill';
         pubPill.textContent = item.publisher;
         metaDiv.appendChild(pubPill);
+      }
+
+      const rDay = item.releaseDay != null ? String(item.releaseDay) : '';
+      if (rDay !== '') {
+        const dayObj = globalThis.ReadingExtras?.RELEASE_DAYS?.find((d) => d.value === rDay);
+        if (dayObj) {
+          const dayPill = document.createElement('span');
+          dayPill.className = 'pill pill-day';
+          dayPill.textContent = `📅 ${dayObj.short}`;
+          metaDiv.appendChild(dayPill);
+        }
+      }
+
+      if (Array.isArray(item.altUrls) && item.altUrls.length > 0) {
+        for (const alt of item.altUrls) {
+          if (!alt?.url) continue;
+          const altLink = document.createElement('a');
+          altLink.className = 'pill pill-alt-link';
+          altLink.href = alt.url;
+          altLink.target = '_blank';
+          altLink.rel = 'noopener noreferrer';
+          altLink.textContent = `🔗 ${alt.label || 'Fonte'}`;
+          metaDiv.appendChild(altLink);
+        }
       }
 
       for (const tag of parseTags(item.tags)) {
@@ -1198,6 +1362,14 @@
     });
   }
 
+  if (filterTodayChip) {
+    filterTodayChip.addEventListener('click', () => {
+      filterTodayOnly = !filterTodayOnly;
+      filterTodayChip.classList.toggle('active', filterTodayOnly);
+      renderList();
+    });
+  }
+
   if (toggleStatsBtn && statsPanel) {
     toggleStatsBtn.addEventListener('click', () => {
       const isHidden = statsPanel.classList.toggle('hidden');
@@ -1278,6 +1450,10 @@
         author: String(item.author || ''),
         genres: String(item.genres || ''),
         tags: String(item.tags || ''),
+        releaseDay: item.releaseDay != null ? String(item.releaseDay) : '',
+        altUrls: Array.isArray(item.altUrls)
+          ? item.altUrls.filter((a) => a && a.url).map((a) => ({ label: String(a.label || ''), url: String(a.url) }))
+          : [],
         coverUrl: String(item.coverUrl || ''),
         rating: Math.max(0, Math.min(5, Number(item.rating) || 0)),
         notes: String(item.notes || ''),
@@ -1288,11 +1464,20 @@
       };
       if (idx >= 0) {
         const existing = readings[idx];
+        const mergedAltMap = new Map();
+        for (const a of Array.isArray(existing.altUrls) ? existing.altUrls : []) {
+          if (a?.url) mergedAltMap.set(a.url, a);
+        }
+        for (const a of cleanItem.altUrls) {
+          if (a?.url && !mergedAltMap.has(a.url)) mergedAltMap.set(a.url, a);
+        }
         readings[idx] = {
           ...existing,
           ...cleanItem,
           id: existing.id,
           tags: cleanItem.tags || existing.tags || '',
+          releaseDay: cleanItem.releaseDay !== '' ? cleanItem.releaseDay : (existing.releaseDay ?? ''),
+          altUrls: Array.from(mergedAltMap.values()),
           rating: cleanItem.rating || existing.rating || 0,
           isFavorite: existing.isFavorite || cleanItem.isFavorite,
           history: existing.history?.length ? existing.history : cleanItem.history

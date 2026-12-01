@@ -46,6 +46,9 @@
   const tagsInput = $('tagsInput');
   const coverUrlInput = $('coverUrlInput');
   const notesInput = $('notesInput');
+  const releaseDayInput = $('releaseDayInput');
+  const altUrlsList = $('altUrlsList');
+  const addAltUrlBtn = $('addAltUrlBtn');
   const ratingPicker = $('ratingPicker');
   const starBtns = ratingPicker ? ratingPicker.querySelectorAll('.star-btn') : [];
 
@@ -66,6 +69,7 @@
   const filterTag = $('filterTag');
   const sortBy = $('sortBy');
   const filterFavoriteBtn = $('filterFavoriteBtn');
+  const filterTodayBtn = $('filterTodayBtn');
   const toggleStatsBtn = $('toggleStatsBtn');
   const checkChaptersBtn = $('checkChaptersBtn');
   const statsPanel = $('statsPanel');
@@ -86,6 +90,7 @@
   const closeHistoryModalBtn = $('closeHistoryModalBtn');
   const historyList = $('historyList');
   let filterFavoritesOnly = false;
+  let filterTodayOnly = false;
   let statsVisible = false;
   const toastEl = $('toast');
   const toastText = $('toastText');
@@ -142,6 +147,8 @@
   const autoBackupsList = $('autoBackupsList');
   const siteRulesCount = $('siteRulesCount');
   const siteRulesList = $('siteRulesList');
+  const scanDuplicatesBtn = $('scanDuplicatesBtn');
+  const duplicatesList = $('duplicatesList');
   let currentTabHost = '';
   let forceSaveAsNew = false;
 
@@ -731,6 +738,59 @@
     }
   };
 
+  const scanAndRenderDuplicates = () => {
+    if (!duplicatesList || !globalThis.ReadingExtras?.findDuplicateGroups) return;
+    const groups = globalThis.ReadingExtras.findDuplicateGroups(readings);
+    duplicatesList.innerHTML = '';
+
+    if (!groups.length) {
+      const empty = document.createElement('span');
+      empty.className = 'sync-text';
+      empty.textContent = 'Nenhuma duplicata encontrada.';
+      duplicatesList.appendChild(empty);
+      return;
+    }
+
+    for (const group of groups) {
+      const row = document.createElement('div');
+      row.className = 'auto-domain-item';
+
+      const label = document.createElement('span');
+      label.textContent = group
+        .map((g) => `${g.title}${g.publisher ? ` (${g.publisher})` : ''}`)
+        .join(' • ');
+
+      const mergeBtn = document.createElement('button');
+      mergeBtn.type = 'button';
+      mergeBtn.className = 'mini-btn';
+      mergeBtn.textContent = 'Mesclar';
+      mergeBtn.addEventListener('click', async () => {
+        if (!globalThis.ReadingExtras?.mergeDuplicateGroup) return;
+        const { mergedItem, removedIds } = globalThis.ReadingExtras.mergeDuplicateGroup(group);
+        readings = readings
+          .filter((r) => !removedIds.includes(r.id))
+          .map((r) => (r.id === mergedItem.id ? mergedItem : r));
+        await saveReadings();
+        renderList();
+        syncCloudAction(async () => {
+          await window.SupabaseSync.upsertReading(mergedItem);
+          for (const rid of removedIds) {
+            await window.SupabaseSync.deleteReading(rid);
+          }
+        }, 'popup:mergeDuplicates');
+        scanAndRenderDuplicates();
+        showToast(`"${mergedItem.title}" mesclada!`);
+      });
+
+      row.append(label, mergeBtn);
+      duplicatesList.appendChild(row);
+    }
+  };
+
+  if (scanDuplicatesBtn) {
+    scanDuplicatesBtn.addEventListener('click', scanAndRenderDuplicates);
+  }
+
   const openSettingsModal = async () => {
     const cfg = await window.SupabaseSync.getConfig();
     supabaseUrlInput.value = cfg.url;
@@ -916,6 +976,67 @@
     });
   });
 
+  const addAltUrlRow = (label = '', url = '') => {
+    if (!altUrlsList) return;
+    const row = document.createElement('div');
+    row.className = 'alt-url-row';
+
+    const labelInp = document.createElement('input');
+    labelInp.type = 'text';
+    labelInp.className = 'alt-url-label';
+    labelInp.placeholder = 'Site (ex: MangaDex)';
+    labelInp.value = label;
+
+    const urlInp = document.createElement('input');
+    urlInp.type = 'url';
+    urlInp.className = 'alt-url-href';
+    urlInp.placeholder = 'https://...';
+    urlInp.value = url;
+
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'small-icon-btn delete';
+    rmBtn.title = 'Remover fonte';
+    rmBtn.textContent = '✕';
+    rmBtn.addEventListener('click', () => row.remove());
+
+    row.append(labelInp, urlInp, rmBtn);
+    altUrlsList.appendChild(row);
+  };
+
+  const renderAltUrlsEditor = (altUrls = []) => {
+    if (!altUrlsList) return;
+    altUrlsList.innerHTML = '';
+    for (const alt of Array.isArray(altUrls) ? altUrls : []) {
+      if (!alt) continue;
+      addAltUrlRow(alt.label || '', alt.url || '');
+    }
+  };
+
+  const getAltUrlsFromEditor = () => {
+    if (!altUrlsList) return [];
+    const rows = altUrlsList.querySelectorAll('.alt-url-row');
+    const result = [];
+    rows.forEach((row) => {
+      const url = row.querySelector('.alt-url-href')?.value.trim() || '';
+      if (!url) return;
+      let label = row.querySelector('.alt-url-label')?.value.trim() || '';
+      if (!label) {
+        try {
+          label = new URL(url).hostname.replace(/^www\./i, '');
+        } catch {
+          label = 'Alternativo';
+        }
+      }
+      result.push({ label, url });
+    });
+    return result;
+  };
+
+  if (addAltUrlBtn) {
+    addAltUrlBtn.addEventListener('click', () => addAltUrlRow('', ''));
+  }
+
   const clearForm = () => {
     entryIdInput.value = '';
     titleInput.value = '';
@@ -929,6 +1050,8 @@
     if (tagsInput) tagsInput.value = '';
     coverUrlInput.value = '';
     notesInput.value = '';
+    if (releaseDayInput) releaseDayInput.value = '';
+    renderAltUrlsEditor([]);
     setRatingUI(0);
     saveBtn.textContent = 'Salvar Leitura';
     updateCoverPreview('');
@@ -948,6 +1071,11 @@
     if (tagsInput) tagsInput.value = item.tags || '';
     coverUrlInput.value = item.coverUrl || '';
     notesInput.value = item.notes || '';
+    if (releaseDayInput) {
+      releaseDayInput.value =
+        item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '';
+    }
+    renderAltUrlsEditor(Array.isArray(item.altUrls) ? item.altUrls : []);
     setRatingUI(item.rating || 0);
     saveBtn.textContent = item.id ? 'Atualizar Leitura' : 'Salvar Leitura';
     updateCoverPreview(item.coverUrl || '');
@@ -1250,6 +1378,8 @@
       tags: tagsInput ? tagsInput.value.trim() : '',
       coverUrl: coverUrlInput.value.trim(),
       notes: notesInput.value.trim(),
+      releaseDay: releaseDayInput ? releaseDayInput.value : '',
+      altUrls: getAltUrlsFromEditor(),
       rating: currentRating,
       isFavorite: Boolean(matchedExisting?.isFavorite),
       history: nextHistory,
@@ -1307,8 +1437,10 @@
     const fTag = filterTag ? filterTag.value : '';
     const sortMode = sortBy.value;
 
+    const todayStr = String(new Date().getDay());
     let filtered = readings.filter((item) => {
       if (filterFavoritesOnly && !item.isFavorite) return false;
+      if (filterTodayOnly && String(item.releaseDay ?? '') !== todayStr) return false;
       if (fType && item.type !== fType) return false;
       if (fStatus && item.status !== fStatus) return false;
       if (fTag) {
@@ -1434,6 +1566,32 @@
         tagPill.className = 'pill pill-tag';
         tagPill.textContent = tag;
         metaDiv.appendChild(tagPill);
+      }
+
+      const dayStr = item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '';
+      if (dayStr !== '') {
+        const dayInfo = globalThis.ReadingExtras?.RELEASE_DAYS?.find((d) => d.value === dayStr);
+        if (dayInfo) {
+          const dayPill = document.createElement('span');
+          dayPill.className = 'pill pill-day';
+          dayPill.textContent = `📅 ${dayInfo.short}`;
+          dayPill.title = `Lança: ${dayInfo.label}`;
+          metaDiv.appendChild(dayPill);
+        }
+      }
+
+      if (Array.isArray(item.altUrls) && item.altUrls.length > 0) {
+        for (const alt of item.altUrls) {
+          if (!alt?.url) continue;
+          const altLink = document.createElement('a');
+          altLink.className = 'pill pill-alt-link';
+          altLink.href = alt.url;
+          altLink.target = '_blank';
+          altLink.rel = 'noopener noreferrer';
+          altLink.textContent = `🔗 ${alt.label || 'Fonte'}`;
+          altLink.title = alt.url;
+          metaDiv.appendChild(altLink);
+        }
       }
 
       if (item.latestChapter) {
@@ -1671,6 +1829,15 @@
       filterFavoritesOnly = !filterFavoritesOnly;
       filterFavoriteBtn.classList.toggle('active', filterFavoritesOnly);
       filterFavoriteBtn.setAttribute('aria-pressed', String(filterFavoritesOnly));
+      renderList();
+    });
+  }
+
+  if (filterTodayBtn) {
+    filterTodayBtn.addEventListener('click', () => {
+      filterTodayOnly = !filterTodayOnly;
+      filterTodayBtn.classList.toggle('active', filterTodayOnly);
+      filterTodayBtn.setAttribute('aria-pressed', String(filterTodayOnly));
       renderList();
     });
   }
@@ -2276,6 +2443,9 @@
         tags: String(item.tags || ''),
         coverUrl: String(item.coverUrl || ''),
         notes: String(item.notes || ''),
+        releaseDay:
+          item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '',
+        altUrls: Array.isArray(item.altUrls) ? item.altUrls : [],
         rating: Math.max(0, Math.min(5, Number(item.rating) || 0)),
         isFavorite: existing ? Boolean(existing.isFavorite) : Boolean(item.isFavorite),
         history: Array.isArray(existing?.history) && existing.history.length

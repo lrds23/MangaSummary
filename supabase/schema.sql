@@ -17,6 +17,8 @@ create table if not exists public.readings (
   notes text not null default '',
   tags text not null default '',
   rating integer not null default 0,
+  release_day text not null default '',
+  alt_urls jsonb not null default '[]'::jsonb,
   is_favorite boolean not null default false,
   history jsonb not null default '[]'::jsonb,
   created_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
@@ -25,6 +27,8 @@ create table if not exists public.readings (
 
 alter table public.readings add column if not exists tags text not null default '';
 alter table public.readings add column if not exists rating integer not null default 0;
+alter table public.readings add column if not exists release_day text not null default '';
+alter table public.readings add column if not exists alt_urls jsonb not null default '[]'::jsonb;
 alter table public.readings add column if not exists is_favorite boolean not null default false;
 alter table public.readings add column if not exists history jsonb not null default '[]'::jsonb;
 

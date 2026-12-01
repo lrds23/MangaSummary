@@ -181,6 +181,24 @@
               <textarea id="notesInput" rows="2" placeholder="Anotações pessoais..."></textarea>
             </div>
             <div class="field">
+              <label for="releaseDayInput">Dia de Lançamento</label>
+              <select id="releaseDayInput">
+                <option value="">Nenhum</option>
+                <option value="0">Domingo</option>
+                <option value="1">Segunda-feira</option>
+                <option value="2">Terça-feira</option>
+                <option value="3">Quarta-feira</option>
+                <option value="4">Quinta-feira</option>
+                <option value="5">Sexta-feira</option>
+                <option value="6">Sábado</option>
+              </select>
+            </div>
+            <div class="field" id="altUrlsSection">
+              <label>Fontes Alternativas</label>
+              <div id="altUrlsList" class="alt-urls-list"></div>
+              <button type="button" id="addAltUrlBtn" class="mini-btn alt-add-btn">+ Adicionar fonte</button>
+            </div>
+            <div class="field">
               <label>Avaliação</label>
               <div id="ratingPicker" class="rating-picker" role="group" aria-label="Avaliação de 1 a 5 estrelas">
                 <button type="button" class="star-btn" data-value="1" title="1 estrela">★</button>
@@ -235,6 +253,7 @@
         </div>
         <div class="filter-quick-row">
           <button type="button" id="filterFavoriteBtn" class="filter-chip" aria-pressed="false">⭐ Só favoritos</button>
+          <button type="button" id="filterTodayBtn" class="filter-chip" aria-pressed="false">📅 Hoje</button>
           <button type="button" id="toggleStatsBtn" class="filter-chip" aria-expanded="false">📊 Resumo</button>
           <button type="button" id="checkChaptersBtn" class="filter-chip" title="Verificar novos capítulos">🔄 Verificar novos</button>
         </div>
@@ -392,6 +411,14 @@
           <summary>Backups automáticos (<span id="backupsCount">0</span>)</summary>
           <div class="extra-body">
             <div id="autoBackupsList" class="auto-domains-list"></div>
+          </div>
+        </details>
+
+        <details class="extra-details" id="duplicatesDetails">
+          <summary>Mesclar duplicatas</summary>
+          <div class="extra-body">
+            <button type="button" id="scanDuplicatesBtn" class="btn btn-secondary">🔍 Buscar obras parecidas</button>
+            <div id="duplicatesList" class="auto-domains-list"></div>
           </div>
         </details>
 

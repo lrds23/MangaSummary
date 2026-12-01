@@ -127,6 +127,8 @@ const pushItemToSupabase = async (item) => {
       notes: item.notes || '',
       tags: item.tags || '',
       rating: Number(item.rating) || 0,
+      release_day: item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '',
+      alt_urls: Array.isArray(item.altUrls) ? item.altUrls : [],
       is_favorite: Boolean(item.isFavorite),
       history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
       created_at: item.createdAt || Date.now(),
@@ -1078,6 +1080,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             genres: d.genres || '',
             coverUrl: d.coverUrl || '',
             notes: '',
+            releaseDay: '',
+            altUrls: [],
             rating: 0,
             isFavorite: false,
             history:

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Leituras & Capítulos — Mangá e HQ Tracker",
   "short_name": "Leituras HQ",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Guarde links, capítulos e metadados (tipo, publicadora, autor, gêneros) de mangás, manhwas, manhuas e HQs extraindo automaticamente os dados do site.",
   "permissions": [
     "storage",

@@ -68,6 +68,7 @@
         <button type="button" class="chip" data-status="Planejando">Planejando</button>
         <button type="button" class="chip" data-status="Em Pausa">Em Pausa</button>
         <button type="button" class="chip" id="filterFavChip">⭐ Favoritos</button>
+        <button type="button" class="chip" id="filterTodayChip">📅 Hoje</button>
         <button type="button" class="chip" id="toggleStatsBtn" title="Estatísticas">📊</button>
       </div>
       <div class="filter-row">
@@ -222,6 +223,14 @@
               </div>
             </div>
           </div>
+
+          <details class="extra-details" id="duplicatesDetails">
+            <summary>Mesclar duplicatas</summary>
+            <div class="extra-body">
+              <button type="button" id="scanDuplicatesBtn" class="btn btn-secondary">🔍 Buscar obras parecidas</button>
+              <div id="duplicatesList" class="auto-domains-list"></div>
+            </div>
+          </details>
 
           <details class="extra-details" id="autoBackupsDetails">
             <summary>Backups automáticos (<span id="backupsCount">0</span>)</summary>
@@ -380,6 +389,24 @@
         <div class="field">
           <label for="tagsInput">Tags / Coleções</label>
           <input id="tagsInput" type="text" placeholder="Ex: Top 10, Fim de semana..." />
+        </div>
+        <div class="field">
+          <label for="releaseDayInput">Dia de Lançamento</label>
+          <select id="releaseDayInput">
+            <option value="">Nenhum</option>
+            <option value="0">Domingo</option>
+            <option value="1">Segunda-feira</option>
+            <option value="2">Terça-feira</option>
+            <option value="3">Quarta-feira</option>
+            <option value="4">Quinta-feira</option>
+            <option value="5">Sexta-feira</option>
+            <option value="6">Sábado</option>
+          </select>
+        </div>
+        <div class="field" id="altUrlsSection">
+          <label>Fontes Alternativas</label>
+          <div id="altUrlsList" class="alt-urls-list"></div>
+          <button type="button" id="addAltUrlBtn" class="btn btn-secondary btn-sm">+ Adicionar fonte</button>
         </div>
         <div class="field">
           <label for="coverUrlInput">URL da Capa</label>
