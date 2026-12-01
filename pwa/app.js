@@ -351,6 +351,10 @@
     for (const item of filtered) {
       const card = document.createElement('article');
       card.className = 'card';
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('a, button, input, .card-actions')) return;
+        if (item.url) window.open(item.url, '_blank', 'noopener');
+      });
 
       const coverDiv = document.createElement('div');
       coverDiv.className = 'card-cover';
@@ -703,6 +707,10 @@
 
       const card = document.createElement('article');
       card.className = 'g-card';
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('a, button')) return;
+        window.open(targetUrl, '_blank', 'noopener');
+      });
 
       const siteLine = document.createElement('div');
       siteLine.className = 'g-card-site';

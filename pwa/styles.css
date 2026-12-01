@@ -207,6 +207,13 @@ textarea:focus {
   border-radius: var(--radius);
   padding: 10px;
   align-items: center;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.card:hover {
+  border-color: var(--accent);
+  background: #191d28;
 }
 
 .card-cover {
@@ -666,11 +673,13 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  transition: border-color 0.15s;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
 }
 
 .g-card:hover {
   border-color: var(--accent);
+  background: #191d28;
 }
 
 .g-card-site {
