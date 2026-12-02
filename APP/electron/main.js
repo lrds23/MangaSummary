@@ -1,0 +1,201 @@
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const DIST_DIR = path.join(__dirname, '..', 'dist');
+const PREFERRED_PORT = 48723;
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2'
+};
+
+let server = null;
+let serverPort = PREFERRED_PORT;
+let pendingOAuthResolve = null;
+let pendingOAuthReject = null;
+
+function createLocalServer() {
+  return new Promise((resolve, reject) => {
+    const srv = http.createServer((req, res) => {
+      const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${serverPort}`);
+
+      if (reqUrl.pathname === '/auth/callback') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Login Leituras HQ</title></head>
+<body style="font-family:sans-serif;background:#0f1117;color:#eef1f7;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
+  <div style="text-align:center;max-width:360px;padding:24px;background:#181b24;border:1px solid #2e3446;border-radius:12px">
+    <h2 style="margin-top:0">Concluindo login...</h2>
+    <p id="msg">Aguarde um instante.</p>
+  </div>
+  <script>
+    (async () => {
+      try {
+        const hash = window.location.hash || '';
+        const query = window.location.search || '';
+        await fetch('/auth/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hash, query })
+        });
+        document.getElementById('msg').textContent = 'Login concluído! Você já pode voltar para o app Leituras HQ e fechar esta aba.';
+        setTimeout(() => window.close(), 1200);
+      } catch (err) {
+        document.getElementById('msg').textContent = 'Erro ao enviar sessão: ' + err.message;
+      }
+    })();
+  </script>
+</body>
+</html>`);
+        return;
+      }
+
+      if (reqUrl.pathname === '/auth/token' && req.method === 'POST') {
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', () => {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end('{"ok":true}');
+          try {
+            const parsed = JSON.parse(body || '{}');
+            if (pendingOAuthResolve) {
+              const fn = pendingOAuthResolve;
+              pendingOAuthResolve = null;
+              pendingOAuthReject = null;
+              fn(parsed.hash || parsed.query || '');
+            }
+          } catch (e) {
+            if (pendingOAuthReject) {
+              const fn = pendingOAuthReject;
+              pendingOAuthResolve = null;
+              pendingOAuthReject = null;
+              fn(e);
+            }
+          }
+        });
+        return;
+      }
+
+      // Serve exported Expo Web build from APP/dist
+      let relPath = decodeURIComponent(reqUrl.pathname);
+      if (relPath === '/') relPath = '/index.html';
+      const filePath = path.join(DIST_DIR, relPath);
+      const safePath = filePath.startsWith(DIST_DIR) ? filePath : path.join(DIST_DIR, 'index.html');
+
+      const target = fs.existsSync(safePath) && fs.statSync(safePath).isFile()
+        ? safePath
+        : path.join(DIST_DIR, 'index.html');
+
+      if (!fs.existsSync(target)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Build web não encontrado. Execute "npm run build:web" dentro da pasta APP.');
+        return;
+      }
+
+      const ext = path.extname(target).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      fs.createReadStream(target).pipe(res);
+    });
+
+    srv.on('error', () => {
+      srv.listen(0, '127.0.0.1', () => {
+        serverPort = srv.address().port;
+        resolve(srv);
+      });
+    });
+
+    srv.listen(PREFERRED_PORT, '127.0.0.1', () => {
+      serverPort = srv.address().port;
+      resolve(srv);
+    });
+  });
+}
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1120,
+    height: 760,
+    minWidth: 380,
+    minHeight: 580,
+    title: 'Leituras HQ',
+    backgroundColor: '#0f1117',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  win.setMenuBarVisibility(false);
+  win.loadURL(`http://127.0.0.1:${serverPort}/`);
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+ipcMain.handle('open-external', async (_event, url) => {
+  if (url && /^https?:\/\//i.test(url)) {
+    await shell.openExternal(url);
+  }
+});
+
+ipcMain.handle('google-oauth', async (_event, supabaseUrl) => {
+  const cleanUrl = String(supabaseUrl || '').replace(/\/+$/, '');
+  if (!cleanUrl) throw new Error('URL do Supabase não configurada.');
+  const redirectTo = `http://127.0.0.1:${serverPort}/auth/callback`;
+  const authUrl = `${cleanUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+
+  return new Promise((resolve, reject) => {
+    if (pendingOAuthReject) {
+      pendingOAuthReject(new Error('Novo login iniciado.'));
+    }
+    pendingOAuthResolve = resolve;
+    pendingOAuthReject = reject;
+
+    shell.openExternal(authUrl).catch((err) => {
+      pendingOAuthResolve = null;
+      pendingOAuthReject = null;
+      reject(err);
+    });
+
+    setTimeout(() => {
+      if (pendingOAuthReject) {
+        const fn = pendingOAuthReject;
+        pendingOAuthResolve = null;
+        pendingOAuthReject = null;
+        fn(new Error('Tempo limite do login Google expirado.'));
+      }
+    }, 180000);
+  });
+});
+
+app.whenReady().then(async () => {
+  server = await createLocalServer();
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (server) {
+    server.close();
+    server = null;
+  }
+  if (process.platform !== 'darwin') app.quit();
+});

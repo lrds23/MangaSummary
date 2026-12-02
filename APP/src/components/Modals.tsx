@@ -1,0 +1,1811 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { PALETTES, READING_STATUSES, READING_TYPES, RELEASE_DAYS } from '../config';
+import {
+  computeStats,
+  fetchMetadataByTitle,
+  incrementChapterString,
+  normalizeText,
+  parseChapterNum,
+} from '../helpers';
+import type {
+  AppNotification,
+  PaletteKey,
+  Reading,
+  SupabaseConfig,
+  SupabaseSession,
+  ThemeColors,
+  ThemeMode,
+} from '../types';
+
+function openExternalUrl(url?: string, onOpenUrl?: (url: string) => void) {
+  const clean = String(url || '').trim();
+  if (!clean) return;
+  if (onOpenUrl) {
+    onOpenUrl(clean);
+    return;
+  }
+  Linking.openURL(clean).catch(() => {});
+}
+
+function formatDateTime(ts?: number): string {
+  if (!ts || !Number.isFinite(ts)) return '';
+  const d = new Date(ts);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yy = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yy} ${hh}:${min}`;
+}
+
+interface ModalShellProps {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  colors: ThemeColors;
+  headerRight?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+function ModalShell({
+  visible,
+  onClose,
+  title,
+  colors,
+  headerRight,
+  children,
+}: ModalShellProps) {
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <View
+          style={[
+            styles.sheet,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+              {title}
+            </Text>
+            <View style={styles.headerActions}>
+              {headerRight}
+              <TouchableOpacity
+                onPress={onClose}
+                style={[styles.iconBtn, { backgroundColor: colors.surfaceAlt }]}
+                accessibilityLabel="Fechar"
+              >
+                <Text style={[styles.iconBtnText, { color: colors.textMuted }]}>✕</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+          {children}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+// ============================================================================
+// 1. ReadingFormModal
+// ============================================================================
+
+export interface ReadingFormData {
+  title: string;
+  chapter: string;
+  type: string;
+  status: string;
+  url: string;
+  publisher: string;
+  author: string;
+  genres: string;
+  tags: string;
+  coverUrl: string;
+  releaseDay: string;
+  rating: number;
+  notes: string;
+  relatedIds: string[];
+}
+
+export interface ReadingFormModalProps {
+  visible: boolean;
+  onClose: () => void;
+  onSave: (data: ReadingFormData) => void;
+  editing?: Reading | null;
+  allReadings: Reading[];
+  colors: ThemeColors;
+}
+
+export function ReadingFormModal({
+  visible,
+  onClose,
+  onSave,
+  editing,
+  allReadings,
+  colors,
+}: ReadingFormModalProps) {
+  const [title, setTitle] = useState('');
+  const [chapter, setChapter] = useState('0');
+  const [type, setType] = useState<string>('Mangá');
+  const [typeTouched, setTypeTouched] = useState(false);
+  const [status, setStatus] = useState<string>('Lendo');
+  const [url, setUrl] = useState('');
+  const [publisher, setPublisher] = useState('');
+  const [author, setAuthor] = useState('');
+  const [genres, setGenres] = useState('');
+  const [tags, setTags] = useState('');
+  const [coverUrl, setCoverUrl] = useState('');
+  const [releaseDay, setReleaseDay] = useState('');
+  const [rating, setRating] = useState(0);
+  const [notes, setNotes] = useState('');
+  const [relatedIds, setRelatedIds] = useState<string[]>([]);
+  const [relatedQuery, setRelatedQuery] = useState('');
+  const [fetchingMeta, setFetchingMeta] = useState(false);
+  const [metaMessage, setMetaMessage] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!visible) return;
+    if (editing) {
+      setTitle(editing.title || '');
+      setChapter(String(editing.chapter ?? '0'));
+      setType(editing.type || 'Mangá');
+      setTypeTouched(Boolean(editing.type));
+      setStatus(editing.status || 'Lendo');
+      setUrl(editing.url || '');
+      setPublisher(editing.publisher || '');
+      setAuthor(editing.author || '');
+      setGenres(editing.genres || '');
+      setTags(editing.tags || '');
+      setCoverUrl(editing.coverUrl || '');
+      setReleaseDay(editing.releaseDay ?? '');
+      setRating(Number(editing.rating) || 0);
+      setNotes(editing.notes || '');
+      setRelatedIds(Array.isArray(editing.relatedIds) ? editing.relatedIds : []);
+    } else {
+      setTitle('');
+      setChapter('0');
+      setType('Mangá');
+      setTypeTouched(false);
+      setStatus('Lendo');
+      setUrl('');
+      setPublisher('');
+      setAuthor('');
+      setGenres('');
+      setTags('');
+      setCoverUrl('');
+      setReleaseDay('');
+      setRating(0);
+      setNotes('');
+      setRelatedIds([]);
+    }
+    setRelatedQuery('');
+    setMetaMessage('');
+    setError('');
+    setFetchingMeta(false);
+  }, [visible, editing]);
+
+  const handleDecrementChapter = () => {
+    const num = parseChapterNum(chapter);
+    if (!Number.isFinite(num) || num <= 0) {
+      setChapter('0');
+      return;
+    }
+    const next = Math.max(0, Math.floor(num) - 1);
+    setChapter(String(next));
+  };
+
+  const handleIncrementChapter = () => {
+    setChapter((prev) => incrementChapterString(prev));
+  };
+
+  const handleFetchMetadata = async () => {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      setMetaMessage('Informe o título antes de buscar dados.');
+      return;
+    }
+    setFetchingMeta(true);
+    setMetaMessage('');
+    try {
+      const meta = await fetchMetadataByTitle(cleanTitle, url.trim());
+      if (!meta) {
+        setMetaMessage('Nenhum dado encontrado para este título.');
+        return;
+      }
+      let filledCount = 0;
+      if (!coverUrl.trim() && meta.coverUrl) {
+        setCoverUrl(meta.coverUrl);
+        filledCount++;
+      }
+      if (!author.trim() && meta.author) {
+        setAuthor(meta.author);
+        filledCount++;
+      }
+      if (!genres.trim() && meta.genres) {
+        setGenres(meta.genres);
+        filledCount++;
+      }
+      if ((!type.trim() || (!editing && !typeTouched)) && meta.type) {
+        setType(meta.type);
+        filledCount++;
+      }
+      setMetaMessage(
+        filledCount > 0
+          ? `Preenchido(s) ${filledCount} campo(s) vazio(s) via ${meta.publisher || 'busca'}.`
+          : 'Campos já preenchidos; nada alterado.'
+      );
+    } catch {
+      setMetaMessage('Erro ao buscar metadados.');
+    } finally {
+      setFetchingMeta(false);
+    }
+  };
+
+  const toggleRelatedId = (id: string) => {
+    setRelatedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const availableRelated = useMemo(() => {
+    const normQ = normalizeText(relatedQuery);
+    return allReadings
+      .filter((r) => r.id !== editing?.id)
+      .filter((r) => !normQ || normalizeText(r.title).includes(normQ));
+  }, [allReadings, editing?.id, relatedQuery]);
+
+  const handleSubmit = () => {
+    if (!title.trim()) {
+      setError('O título é obrigatório.');
+      return;
+    }
+    onSave({
+      title: title.trim(),
+      chapter: chapter.trim() || '0',
+      type: type || 'Mangá',
+      status: status || 'Lendo',
+      url: url.trim(),
+      publisher: publisher.trim(),
+      author: author.trim(),
+      genres: genres.trim(),
+      tags: tags.trim(),
+      coverUrl: coverUrl.trim(),
+      releaseDay,
+      rating,
+      notes: notes.trim(),
+      relatedIds,
+    });
+  };
+
+  const inputStyle = [
+    styles.input,
+    {
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
+      color: colors.text,
+    },
+  ];
+
+  return (
+    <ModalShell
+      visible={visible}
+      onClose={onClose}
+      title={editing ? 'Editar Leitura' : 'Nova Leitura'}
+      colors={colors}
+    >
+      <ScrollView
+        style={styles.body}
+        contentContainerStyle={styles.bodyContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {error ? (
+          <View style={[styles.alertBox, { backgroundColor: colors.danger + '22', borderColor: colors.danger }]}>
+            <Text style={{ color: colors.danger, fontSize: 13, fontWeight: '600' }}>{error}</Text>
+          </View>
+        ) : null}
+
+        <View style={styles.labelRow}>
+          <Text style={[styles.label, { color: colors.textMuted }]}>Título *</Text>
+          <TouchableOpacity
+            onPress={handleFetchMetadata}
+            disabled={fetchingMeta}
+            style={[
+              styles.metaBtn,
+              {
+                backgroundColor: colors.accent + '22',
+                borderColor: colors.accent,
+                opacity: fetchingMeta ? 0.6 : 1,
+              },
+            ]}
+          >
+            {fetchingMeta ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <Text style={[styles.metaBtnText, { color: colors.accent }]}>✨ Buscar dados</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+        <TextInput
+          value={title}
+          onChangeText={(v: string) => {
+            setTitle(v);
+            if (error) setError('');
+          }}
+          placeholder="Ex: Solo Leveling"
+          placeholderTextColor={colors.textMuted}
+          style={inputStyle}
+        />
+        {metaMessage ? (
+          <Text style={[styles.helperText, { color: colors.textMuted }]}>{metaMessage}</Text>
+        ) : null}
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Capítulo Atual</Text>
+        <View style={styles.chapterRow}>
+          <TouchableOpacity
+            onPress={handleDecrementChapter}
+            style={[
+              styles.stepBtn,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.stepBtnText, { color: colors.text }]}>-1</Text>
+          </TouchableOpacity>
+          <TextInput
+            value={chapter}
+            onChangeText={setChapter}
+            keyboardType="numeric"
+            placeholder="0"
+            placeholderTextColor={colors.textMuted}
+            style={[...inputStyle, styles.chapterInput]}
+          />
+          <TouchableOpacity
+            onPress={handleIncrementChapter}
+            style={[
+              styles.stepBtn,
+              { backgroundColor: colors.accent, borderColor: colors.accent },
+            ]}
+          >
+            <Text style={[styles.stepBtnText, { color: colors.accentText }]}>+1</Text>
+          </TouchableOpacity>
+        </View>
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Tipo</Text>
+        <View style={styles.chipsWrap}>
+          {READING_TYPES.map((item) => {
+            const active = type === item;
+            return (
+              <TouchableOpacity
+                key={item}
+                onPress={() => {
+                  setType(item);
+                  setTypeTouched(true);
+                }}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                    borderColor: active ? colors.accent : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: active ? colors.accentText : colors.text },
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Status</Text>
+        <View style={styles.chipsWrap}>
+          {READING_STATUSES.map((item) => {
+            const active = status === item;
+            return (
+              <TouchableOpacity
+                key={item}
+                onPress={() => setStatus(item)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                    borderColor: active ? colors.accent : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: active ? colors.accentText : colors.text },
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>URL da Leitura</Text>
+        <TextInput
+          value={url}
+          onChangeText={setUrl}
+          placeholder="https://..."
+          placeholderTextColor={colors.textMuted}
+          autoCapitalize="none"
+          keyboardType="url"
+          style={inputStyle}
+        />
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>URL da Capa</Text>
+        <View style={styles.coverRow}>
+          <TextInput
+            value={coverUrl}
+            onChangeText={setCoverUrl}
+            placeholder="https://.../cover.jpg"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            keyboardType="url"
+            style={[...inputStyle, styles.flex1]}
+          />
+          {coverUrl.trim() ? (
+            <Image
+              source={{ uri: coverUrl.trim() }}
+              style={[styles.coverPreview, { borderColor: colors.border }]}
+              resizeMode="cover"
+            />
+          ) : null}
+        </View>
+
+        <View style={styles.twoCol}>
+          <View style={styles.flex1}>
+            <Text style={[styles.label, { color: colors.textMuted }]}>Autor</Text>
+            <TextInput
+              value={author}
+              onChangeText={setAuthor}
+              placeholder="Autor / Artista"
+              placeholderTextColor={colors.textMuted}
+              style={inputStyle}
+            />
+          </View>
+          <View style={styles.flex1}>
+            <Text style={[styles.label, { color: colors.textMuted }]}>Editora / Scan</Text>
+            <TextInput
+              value={publisher}
+              onChangeText={setPublisher}
+              placeholder="Ex: Webtoon, Asura"
+              placeholderTextColor={colors.textMuted}
+              style={inputStyle}
+            />
+          </View>
+        </View>
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Gêneros</Text>
+        <TextInput
+          value={genres}
+          onChangeText={setGenres}
+          placeholder="Ação, Fantasia, Aventura"
+          placeholderTextColor={colors.textMuted}
+          style={inputStyle}
+        />
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Tags</Text>
+        <TextInput
+          value={tags}
+          onChangeText={setTags}
+          placeholder="favorito, semanal, colorido"
+          placeholderTextColor={colors.textMuted}
+          style={inputStyle}
+        />
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Dia de Lançamento</Text>
+        <View style={styles.chipsWrap}>
+          <TouchableOpacity
+            onPress={() => setReleaseDay('')}
+            style={[
+              styles.chip,
+              {
+                backgroundColor: releaseDay === '' ? colors.accent : colors.surfaceAlt,
+                borderColor: releaseDay === '' ? colors.accent : colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.chipText,
+                { color: releaseDay === '' ? colors.accentText : colors.text },
+              ]}
+            >
+              Nenhum
+            </Text>
+          </TouchableOpacity>
+          {RELEASE_DAYS.map((d) => {
+            const active = releaseDay === d.value;
+            return (
+              <TouchableOpacity
+                key={d.value}
+                onPress={() => setReleaseDay(d.value)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                    borderColor: active ? colors.accent : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: active ? colors.accentText : colors.text },
+                  ]}
+                >
+                  {d.short}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Avaliação</Text>
+        <View style={styles.starsRow}>
+          {[1, 2, 3, 4, 5].map((star) => {
+            const active = star <= rating;
+            return (
+              <TouchableOpacity
+                key={star}
+                onPress={() => setRating(rating === star ? 0 : star)}
+                style={styles.starBtn}
+              >
+                <Text style={{ fontSize: 26, color: active ? colors.warning : colors.border }}>
+                  {active ? '★' : '☆'}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+          {rating > 0 ? (
+            <Text style={[styles.helperText, { color: colors.textMuted, marginLeft: 8 }]}>
+              {rating}/5
+            </Text>
+          ) : null}
+        </View>
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Notas</Text>
+        <TextInput
+          value={notes}
+          onChangeText={setNotes}
+          placeholder="Anotações pessoais..."
+          placeholderTextColor={colors.textMuted}
+          multiline
+          numberOfLines={3}
+          style={[...inputStyle, styles.textArea]}
+        />
+
+        {allReadings.length > 1 ? (
+          <>
+            <Text style={[styles.label, { color: colors.textMuted }]}>
+              Leituras Relacionadas ({relatedIds.length})
+            </Text>
+            <TextInput
+              value={relatedQuery}
+              onChangeText={setRelatedQuery}
+              placeholder="Filtrar leituras para vincular..."
+              placeholderTextColor={colors.textMuted}
+              style={[...inputStyle, { marginBottom: 8 }]}
+            />
+            <View style={styles.chipsWrap}>
+              {availableRelated.slice(0, 20).map((r) => {
+                const selected = relatedIds.includes(r.id);
+                return (
+                  <TouchableOpacity
+                    key={r.id}
+                    onPress={() => toggleRelatedId(r.id)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: selected ? colors.accent : colors.surfaceAlt,
+                        borderColor: selected ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: selected ? colors.accentText : colors.text },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {selected ? '✓ ' : ''}
+                      {r.title}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
+
+        <View style={styles.footerBtns}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={[
+              styles.secondaryBtn,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.btnText, { color: colors.text }]}>Cancelar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleSubmit}
+            style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
+          >
+            <Text style={[styles.btnText, { color: colors.accentText }]}>
+              {editing ? 'Salvar Alterações' : 'Adicionar Leitura'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
+// 2. NotificationsModal
+// ============================================================================
+
+export interface NotificationsModalProps {
+  visible: boolean;
+  onClose: () => void;
+  notifications: AppNotification[];
+  onMarkAllRead: () => void;
+  onToggleRead: (id: string) => void;
+  onDelete: (id: string) => void;
+  onOpenUrl?: (url: string) => void;
+  colors: ThemeColors;
+}
+
+export function NotificationsModal({
+  visible,
+  onClose,
+  notifications,
+  onMarkAllRead,
+  onToggleRead,
+  onDelete,
+  onOpenUrl,
+  colors,
+}: NotificationsModalProps) {
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  return (
+    <ModalShell
+      visible={visible}
+      onClose={onClose}
+      title={`Notificações${unreadCount > 0 ? ` (${unreadCount})` : ''}`}
+      colors={colors}
+      headerRight={
+        notifications.length > 0 ? (
+          <TouchableOpacity
+            onPress={onMarkAllRead}
+            style={[
+              styles.headerActionBtn,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.headerActionText, { color: colors.accent }]}>
+              ✓ Todas lidas
+            </Text>
+          </TouchableOpacity>
+        ) : null
+      }
+    >
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        {notifications.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              Nenhuma notificação no momento.
+            </Text>
+          </View>
+        ) : (
+          notifications.map((notif) => {
+            const hasUrl = Boolean(notif.url && notif.url.trim());
+            const cardStyle = [
+              styles.card,
+              {
+                backgroundColor: notif.isRead ? colors.surfaceAlt : colors.accent + '14',
+                borderColor: notif.isRead ? colors.border : colors.accent,
+              },
+            ];
+            const cardInner = (
+              <>
+                <View style={styles.notifContent}>
+                  <View style={styles.notifHeaderRow}>
+                    <Text
+                      style={[
+                        styles.cardTitle,
+                        { color: colors.text, fontWeight: notif.isRead ? '600' : '700' },
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {!notif.isRead ? '● ' : ''}
+                      {notif.title}
+                    </Text>
+                  </View>
+                  {notif.message ? (
+                    <Text style={[styles.cardSub, { color: colors.textMuted }]}>
+                      {notif.message}
+                    </Text>
+                  ) : null}
+                  <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
+                    {formatDateTime(notif.createdAt)}
+                    {hasUrl ? ' · Toque para abrir' : ''}
+                  </Text>
+                </View>
+
+                <View style={styles.notifActions}>
+                  <TouchableOpacity
+                    onPress={() => onToggleRead(notif.id)}
+                    style={[
+                      styles.smallActionBtn,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                    accessibilityLabel={
+                      notif.isRead ? 'Marcar como não lida' : 'Marcar como lida'
+                    }
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        color: notif.isRead ? colors.textMuted : colors.success,
+                      }}
+                    >
+                      {notif.isRead ? '○' : '✓'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => onDelete(notif.id)}
+                    style={[
+                      styles.smallActionBtn,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                    accessibilityLabel="Excluir notificação"
+                  >
+                    <Text style={{ fontSize: 12, color: colors.danger }}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            );
+
+            if (hasUrl) {
+              return (
+                <TouchableOpacity
+                  key={notif.id}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    if (!notif.isRead) onToggleRead(notif.id);
+                    openExternalUrl(notif.url, onOpenUrl);
+                  }}
+                  style={cardStyle}
+                >
+                  {cardInner}
+                </TouchableOpacity>
+              );
+            }
+
+            return (
+              <View key={notif.id} style={cardStyle}>
+                {cardInner}
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
+// 3. ScheduleModal
+// ============================================================================
+
+export interface ScheduleModalProps {
+  visible: boolean;
+  onClose: () => void;
+  readings: Reading[];
+  onSelectReading: (reading: Reading) => void;
+  colors: ThemeColors;
+}
+
+export function ScheduleModal({
+  visible,
+  onClose,
+  readings,
+  onSelectReading,
+  colors,
+}: ScheduleModalProps) {
+  const todayValue = String(new Date().getDay());
+
+  const grouped = useMemo(() => {
+    const map: Record<string, Reading[]> = {};
+    for (const d of RELEASE_DAYS) map[d.value] = [];
+    for (const r of readings) {
+      const day = String(r.releaseDay ?? '');
+      if (map[day]) map[day].push(r);
+    }
+    return map;
+  }, [readings]);
+
+  return (
+    <ModalShell visible={visible} onClose={onClose} title="Agenda Semanal" colors={colors}>
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        {RELEASE_DAYS.map((day) => {
+          const isToday = day.value === todayValue;
+          const items = grouped[day.value] || [];
+          return (
+            <View
+              key={day.value}
+              style={[
+                styles.daySection,
+                {
+                  backgroundColor: isToday ? colors.accent + '14' : colors.surfaceAlt,
+                  borderColor: isToday ? colors.accent : colors.border,
+                },
+              ]}
+            >
+              <View style={styles.dayHeader}>
+                <Text
+                  style={[
+                    styles.dayTitle,
+                    { color: isToday ? colors.accent : colors.text },
+                  ]}
+                >
+                  {day.label}
+                  {isToday ? ' (Hoje)' : ''}
+                </Text>
+                <Text style={[styles.dayCount, { color: colors.textMuted }]}>
+                  {items.length}
+                </Text>
+              </View>
+
+              {items.length === 0 ? (
+                <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>
+                  Sem lançamentos agendados
+                </Text>
+              ) : (
+                items.map((item) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    onPress={() => onSelectReading(item)}
+                    style={[
+                      styles.scheduleItem,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.scheduleTitle, { color: colors.text }]} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text style={[styles.scheduleMeta, { color: colors.textMuted }]}>
+                      Cap. {item.chapter || '0'} · {item.status || 'Lendo'}
+                    </Text>
+                  </TouchableOpacity>
+                ))
+              )}
+            </View>
+          );
+        })}
+      </ScrollView>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
+// 4. StatsModal
+// ============================================================================
+
+export interface StatsModalProps {
+  visible: boolean;
+  onClose: () => void;
+  readings: Reading[];
+  colors: ThemeColors;
+}
+
+export function StatsModal({ visible, onClose, readings, colors }: StatsModalProps) {
+  const stats = useMemo(() => computeStats(readings), [readings]);
+  const maxDaily = useMemo(
+    () => Math.max(1, ...stats.dailyActivity.map((d) => d.count)),
+    [stats.dailyActivity]
+  );
+
+  const statusEntries = Object.entries(stats.byStatus).sort((a, b) => b[1] - a[1]);
+  const typeEntries = Object.entries(stats.byType).sort((a, b) => b[1] - a[1]);
+
+  return (
+    <ModalShell visible={visible} onClose={onClose} title="Estatísticas" colors={colors}>
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        <View style={styles.kpiGrid}>
+          <View style={[styles.kpiCard, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+            <Text style={[styles.kpiValue, { color: colors.accent }]}>{stats.total}</Text>
+            <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Obras</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+            <Text style={[styles.kpiValue, { color: colors.text }]}>{stats.totalChapters}</Text>
+            <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Capítulos</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+            <Text style={[styles.kpiValue, { color: colors.warning }]}>{stats.favorites}</Text>
+            <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Favoritos</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+            <Text style={[styles.kpiValue, { color: colors.success }]}>{stats.streakDays}d</Text>
+            <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Sequência</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+            <Text style={[styles.kpiValue, { color: colors.text }]}>{stats.chaptersThisWeek}</Text>
+            <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Últimos 7d</Text>
+          </View>
+          <View style={[styles.kpiCard, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+            <Text style={[styles.kpiValue, { color: colors.text }]}>{stats.chaptersThisMonth}</Text>
+            <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>Últimos 30d</Text>
+          </View>
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Atividade (Últimos 14 dias)
+          </Text>
+          <View style={styles.barChart}>
+            {stats.dailyActivity.map((day) => {
+              const heightPct = day.count > 0 ? Math.max(8, Math.round((day.count / maxDaily) * 100)) : 4;
+              return (
+                <View key={day.date} style={styles.barCol}>
+                  <Text style={[styles.barCount, { color: colors.textMuted }]}>
+                    {day.count > 0 ? day.count : ''}
+                  </Text>
+                  <View style={styles.barTrack}>
+                    <View
+                      style={[
+                        styles.barFill,
+                        {
+                          height: `${heightPct}%`,
+                          backgroundColor: day.count > 0 ? colors.accent : colors.border,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={[styles.barLabel, { color: colors.textMuted }]} numberOfLines={1}>
+                    {day.label.slice(0, 2)}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Por Status</Text>
+          {statusEntries.length === 0 ? (
+            <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>Sem dados</Text>
+          ) : (
+            statusEntries.map(([name, count]) => {
+              const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
+              return (
+                <View key={name} style={styles.breakdownRow}>
+                  <View style={styles.breakdownHeader}>
+                    <Text style={[styles.breakdownName, { color: colors.text }]}>{name}</Text>
+                    <Text style={[styles.breakdownCount, { color: colors.textMuted }]}>
+                      {count} ({pct}%)
+                    </Text>
+                  </View>
+                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${pct}%`, backgroundColor: colors.accent },
+                      ]}
+                    />
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Por Tipo</Text>
+          {typeEntries.length === 0 ? (
+            <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>Sem dados</Text>
+          ) : (
+            typeEntries.map(([name, count]) => {
+              const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
+              return (
+                <View key={name} style={styles.breakdownRow}>
+                  <View style={styles.breakdownHeader}>
+                    <Text style={[styles.breakdownName, { color: colors.text }]}>{name}</Text>
+                    <Text style={[styles.breakdownCount, { color: colors.textMuted }]}>
+                      {count} ({pct}%)
+                    </Text>
+                  </View>
+                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${pct}%`, backgroundColor: colors.success },
+                      ]}
+                    />
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </View>
+      </ScrollView>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
+// 5. HistoryModal
+// ============================================================================
+
+export interface HistoryModalProps {
+  visible: boolean;
+  onClose: () => void;
+  readings: Reading[];
+  initialQuery?: string;
+  onOpenUrl?: (url: string) => void;
+  colors: ThemeColors;
+}
+
+export function HistoryModal({
+  visible,
+  onClose,
+  readings,
+  initialQuery = '',
+  onOpenUrl,
+  colors,
+}: HistoryModalProps) {
+  const [query, setQuery] = useState(initialQuery);
+
+  useEffect(() => {
+    if (visible) {
+      setQuery(initialQuery || '');
+    }
+  }, [visible, initialQuery]);
+
+  const entries = useMemo(() => {
+    const all: Array<{
+      key: string;
+      readingTitle: string;
+      chapter: string;
+      url: string;
+      readAt: number;
+    }> = [];
+
+    for (const r of readings) {
+      const hist = Array.isArray(r.history) ? r.history : [];
+      hist.forEach((h, idx) => {
+        all.push({
+          key: `${r.id}_${h.readAt}_${h.chapter}_${idx}`,
+          readingTitle: r.title || 'Sem título',
+          chapter: String(h.chapter || ''),
+          url: h.url || r.url || '',
+          readAt: Number(h.readAt) || 0,
+        });
+      });
+    }
+
+    all.sort((a, b) => b.readAt - a.readAt);
+
+    const normQ = normalizeText(query);
+    if (!normQ) return all;
+    return all.filter(
+      (item) =>
+        normalizeText(item.readingTitle).includes(normQ) ||
+        normalizeText(item.chapter).includes(normQ)
+    );
+  }, [readings, query]);
+
+  return (
+    <ModalShell visible={visible} onClose={onClose} title="Histórico de Leitura" colors={colors}>
+      <View style={styles.searchWrap}>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Buscar por título ou capítulo..."
+          placeholderTextColor={colors.textMuted}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.surfaceAlt,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+        />
+      </View>
+
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        {entries.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              Nenhum registro de histórico encontrado.
+            </Text>
+          </View>
+        ) : (
+          entries.map((entry) => (
+            <View
+              key={entry.key}
+              style={[
+                styles.card,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+              ]}
+            >
+              <View style={styles.notifContent}>
+                <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
+                  {entry.readingTitle}
+                </Text>
+                <Text style={[styles.cardSub, { color: colors.textMuted }]}>
+                  Capítulo {entry.chapter}
+                  {entry.readAt ? ` · ${formatDateTime(entry.readAt)}` : ''}
+                </Text>
+              </View>
+              {entry.url ? (
+                <TouchableOpacity
+                  onPress={() => openExternalUrl(entry.url, onOpenUrl)}
+                  style={[styles.linkBtn, { backgroundColor: colors.accent }]}
+                >
+                  <Text style={[styles.linkBtnText, { color: colors.accentText }]}>Abrir</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ))
+        )}
+      </ScrollView>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
+// 6. SettingsModal
+// ============================================================================
+
+export interface SettingsModalProps {
+  visible: boolean;
+  onClose: () => void;
+  colors: ThemeColors;
+  themeMode: ThemeMode;
+  onToggleThemeMode: () => void;
+  paletteKey: PaletteKey;
+  onSelectPalette: (key: PaletteKey) => void;
+  supabaseConfig: SupabaseConfig;
+  onSaveSupabase: (url: string, anonKey: string) => void;
+  session: SupabaseSession | null;
+  syncing?: boolean;
+  onSignInGoogle: () => void;
+  onSyncNow: () => void;
+  onSignOut: () => void;
+}
+
+export function SettingsModal({
+  visible,
+  onClose,
+  colors,
+  themeMode,
+  onToggleThemeMode,
+  paletteKey,
+  onSelectPalette,
+  supabaseConfig,
+  onSaveSupabase,
+  session,
+  syncing = false,
+  onSignInGoogle,
+  onSyncNow,
+  onSignOut,
+}: SettingsModalProps) {
+  const [sbUrl, setSbUrl] = useState(supabaseConfig.url || '');
+  const [sbKey, setSbKey] = useState(supabaseConfig.anonKey || '');
+  const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    if (visible) {
+      setSbUrl(supabaseConfig.url || '');
+      setSbKey(supabaseConfig.anonKey || '');
+      setSavedMsg('');
+    }
+  }, [visible, supabaseConfig]);
+
+  const handleSaveSupabase = () => {
+    onSaveSupabase(sbUrl.trim(), sbKey.trim());
+    setSavedMsg('Configuração Supabase salva.');
+  };
+
+  const inputStyle = [
+    styles.input,
+    {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      color: colors.text,
+    },
+  ];
+
+  return (
+    <ModalShell visible={visible} onClose={onClose} title="Configurações" colors={colors}>
+      <ScrollView
+        style={styles.body}
+        contentContainerStyle={styles.bodyContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Aparência</Text>
+
+          <View style={styles.themeToggleRow}>
+            <Text style={[styles.labelInline, { color: colors.text }]}>Modo do Tema</Text>
+            <TouchableOpacity
+              onPress={onToggleThemeMode}
+              style={[
+                styles.themeBtn,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.themeBtnText, { color: colors.text }]}>
+                {themeMode === 'dark' ? '🌙 Escuro' : '☀️ Claro'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={[styles.label, { color: colors.textMuted, marginTop: 12 }]}>Paleta de Cores</Text>
+          <View style={styles.chipsWrap}>
+            {(Object.keys(PALETTES) as PaletteKey[]).map((key) => {
+              const pal = PALETTES[key];
+              const active = paletteKey === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  onPress={() => onSelectPalette(key)}
+                  style={[
+                    styles.paletteChip,
+                    {
+                      backgroundColor: active ? pal.accent + '22' : colors.surface,
+                      borderColor: active ? pal.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <View style={[styles.swatch, { backgroundColor: pal.accent }]} />
+                  <Text style={[styles.chipText, { color: colors.text }]}>{pal.name}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Conta e Sincronização</Text>
+          {session ? (
+            <>
+              <Text style={[styles.helperText, { color: colors.textMuted, marginBottom: 10 }]}>
+                Conectado como: {session.user?.email || session.user?.id || 'Usuário'}
+              </Text>
+              <View style={styles.syncBtnsRow}>
+                <TouchableOpacity
+                  onPress={onSyncNow}
+                  disabled={syncing}
+                  style={[
+                    styles.primaryBtn,
+                    { backgroundColor: colors.accent, opacity: syncing ? 0.6 : 1 },
+                  ]}
+                >
+                  {syncing ? (
+                    <ActivityIndicator size="small" color={colors.accentText} />
+                  ) : (
+                    <Text style={[styles.btnText, { color: colors.accentText }]}>
+                      Sincronizar Agora
+                    </Text>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={onSignOut}
+                  style={[
+                    styles.secondaryBtn,
+                    { backgroundColor: colors.surface, borderColor: colors.danger },
+                  ]}
+                >
+                  <Text style={[styles.btnText, { color: colors.danger }]}>Sair</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : (
+            <TouchableOpacity
+              onPress={onSignInGoogle}
+              style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
+            >
+              <Text style={[styles.btnText, { color: colors.accentText }]}>
+                Entrar com Google
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Supabase</Text>
+          <Text style={[styles.label, { color: colors.textMuted }]}>URL do Projeto</Text>
+          <TextInput
+            value={sbUrl}
+            onChangeText={setSbUrl}
+            placeholder="https://xxx.supabase.co"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            keyboardType="url"
+            style={inputStyle}
+          />
+
+          <Text style={[styles.label, { color: colors.textMuted }]}>Anon Key</Text>
+          <TextInput
+            value={sbKey}
+            onChangeText={setSbKey}
+            placeholder="eyJ..."
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            secureTextEntry
+            style={inputStyle}
+          />
+
+          {savedMsg ? (
+            <Text style={[styles.helperText, { color: colors.success, marginTop: 6 }]}>
+              {savedMsg}
+            </Text>
+          ) : null}
+
+          <TouchableOpacity
+            onPress={handleSaveSupabase}
+            style={[styles.primaryBtn, { backgroundColor: colors.accent, marginTop: 12 }]}
+          >
+            <Text style={[styles.btnText, { color: colors.accentText }]}>Salvar Supabase</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
+// Styles
+// ============================================================================
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  sheet: {
+    maxHeight: '90%',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    flex: 1,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerActionBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  headerActionText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  iconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  body: {
+    maxHeight: '100%',
+  },
+  bodyContent: {
+    padding: 16,
+    paddingBottom: 28,
+    gap: 8,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  labelInline: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  helperText: {
+    fontSize: 12,
+    marginTop: 4,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 14,
+  },
+  textArea: {
+    minHeight: 76,
+    textAlignVertical: 'top',
+  },
+  metaBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    minWidth: 110,
+    alignItems: 'center',
+  },
+  metaBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  chapterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  chapterInput: {
+    flex: 1,
+    textAlign: 'center',
+    fontWeight: '700',
+  },
+  stepBtn: {
+    width: 48,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  chipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    maxWidth: '100%',
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  coverRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  coverPreview: {
+    width: 48,
+    height: 66,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  twoCol: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  flex1: {
+    flex: 1,
+  },
+  starsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  starBtn: {
+    paddingRight: 6,
+    paddingVertical: 2,
+  },
+  footerBtns: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 18,
+  },
+  primaryBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  alertBox: {
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  emptyBox: {
+    paddingVertical: 32,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+  },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 10,
+  },
+  notifContent: {
+    flex: 1,
+    gap: 2,
+  },
+  notifHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  cardTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  cardSub: {
+    fontSize: 12,
+  },
+  cardMeta: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  notifActions: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  smallActionBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  daySection: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 8,
+  },
+  dayHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  dayTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  dayCount: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  emptyDayText: {
+    fontSize: 12,
+  },
+  scheduleItem: {
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 2,
+  },
+  scheduleTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  scheduleMeta: {
+    fontSize: 11,
+  },
+  kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  kpiCard: {
+    width: '31%',
+    flexGrow: 1,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  kpiValue: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  kpiLabel: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  sectionBox: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 8,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  barChart: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    height: 110,
+    paddingTop: 12,
+    gap: 3,
+  },
+  barCol: {
+    flex: 1,
+    alignItems: 'center',
+    height: '100%',
+  },
+  barCount: {
+    fontSize: 9,
+    height: 12,
+  },
+  barTrack: {
+    flex: 1,
+    width: '75%',
+    justifyContent: 'flex-end',
+  },
+  barFill: {
+    width: '100%',
+    borderRadius: 3,
+  },
+  barLabel: {
+    fontSize: 9,
+    marginTop: 3,
+  },
+  breakdownRow: {
+    gap: 4,
+  },
+  breakdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  breakdownName: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  breakdownCount: {
+    fontSize: 12,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  searchWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  linkBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  linkBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  themeToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  themeBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  themeBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  paletteChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  swatch: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  syncBtnsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+});
