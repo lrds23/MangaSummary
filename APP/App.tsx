@@ -5,9 +5,7 @@ import {
   FlatList,
   Linking,
   Platform,
-  SafeAreaView,
   ScrollView,
-  StatusBar as RNStatusBar,
   StyleSheet,
   Switch,
   Text,
@@ -17,6 +15,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   DEFAULT_SEARCH_ENGINES,
@@ -1087,16 +1086,17 @@ export default function App() {
   };
 
   return (
-    <SafeAreaView
-      style={[
-        styles.safeArea,
-        {
-          backgroundColor: colors.bg,
-          paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight || 0 : 0,
-        },
-      ]}
-    >
-      <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
+    <SafeAreaProvider>
+      <SafeAreaView
+        edges={['top', 'left', 'right', 'bottom']}
+        style={[
+          styles.safeArea,
+          {
+            backgroundColor: colors.bg,
+          },
+        ]}
+      >
+        <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
 
       <View style={[styles.shell, isWide && styles.shellWide]}>
         {/* Header */}
@@ -1951,7 +1951,8 @@ export default function App() {
         onSyncNow={() => runSync(readings, notifications, searchEngines, false)}
         onSignOut={handleSignOut}
       />
-    </SafeAreaView>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
