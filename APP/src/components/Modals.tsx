@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -15,6 +16,8 @@ import {
   View,
 } from 'react-native';
 import { PALETTES, READING_STATUSES, READING_TYPES, RELEASE_DAYS } from '../config';
+import { clearAppLogs, getAppLogsText, loadAppLogs } from '../logger';
+import { getOAuthRedirectUri } from '../supabase';
 import {
   computeStats,
   fetchMetadataByTitle,
@@ -1227,12 +1230,19 @@ export function SettingsModal({
   const [sbUrl, setSbUrl] = useState(supabaseConfig.url || '');
   const [sbKey, setSbKey] = useState(supabaseConfig.anonKey || '');
   const [savedMsg, setSavedMsg] = useState('');
+  const [logsText, setLogsText] = useState('');
+
+  const refreshLogs = async () => {
+    await loadAppLogs();
+    setLogsText(getAppLogsText());
+  };
 
   useEffect(() => {
     if (visible) {
       setSbUrl(supabaseConfig.url || '');
       setSbKey(supabaseConfig.anonKey || '');
       setSavedMsg('');
+      void refreshLogs();
     }
   }, [visible, supabaseConfig]);
 
@@ -1383,6 +1393,114 @@ export function SettingsModal({
           >
             <Text style={[styles.btnText, { color: colors.accentText }]}>Salvar Supabase</Text>
           </TouchableOpacity>
+
+          <Text style={[styles.label, { color: colors.textMuted, marginTop: 12 }]}>
+            Redirect URI deste dispositivo (liberar no Supabase)
+          </Text>
+          <Text
+            selectable
+            style={[
+              styles.helperText,
+              { color: colors.text, backgroundColor: colors.surface, padding: 8, borderRadius: 6 },
+            ]}
+          >
+            {getOAuthRedirectUri()}
+          </Text>
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 8 }]}>
+            Logs de Diagnóstico
+          </Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6 }}>
+            <TouchableOpacity
+              accessibilityLabel="Copiar logs"
+              onPress={async () => {
+                const text = logsText || getAppLogsText();
+                if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    setSavedMsg('Logs copiados para a área de transferência.');
+                    return;
+                  } catch {
+                    // fallback below
+                  }
+                }
+                await Share.share({ message: text });
+              }}
+              style={[
+                styles.metaBtn,
+                {
+                  width: 34,
+                  height: 30,
+                  paddingHorizontal: 0,
+                  paddingVertical: 0,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderColor: colors.accent,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+            >
+              <Text style={[styles.metaBtnText, { color: colors.accent }]}>📋</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityLabel="Atualizar logs"
+              onPress={() => void refreshLogs()}
+              style={[
+                styles.metaBtn,
+                {
+                  width: 34,
+                  height: 30,
+                  paddingHorizontal: 0,
+                  paddingVertical: 0,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+            >
+              <Text style={[styles.metaBtnText, { color: colors.text }]}>↻</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityLabel="Limpar logs"
+              onPress={async () => {
+                await clearAppLogs();
+                setLogsText(getAppLogsText());
+              }}
+              style={[
+                styles.metaBtn,
+                {
+                  width: 34,
+                  height: 30,
+                  paddingHorizontal: 0,
+                  paddingVertical: 0,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+            >
+              <Text style={[styles.metaBtnText, { color: colors.danger }]}>🗑️</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            style={{
+              maxHeight: 180,
+              marginTop: 8,
+              backgroundColor: colors.surface,
+              borderRadius: 6,
+              padding: 8,
+              borderWidth: 1,
+              borderColor: colors.border,
+            }}
+          >
+            <Text selectable style={{ color: colors.textMuted, fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }}>
+              {logsText || 'Nenhum log registrado ainda.'}
+            </Text>
+          </ScrollView>
         </View>
       </ScrollView>
     </ModalShell>

@@ -59,11 +59,126 @@ function findDesktopBrowserApp() {
   return null;
 }
 
+let pendingAuthTokens = null;
+
+function openInDefaultBrowser(targetUrl) {
+  if (process.platform === 'win32') {
+    spawn('cmd', ['/c', 'start', '', targetUrl], { detached: true, stdio: 'ignore' }).unref();
+  } else if (process.platform === 'darwin') {
+    spawn('open', [targetUrl], { detached: true, stdio: 'ignore' }).unref();
+  } else {
+    spawn('xdg-open', [targetUrl], { detached: true, stdio: 'ignore' }).unref();
+  }
+}
+
 function startStaticServer() {
   return new Promise((resolve) => {
     let port = PREFERRED_PORT;
     const srv = http.createServer(async (req, res) => {
       const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${port}`);
+
+      if (reqUrl.pathname === '/debug-log' && req.method === 'POST') {
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', () => {
+          try {
+            const { line } = JSON.parse(body || '{}');
+            if (line) {
+              const logsDir = path.join(APP_DIR, 'logs');
+              if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
+              fs.appendFileSync(path.join(logsDir, 'app-debug.log'), String(line) + '\n', 'utf8');
+            }
+          } catch {
+            // ignore
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end('{"ok":true}');
+        });
+        return;
+      }
+
+      if (reqUrl.pathname === '/auth/open' && req.method === 'POST') {
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', () => {
+          try {
+            const { authUrl } = JSON.parse(body || '{}');
+            if (authUrl && /^https?:\/\//i.test(authUrl)) {
+              pendingAuthTokens = null;
+              openInDefaultBrowser(authUrl);
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end('{"ok":true}');
+            } else {
+              res.writeHead(400);
+              res.end('{"error":"Invalid authUrl"}');
+            }
+          } catch {
+            res.writeHead(400);
+            res.end('{"error":"Bad request"}');
+          }
+        });
+        return;
+      }
+
+      if (reqUrl.pathname === '/auth/callback') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Login Leituras HQ</title></head>
+<body style="font-family:sans-serif;background:#0f1117;color:#eef1f7;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
+  <div style="text-align:center;max-width:360px;padding:24px;background:#181b24;border:1px solid #2e3446;border-radius:12px">
+    <h2 style="margin-top:0">Concluindo login...</h2>
+    <p id="msg">Aguarde um instante.</p>
+  </div>
+  <script>
+    (async () => {
+      try {
+        const hash = window.location.hash || '';
+        const query = window.location.search || '';
+        await fetch('/auth/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hash, query })
+        });
+        document.getElementById('msg').textContent = 'Login concluído! Você já pode voltar para o app Leituras HQ e fechar esta aba.';
+        setTimeout(() => window.close(), 1200);
+      } catch (err) {
+        document.getElementById('msg').textContent = 'Erro ao enviar sessão: ' + err.message;
+      }
+    })();
+  </script>
+</body>
+</html>`);
+        return;
+      }
+
+      if (reqUrl.pathname === '/auth/token' && req.method === 'POST') {
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            pendingAuthTokens = parsed.hash || parsed.query || '';
+          } catch {
+            pendingAuthTokens = '';
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end('{"ok":true}');
+        });
+        return;
+      }
+
+      if (reqUrl.pathname === '/auth/poll') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (pendingAuthTokens) {
+          const tok = pendingAuthTokens;
+          pendingAuthTokens = null;
+          res.end(JSON.stringify({ ready: true, tokenUrl: tok }));
+        } else {
+          res.end(JSON.stringify({ ready: false }));
+        }
+        return;
+      }
 
       if (reqUrl.pathname === '/img-proxy') {
         const targetUrl = reqUrl.searchParams.get('url') || '';

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Concluindo Login — Leituras HQ</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #eef1f7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: #181b24;
+      border: 1px solid #2e3446;
+      border-radius: 14px;
+      padding: 24px;
+      text-align: center;
+    }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    p { font-size: 14px; color: #9aa4b8; margin: 0 0 18px; line-height: 1.45; }
+    .btn {
+      display: inline-block;
+      background: #7c5cff;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 15px;
+      padding: 12px 20px;
+      border-radius: 10px;
+    }
+    .err { color: #ef4444; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Leituras HQ</h1>
+    <p id="status">Redirecionando de volta para o aplicativo...</p>
+    <a id="openAppBtn" class="btn" href="#">Abrir Leituras HQ</a>
+  </div>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var target = params.get('target') || 'leiturashq://auth';
+      var hash = window.location.hash || '';
+      var statusEl = document.getElementById('status');
+      var btnEl = document.getElementById('openAppBtn');
+
+      if (!hash || hash.indexOf('access_token=') === -1) {
+        var errMsg = params.get('error_description') || params.get('error');
+        if (errMsg) {
+          statusEl.textContent = 'Erro no login: ' + errMsg;
+          statusEl.className = 'err';
+        } else {
+          statusEl.textContent = 'Toque no botão abaixo para voltar ao aplicativo.';
+        }
+      }
+
+      var finalUrl = target + hash;
+      btnEl.href = finalUrl;
+
+      setTimeout(function () {
+        window.location.replace(finalUrl);
+      }, 150);
+    })();
+  </script>
+</body>
+</html>

@@ -2,6 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Linking, Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
+import Constants from 'expo-constants';
+import * as ExpoLinking from 'expo-linking';
+import { addAppLog } from './logger';
+
+WebBrowser.maybeCompleteAuthSession();
 
 // Storage keys matching Extension / PWA
 export const STORAGE_KEYS = {
@@ -322,11 +327,59 @@ async function completeSessionFromUrl(
   return session;
 }
 
+export function getOAuthRedirectUri(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const isLocalDesktop =
+      (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+      window.location.port === '48723';
+    if (isLocalDesktop) {
+      return `${window.location.origin}/auth/callback`;
+    }
+    return window.location.origin + window.location.pathname;
+  }
+
+  // Inside Expo Go, custom schemes (leiturashq://) are not registered by Android/iOS;
+  // we must use the exp://<hostUri>/--/auth URL so Expo Go intercepts the OAuth callback.
+  const c = Constants as unknown as {
+    executionEnvironment?: string;
+    appOwnership?: string | null;
+    linkingUri?: string;
+    expoConfig?: { hostUri?: string };
+    expoGoConfig?: { developer?: unknown; debuggerHost?: string };
+  };
+  const linkingUri = c.linkingUri || '';
+  const hostUri = c.expoConfig?.hostUri || c.expoGoConfig?.debuggerHost || '';
+  const isExpoGo =
+    c.executionEnvironment === 'storeClient' ||
+    c.appOwnership === 'expo' ||
+    Boolean(c.expoGoConfig?.developer) ||
+    /^exp:\/\//i.test(linkingUri);
+
+  if (isExpoGo) {
+    if (hostUri) {
+      const cleanHost = hostUri.split('?')[0].replace(/\/+$/, '');
+      return `exp://${cleanHost}/--/auth`;
+    }
+    if (linkingUri && /^exp:\/\//i.test(linkingUri)) {
+      const base = linkingUri.replace(/\/--(?:\/.*)?$/, '').replace(/\/+$/, '');
+      return `${base}/--/auth`;
+    }
+  }
+
+  const expoUrl = ExpoLinking.createURL('auth');
+  if (expoUrl && /^exp:\/\//i.test(expoUrl)) {
+    return expoUrl;
+  }
+  return AuthSession.makeRedirectUri({ scheme: 'leiturashq', path: 'auth' });
+}
+
 export async function signInWithGoogle(): Promise<SupabaseSession | null> {
   const cfg = await getConfig();
   if (!cfg.isConfigured) {
     throw new Error('Configure a URL e Anon Key do Supabase primeiro.');
   }
+
+  await addAppLog('AUTH', `Iniciando login Google (Platform=${Platform.OS})`);
 
   if (Platform.OS === 'web') {
     const win = window as unknown as {
@@ -339,6 +392,7 @@ export async function signInWithGoogle(): Promise<SupabaseSession | null> {
     if (win.electronAPI?.signInWithGoogle) {
       const redirectTo = window.location.origin + window.location.pathname;
       const authUrl = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+      await addAppLog('AUTH', `Electron redirectTo=${redirectTo}`);
       const result = await win.electronAPI.signInWithGoogle(authUrl);
 
       if (typeof result === 'string') {
@@ -366,23 +420,99 @@ export async function signInWithGoogle(): Promise<SupabaseSession | null> {
       throw new Error('Token não retornado pelo fluxo OAuth do Electron.');
     }
 
+    // Desktop PC Launcher (127.0.0.1:48723): open in user's default browser + poll /auth/poll
+    const isLocalDesktop =
+      (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+      window.location.port === '48723';
+    if (isLocalDesktop) {
+      const redirectTo = `${window.location.origin}/auth/callback`;
+      const authUrl = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+      await addAppLog('AUTH', `PC Launcher redirectTo=${redirectTo}`);
+      const openRes = await fetch('/auth/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ authUrl }),
+      });
+      if (openRes.ok) {
+        const deadline = Date.now() + 180000;
+        while (Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 1000));
+          const pollRes = await fetch('/auth/poll');
+          if (pollRes.ok) {
+            const data = (await pollRes.json()) as { ready?: boolean; tokenUrl?: string };
+            if (data.ready && data.tokenUrl) {
+              await addAppLog('AUTH', `PC poll recebeu token (len=${data.tokenUrl.length})`);
+              return completeSessionFromUrl(cfg, data.tokenUrl);
+            }
+          }
+        }
+        await addAppLog('AUTH', 'PC poll expirou após 180s');
+        throw new Error('Tempo limite do login Google expirado.');
+      }
+    }
+
     // Normal browser: redirect in same window
     const redirectTo = window.location.origin + window.location.pathname;
     const authUrl = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+    await addAppLog('AUTH', `Web redirect redirectTo=${redirectTo}`);
     window.location.href = authUrl;
     return null;
   }
 
-  // Android / iOS: AuthSession + WebBrowser
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'leiturashq' });
-  const authUrl = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectUri)}`;
-  const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+  // Android / iOS: AuthSession + WebBrowser (with Linking fallback for Expo Go)
+  const cDbg = Constants as unknown as {
+    executionEnvironment?: string;
+    appOwnership?: string | null;
+    linkingUri?: string;
+    expoConfig?: { hostUri?: string };
+    expoGoConfig?: { developer?: unknown; debuggerHost?: string };
+  };
+  await addAppLog(
+    'AUTH',
+    `Constants: env=${cDbg.executionEnvironment} own=${cDbg.appOwnership} dev=${Boolean(cDbg.expoGoConfig?.developer)} host=${cDbg.expoConfig?.hostUri || ''} link=${cDbg.linkingUri || ''}`
+  );
+  const redirectUri = getOAuthRedirectUri();
+  const bridgeUrl = `https://lrds23.github.io/MangaSummary/auth-bridge.html?target=${encodeURIComponent(redirectUri)}`;
+  const authUrl = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(bridgeUrl)}`;
+  await addAppLog('AUTH', `Mobile redirectUri=${redirectUri}`);
+  await addAppLog('AUTH', `Mobile bridgeUrl=${bridgeUrl}`);
+  await addAppLog('AUTH', `Abrindo WebBrowser: ${authUrl}`);
 
-  if (result.type !== 'success' || !result.url) {
-    throw new Error('Login cancelado ou não concluído.');
+  let capturedUrl = '';
+  const sub = Linking.addEventListener('url', (event) => {
+    void addAppLog('AUTH', `Linking event url=${event?.url || '(vazio)'}`);
+    if (event?.url && (event.url.includes('access_token=') || event.url.includes('error='))) {
+      capturedUrl = event.url;
+      WebBrowser.dismissBrowser().catch(() => {});
+    }
+  });
+
+  try {
+    const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri, {
+      createTask: false,
+    });
+    await addAppLog(
+      'AUTH',
+      `openAuthSessionAsync retornou type=${result.type} url=${'url' in result && result.url ? result.url.slice(0, 120) : '(sem url)'}`
+    );
+
+    const finalUrl =
+      result.type === 'success' && result.url ? result.url : capturedUrl;
+
+    if (!finalUrl) {
+      await addAppLog('AUTH', 'Falha: finalUrl vazio após retorno do browser');
+      throw new Error(`Login cancelado ou não retornou ao app. Redirect URI usada: ${redirectUri}`);
+    }
+
+    const session = await completeSessionFromUrl(cfg, finalUrl);
+    await addAppLog('AUTH', `Sessão concluída para ${session.user?.email || session.user?.id || 'usuário'}`);
+    return session;
+  } catch (err) {
+    await addAppLog('AUTH', `Erro: ${err instanceof Error ? err.message : String(err)}`);
+    throw err;
+  } finally {
+    sub.remove();
   }
-
-  return completeSessionFromUrl(cfg, result.url);
 }
 
 export async function handleWebOAuthCallback(): Promise<SupabaseSession | null> {
