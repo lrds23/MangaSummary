@@ -2645,6 +2645,98 @@ textarea {
   background: var(--surface);
 }
 
+.quick-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.quick-actions-bar .filter-chip {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.letter-filter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.letter-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.letter-filter-bar.dragging {
+  cursor: grabbing;
+}
+
+.letter-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.letter-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.letter-chip:hover {
+  color: var(--text);
+  background: var(--border);
+}
+
+.letter-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.letter-scroll-btn {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.letter-scroll-btn:hover {
+  color: var(--text);
+  background: var(--border);
+}
+
 .field-label-row {
   display: flex;
   align-items: center;

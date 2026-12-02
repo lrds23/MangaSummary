@@ -50,7 +50,8 @@
     photo: '<path fill-rule="evenodd" d="M1.5 6a2.25 2.25 0 0 1 2.25-2.25h16.5A2.25 2.25 0 0 1 22.5 6v12a2.25 2.25 0 0 1-2.25 2.25H3.75A2.25 2.25 0 0 1 1.5 18V6ZM3 16.06V18c0 .414.336.75.75.75h16.5A.75.75 0 0 0 21 18v-1.94l-2.69-2.689a1.5 1.5 0 0 0-2.12 0l-.88.879.97.97a.75.75 0 1 1-1.06 1.06l-5.16-5.159a1.5 1.5 0 0 0-2.12 0L3 16.061Zm10.125-7.81a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Z" clip-rule="evenodd" />',
     download: '<path fill-rule="evenodd" d="M12 2.25a.75.75 0 0 1 .75.75v11.69l3.22-3.22a.75.75 0 1 1 1.06 1.06l-4.5 4.5a.75.75 0 0 1-1.06 0l-4.5-4.5a.75.75 0 1 1 1.06-1.06l3.22 3.22V3a.75.75 0 0 1 .75-.75Zm-9 13.5a.75.75 0 0 1 .75.75v2.25a1.5 1.5 0 0 0 1.5 1.5h13.5a1.5 1.5 0 0 0 1.5-1.5V16.5a.75.75 0 0 1 1.5 0v2.25a3 3 0 0 1-3 3H5.25a3 3 0 0 1-3-3V16.5a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd" />',
     shieldCheck: '<path fill-rule="evenodd" d="M12.516 2.17a.75.75 0 0 0-1.032 0 11.209 11.209 0 0 1-7.877 3.08.75.75 0 0 0-.722.515A12.74 12.74 0 0 0 2.25 9.75c0 5.942 4.064 10.933 9.563 12.348a.749.749 0 0 0 .374 0c5.499-1.415 9.563-6.406 9.563-12.348 0-1.39-.223-2.73-.635-3.985a.75.75 0 0 0-.722-.516l-.143.001c-2.996 0-5.717-1.17-7.734-3.08Zm3.094 8.016a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z" clip-rule="evenodd" />',
-    checkCircle: '<path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm13.36-1.814a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z" clip-rule="evenodd" />'
+    checkCircle: '<path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm13.36-1.814a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z" clip-rule="evenodd" />',
+    chevronRight: '<path fill-rule="evenodd" d="M16.28 11.47a.75.75 0 0 1 0 1.06l-7.5 7.5a.75.75 0 0 1-1.06-1.06L14.69 12 7.72 5.03a.75.75 0 0 1 1.06-1.06l7.5 7.5Z" clip-rule="evenodd" />'
   };
 
   const heroIcon = (name, size = 16) => {
@@ -201,10 +202,13 @@
   const markAllNotifsReadBtn = $('markAllNotifsReadBtn');
   const notificationsList = $('notificationsList');
   const notificationsEmpty = $('notificationsEmpty');
+  const letterFilterBar = $('letterFilterBar');
+  const letterScrollRightBtn = $('letterScrollRightBtn');
   let batchCandidates = [];
   let filterFavoritesOnly = false;
   let filterTodayOnly = false;
   let filterStalledOnly = false;
+  let filterLetter = '';
   let sortDirection = 'desc';
   let bulkSelectMode = false;
   const selectedReadingIds = new Set();
@@ -1932,6 +1936,8 @@
       filterStalledBtn.classList.remove('active');
       filterStalledBtn.setAttribute('aria-pressed', 'false');
     }
+    filterLetter = '';
+    updateLetterFilterBar();
     renderList();
 
     const targetCard = listContainer?.querySelector(`.card[data-reading-id="${targetId}"]`);
@@ -1953,6 +1959,102 @@
     }
   };
 
+  const updateLetterFilterBar = () => {
+    if (!letterFilterBar) return;
+    const buttons = letterFilterBar.querySelectorAll('.letter-chip');
+    buttons.forEach((btn) => {
+      const val = btn.dataset.letter ?? '';
+      const isActive = val === filterLetter;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    });
+  };
+
+  const initLetterFilterBar = () => {
+    if (!letterFilterBar) return;
+    const letters = ['', '#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+    const frag = document.createDocumentFragment();
+    for (const letter of letters) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'letter-chip';
+      btn.dataset.letter = letter;
+      btn.textContent = letter === '' ? 'Todos' : letter;
+      btn.setAttribute('aria-pressed', String(letter === filterLetter));
+      if (letter === filterLetter) btn.classList.add('active');
+      btn.addEventListener('click', () => {
+        filterLetter = letter;
+        updateLetterFilterBar();
+        renderList();
+      });
+      frag.appendChild(btn);
+    }
+    letterFilterBar.innerHTML = '';
+    letterFilterBar.appendChild(frag);
+  };
+
+  if (letterScrollRightBtn && letterFilterBar) {
+    letterScrollRightBtn.addEventListener('click', () => {
+      letterFilterBar.scrollBy({ left: 140, behavior: 'smooth' });
+    });
+  }
+
+  if (letterFilterBar) {
+    letterFilterBar.addEventListener(
+      'wheel',
+      (e) => {
+        const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+        if (delta !== 0) {
+          e.preventDefault();
+          letterFilterBar.scrollLeft += delta;
+        }
+      },
+      { passive: false }
+    );
+
+    let isDraggingLetters = false;
+    let dragStartX = 0;
+    let dragStartScrollLeft = 0;
+    let didDragLetters = false;
+
+    letterFilterBar.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      isDraggingLetters = true;
+      didDragLetters = false;
+      dragStartX = e.clientX;
+      dragStartScrollLeft = letterFilterBar.scrollLeft;
+      letterFilterBar.classList.add('dragging');
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDraggingLetters) return;
+      const dx = e.clientX - dragStartX;
+      if (Math.abs(dx) > 4) didDragLetters = true;
+      letterFilterBar.scrollLeft = dragStartScrollLeft - dx;
+    });
+
+    const stopDraggingLetters = () => {
+      if (!isDraggingLetters) return;
+      isDraggingLetters = false;
+      letterFilterBar.classList.remove('dragging');
+    };
+
+    window.addEventListener('mouseup', stopDraggingLetters);
+    letterFilterBar.addEventListener(
+      'click',
+      (e) => {
+        if (didDragLetters) {
+          e.preventDefault();
+          e.stopPropagation();
+          didDragLetters = false;
+        }
+      },
+      true
+    );
+  }
+
+  initLetterFilterBar();
+
   const updateActiveFiltersBadge = () => {
     const badge = $('activeFiltersBadge');
     if (!badge) return;
@@ -1965,6 +2067,7 @@
     if (filterFavoritesOnly) count++;
     if (filterTodayOnly) count++;
     if (filterStalledOnly) count++;
+    if (filterLetter) count++;
     badge.textContent = String(count);
     badge.classList.toggle('hidden', count === 0);
   };
@@ -2006,6 +2109,19 @@
       if (fGenre) {
         const itemGenres = parseTags(item.genres).map((g) => g.toLowerCase());
         if (!itemGenres.includes(fGenre.toLowerCase())) return false;
+      }
+      if (filterLetter) {
+        const normFirst = String(item.title || '')
+          .trim()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toUpperCase()
+          .charAt(0);
+        if (filterLetter === '#') {
+          if (normFirst && /[A-Z]/.test(normFirst)) return false;
+        } else if (normFirst !== filterLetter) {
+          return false;
+        }
       }
       if (query) {
         const hay = normalizeText(
@@ -2582,6 +2698,8 @@
         filterStalledBtn.classList.remove('active');
         filterStalledBtn.setAttribute('aria-pressed', 'false');
       }
+      filterLetter = '';
+      updateLetterFilterBar();
       renderList();
     });
   }
@@ -2723,8 +2841,21 @@
             ? `${count} novo(s) capítulo(s) encontrado(s)!`
             : 'Nenhum capítulo novo encontrado.'
         );
-      } catch {
+        await addSystemNotification({
+          type: 'info',
+          title: 'Verificação de capítulos concluída',
+          message:
+            count > 0
+              ? `${count} novo(s) capítulo(s) encontrado(s) durante a verificação.`
+              : 'Nenhum capítulo novo encontrado no momento.'
+        });
+      } catch (err) {
         showToast('Erro ao verificar novos capítulos.');
+        await addSystemNotification({
+          type: 'error',
+          title: 'Erro ao verificar capítulos',
+          message: err?.message || 'Não foi possível verificar novos capítulos.'
+        });
       } finally {
         checkChaptersBtn.disabled = false;
         checkChaptersBtn.innerHTML = origHtml;
@@ -2755,8 +2886,21 @@
             ? `${count} obra(s) atualizada(s)!`
             : 'Nenhuma alteração encontrada.'
         );
-      } catch {
+        await addSystemNotification({
+          type: 'info',
+          title: 'Atualização de dados concluída',
+          message:
+            count > 0
+              ? `${count} obra(s) tiveram metadados atualizados.`
+              : 'Nenhuma alteração de metadados encontrada nas obras.'
+        });
+      } catch (err) {
         showToast('Erro ao atualizar dados das obras.');
+        await addSystemNotification({
+          type: 'error',
+          title: 'Erro ao atualizar dados',
+          message: err?.message || 'Não foi possível atualizar os metadados das obras.'
+        });
       } finally {
         refreshAllMetaBtn.disabled = false;
         refreshAllMetaBtn.innerHTML = origHtml;
@@ -3193,6 +3337,7 @@
       });
 
       const detected = [];
+      const failedTabs = [];
       for (const tab of candidateTabs) {
         try {
           if (globalThis.SiteRules) {
@@ -3213,7 +3358,13 @@
             files: ['extractor.js']
           });
           const data = results && results[0] && results[0].result;
-          if (!data || !data.title || !String(data.title).trim()) continue;
+          if (!data || !data.title || !String(data.title).trim()) {
+            failedTabs.push({
+              url: tab.url,
+              reason: !data ? 'Falha na extração' : 'Título não identificado'
+            });
+            continue;
+          }
 
           let host = '';
           try {
@@ -3259,9 +3410,26 @@
             badgeText,
             badgeClass
           });
-        } catch {
-          // Ignore tabs that fail injection or extraction
+        } catch (tabErr) {
+          failedTabs.push({
+            url: tab.url,
+            reason: tabErr?.message || 'Erro ao injetar script ou extrair dados'
+          });
         }
+      }
+
+      if (failedTabs.length > 0) {
+        const preview = failedTabs
+          .slice(0, 3)
+          .map((f) => `${f.url} (${f.reason})`)
+          .join('; ');
+        const extra = failedTabs.length > 3 ? ` e mais ${failedTabs.length - 3}` : '';
+        await addSystemNotification({
+          type: 'error',
+          title: 'Erro ao capturar aba(s)',
+          message: `${failedTabs.length} aba(s) falharam na extração/injeção: ${preview}${extra}.`,
+          url: failedTabs[0]?.url || ''
+        });
       }
 
       batchCandidates = detected;
@@ -3272,6 +3440,11 @@
         globalThis.AppLogger.logError('popup:openBatchCaptureModal', err);
       }
       showToast('Erro ao escanear abas abertas.');
+      await addSystemNotification({
+        type: 'error',
+        title: 'Erro ao capturar aba(s)',
+        message: err?.message || 'Não foi possível escanear as abas abertas.'
+      });
     } finally {
       batchCaptureBtn.disabled = false;
       batchIco.innerHTML = origHtml;
@@ -3396,6 +3569,11 @@
       chrome.runtime.sendMessage({ type: 'ENRICH_READING', id: newId }).catch(() => {});
     }
     showToast(`Lote concluído: ${addedCount} nova(s), ${updatedCount} atualizada(s).`);
+    await addSystemNotification({
+      type: 'capture',
+      title: 'Captura de abas concluída',
+      message: `${addedCount} nova(s) leitura(s) salva(s) e ${updatedCount} leitura(s) atualizada(s).`
+    });
   };
 
   if (batchToggleAllBtn) {
@@ -3594,6 +3772,28 @@
       'popup:upsertNotification',
       'notifications'
     );
+  };
+
+  const addSystemNotification = async ({ type = 'info', title, message = '', url = '' } = {}) => {
+    const now = Date.now();
+    const notif = {
+      id: generateId(),
+      type,
+      title: title || 'Notificação',
+      message: message || '',
+      url: url || '',
+      isRead: false,
+      createdAt: now,
+      updatedAt: now
+    };
+    notifications = [notif, ...notifications];
+    await saveNotifications();
+    updateNotificationsBadge();
+    if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
+      renderNotifications();
+    }
+    await syncNotificationUpsert(notif);
+    return notif;
   };
 
   const syncNotificationDelete = async (id) => {

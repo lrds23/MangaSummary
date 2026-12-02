@@ -11,6 +11,13 @@ import {
   parseChapterNum,
   parseTags,
 } from '../helpers';
+import {
+  cacheImageInBackground,
+  type CoverStrategy,
+  getCachedStrategy,
+  getCachedWebBlobUrl,
+  recordSuccessfulStrategy,
+} from '../imageCache';
 import type { LayoutPreset, Reading, ThemeColors } from '../types';
 import { AppIcon } from './AppIcon';
 
@@ -42,12 +49,14 @@ export interface ReadingCardProps {
   onDelete: (item: Reading) => void;
   onFilterBy: (kind: FilterKind, value: string) => void;
   onJumpToRelated: (id: string) => void;
+  coverRetryNonce?: number;
+  onRecoverCover?: (item: Reading) => void;
 }
 
 /**
  * Renders a reading entry card with cover, metadata pills, subtitle, chapter actions, and quick tools.
  */
-export function ReadingCard({
+function ReadingCardComponent({
   item,
   colors,
   allReadings,
@@ -64,12 +73,14 @@ export function ReadingCard({
   onDelete,
   onFilterBy,
   onJumpToRelated,
+  coverRetryNonce,
+  onRecoverCover,
 }: ReadingCardProps) {
   const [coverAttempt, setCoverAttempt] = useState(0);
 
   useEffect(() => {
     setCoverAttempt(0);
-  }, [item.coverUrl]);
+  }, [item.coverUrl, coverRetryNonce]);
 
   const normalizedCover = normalizeCoverUrl(item.coverUrl);
   const canUsePcProxy =
@@ -78,45 +89,107 @@ export function ReadingCard({
     (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
     window.location.port === '48723';
 
-  const getCoverSource = () => {
+  interface ResolvedCover {
+    strategy: CoverStrategy;
+    source: {
+      uri: string;
+      headers?: Record<string, string>;
+      cache?: 'default' | 'reload' | 'force-cache' | 'only-if-cached';
+    };
+    requestUrl: string;
+  }
+
+  const getCoverResolution = (): ResolvedCover | null => {
     if (!normalizedCover) return null;
+    const cachedStrategy = getCachedStrategy(normalizedCover);
+
     if (Platform.OS === 'web') {
-      if (coverAttempt === 0) return { uri: normalizedCover };
-      if (coverAttempt === 1 && canUsePcProxy) {
+      const baseStrategies: CoverStrategy[] = canUsePcProxy ? ['direct', 'pcProxy'] : ['direct'];
+      const orderedStrategies =
+        cachedStrategy && baseStrategies.includes(cachedStrategy)
+          ? [cachedStrategy, ...baseStrategies.filter((s) => s !== cachedStrategy)]
+          : baseStrategies;
+
+      const strategy = orderedStrategies[coverAttempt];
+      if (!strategy) return null;
+
+      if (strategy === 'direct') {
+        const directUri = coverRetryNonce
+          ? `${normalizedCover}${normalizedCover.includes('?') ? '&' : '?'}_r=${coverRetryNonce}`
+          : normalizedCover;
         return {
-          uri: `/img-proxy?url=${encodeURIComponent(normalizedCover)}&ref=${encodeURIComponent(item.url || '')}`,
+          strategy,
+          source: { uri: directUri },
+          requestUrl: directUri,
         };
       }
-      return null;
+
+      const proxyUrl = `/img-proxy?url=${encodeURIComponent(normalizedCover)}&ref=${encodeURIComponent(item.url || '')}${coverRetryNonce ? `&refresh=1&v=${coverRetryNonce}` : ''}`;
+      const cachedBlob = getCachedWebBlobUrl(proxyUrl);
+      return {
+        strategy,
+        source: { uri: cachedBlob || proxyUrl },
+        requestUrl: proxyUrl,
+      };
     }
+
     const baseHeaders: Record<string, string> = {
       'User-Agent':
         'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36',
       Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
     };
-    const hasValidRef = Boolean(item.url && /^https?:\/\//i.test(item.url));
-    if (coverAttempt === 0) {
-      return { uri: normalizedCover, headers: baseHeaders };
-    }
-    if (coverAttempt === 1 && hasValidRef) {
+    let refererOrigin: string | null = null;
+    if (item.url && /^https?:\/\//i.test(item.url)) {
       try {
-        return {
-          uri: normalizedCover,
-          headers: { ...baseHeaders, Referer: `${new URL(item.url).origin}/` },
-        };
+        refererOrigin = `${new URL(item.url).origin}/`;
       } catch {
-        // fall through to proxy
+        refererOrigin = null;
       }
     }
-    if (coverAttempt === 2 || (coverAttempt === 1 && !hasValidRef)) {
+
+    const baseStrategies: CoverStrategy[] = [
+      'direct',
+      ...(refererOrigin ? (['referer'] as CoverStrategy[]) : []),
+      'wsrv',
+    ];
+    const orderedStrategies =
+      cachedStrategy && baseStrategies.includes(cachedStrategy)
+        ? [cachedStrategy, ...baseStrategies.filter((s) => s !== cachedStrategy)]
+        : baseStrategies;
+
+    const strategy = orderedStrategies[coverAttempt];
+    if (!strategy) return null;
+
+    const cachePolicy = coverRetryNonce ? ('reload' as const) : ('force-cache' as const);
+
+    if (strategy === 'direct') {
       return {
-        uri: `https://wsrv.nl/?url=${encodeURIComponent(normalizedCover)}&w=400&output=webp`,
+        strategy,
+        source: { uri: normalizedCover, headers: baseHeaders, cache: cachePolicy },
+        requestUrl: normalizedCover,
       };
     }
-    return null;
+    if (strategy === 'referer' && refererOrigin) {
+      return {
+        strategy,
+        source: {
+          uri: normalizedCover,
+          headers: { ...baseHeaders, Referer: refererOrigin },
+          cache: cachePolicy,
+        },
+        requestUrl: normalizedCover,
+      };
+    }
+    const wsrvUrl = `https://wsrv.nl/?url=${encodeURIComponent(normalizedCover)}&w=400&output=webp`;
+    return {
+      strategy: 'wsrv',
+      source: { uri: wsrvUrl, cache: cachePolicy },
+      requestUrl: wsrvUrl,
+    };
   };
 
-  const coverSource = getCoverSource();
+  const coverResolution = getCoverResolution();
+  const coverSource = coverResolution ? coverResolution.source : null;
 
   const fallbackChapterUrl = getFallbackChapterUrl(item);
   const titleUrl = item.url ? ensureChapterUrl(item.url, item.chapter, null, fallbackChapterUrl) : '';
@@ -197,17 +270,66 @@ export function ReadingCard({
     </TouchableOpacity>
   );
 
-  const renderCoverImage = (imageStyle: object, _fallbackStyle?: object) =>
-    coverSource ? (
+  const renderCoverImage = (
+    imageStyle: object,
+    variant: 'showcase' | 'compact' | 'default' = 'default'
+  ) =>
+    coverSource && coverResolution ? (
       <Image
         key={`${coverAttempt}-${coverSource.uri}`}
         source={coverSource}
         style={imageStyle}
         resizeMode="cover"
+        onLoad={() => {
+          recordSuccessfulStrategy(normalizedCover, coverResolution.strategy);
+          void cacheImageInBackground(coverResolution.requestUrl, coverSource.headers);
+        }}
         onError={() => setCoverAttempt((prev) => prev + 1)}
       />
     ) : (
-      <AppIcon name="book" size={28} color={colors.textMuted} />
+      <>
+        <AppIcon
+          name="book"
+          size={variant === 'compact' ? 18 : 28}
+          color={colors.textMuted}
+        />
+        {normalizedCover ? (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => onRecoverCover?.(item)}
+            accessibilityLabel="Recuperar capa"
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            style={[
+              styles.coverRecoverBtn,
+              variant === 'showcase'
+                ? styles.coverRecoverBtnShowcase
+                : variant === 'compact'
+                  ? styles.coverRecoverBtnCompact
+                  : styles.coverRecoverBtnDefault,
+              { backgroundColor: colors.accent },
+            ]}
+          >
+            <AppIcon
+              name="refresh"
+              size={variant === 'showcase' ? 16 : variant === 'compact' ? 14 : 11}
+              color={colors.accentText}
+            />
+            {variant !== 'compact' ? (
+              <Text
+                style={[
+                  variant === 'showcase'
+                    ? styles.coverRecoverText
+                    : styles.coverRecoverTextSmall,
+                  { color: colors.accentText },
+                ]}
+                numberOfLines={1}
+              >
+                Recuperar
+              </Text>
+            ) : null}
+          </TouchableOpacity>
+        ) : null}
+      </>
     );
 
   const renderTypePill = () =>
@@ -272,7 +394,7 @@ export function ReadingCard({
           onPress={handlePrimaryPress}
           style={[styles.showcaseCoverBox, { backgroundColor: colors.surfaceAlt }]}
         >
-          {renderCoverImage(styles.showcaseCoverImage)}
+          {renderCoverImage(styles.showcaseCoverImage, 'showcase')}
 
           {item.status ? (
             <TouchableOpacity
@@ -353,15 +475,29 @@ export function ReadingCard({
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity
-              onPress={() => onEdit(item)}
-              style={[
-                styles.compactIconBtn,
-                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-              ]}
-            >
-              <AppIcon name="pencil" size={14} color={colors.text} />
-            </TouchableOpacity>
+            <View style={styles.compactIcons}>
+              <TouchableOpacity
+                onPress={() => onEdit(item)}
+                accessibilityLabel="Editar obra"
+                style={[
+                  styles.compactIconBtn,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                ]}
+              >
+                <AppIcon name="pencil" size={14} color={colors.text} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => onDelete(item)}
+                accessibilityLabel="Excluir obra"
+                style={[
+                  styles.compactIconBtn,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.danger },
+                ]}
+              >
+                <AppIcon name="trash" size={14} color={colors.danger} />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </View>
@@ -382,7 +518,7 @@ export function ReadingCard({
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
             ]}
           >
-            {renderCoverImage(styles.compactCoverImage, styles.compactCoverFallback)}
+            {renderCoverImage(styles.compactCoverImage, 'compact')}
           </TouchableOpacity>
 
           <View style={styles.compactInfoCol}>
@@ -485,7 +621,7 @@ export function ReadingCard({
             },
           ]}
         >
-          {renderCoverImage(styles.coverImage)}
+          {renderCoverImage(styles.coverImage, 'default')}
         </TouchableOpacity>
 
         <View style={styles.infoCol}>
@@ -1039,6 +1175,36 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  coverRecoverBtn: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+  },
+  coverRecoverBtnShowcase: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 6,
+  },
+  coverRecoverBtnDefault: {
+    paddingHorizontal: 5,
+    paddingVertical: 4,
+    gap: 2,
+    maxWidth: '94%',
+  },
+  coverRecoverBtnCompact: {
+    padding: 5,
+  },
+  coverRecoverText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  coverRecoverTextSmall: {
+    fontSize: 9,
+    fontWeight: '700',
+  },
 });
 
+export const ReadingCard = React.memo(ReadingCardComponent);
 export default ReadingCard;

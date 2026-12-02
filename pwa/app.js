@@ -16,6 +16,7 @@
   let filterFavOnly = false;
   let filterTodayOnly = false;
   let filterStalledOnly = false;
+  let filterLetter = '';
   let sortDir = 'desc';
   let selectMode = false;
   const selectedIds = new Set();
@@ -100,6 +101,7 @@
   const sortBy = $('sortBy');
   const sortDirBtn = $('sortDirBtn');
   const clearFiltersBtn = $('clearFiltersBtn');
+  const letterFilterBar = $('letterFilterBar');
   const bulkActionsBar = $('bulkActionsBar');
   const bulkSelectedCount = $('bulkSelectedCount');
   const bulkStatusSelect = $('bulkStatusSelect');
@@ -473,7 +475,15 @@
       }
       if (anySynced && !silent) showToast('Sincronizado com a nuvem!');
     } catch (err) {
-      if (!silent) showToast(err.message || 'Erro ao sincronizar.');
+      if (!silent) {
+        const msg = err.message || 'Erro ao sincronizar.';
+        showToast(msg);
+        addSystemNotification({
+          type: 'error',
+          title: 'Erro de sincronização',
+          message: msg
+        });
+      }
     } finally {
       await updateSyncUI();
     }
@@ -504,6 +514,11 @@
     await refreshOfflineQueueBadge();
     if (res.processed > 0) {
       showToast(`Fila offline sincronizada (${res.processed} alteração(ões)).`);
+      addSystemNotification({
+        type: 'sync',
+        title: 'Fila offline sincronizada',
+        message: `${res.processed} alteração(ões) pendente(s) enviada(s) para a nuvem.`
+      });
     }
   };
 
@@ -559,7 +574,13 @@
       if (globalThis.AppLogger) {
         globalThis.AppLogger.logError(source, err);
       }
-      showToast(err.message || 'Erro ao sincronizar alteração.');
+      const errMsg = err.message || 'Erro ao sincronizar alteração.';
+      showToast(errMsg);
+      addSystemNotification({
+        type: 'error',
+        title: 'Erro ao sincronizar alteração',
+        message: errMsg
+      });
     } finally {
       await updateSyncUI();
     }
@@ -806,8 +827,13 @@
           editSiteStatusInput.value = meta.siteStatus;
         }
         showToast('Dados preenchidos!');
-      } catch {
+      } catch (err) {
         showToast('Erro ao buscar dados da obra.');
+        addSystemNotification({
+          type: 'error',
+          title: 'Erro ao buscar metadados',
+          message: err?.message || `Não foi possível buscar dados automáticos para "${title}".`
+        });
       } finally {
         editEnrichBtn.disabled = false;
         editEnrichBtn.innerHTML = prevHtml;
@@ -1609,6 +1635,13 @@
     return notif;
   };
 
+  const addSystemNotification = ({ type = 'info', title = 'Sistema', message = '', url = '' } = {}) => {
+    const id = `sys_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const notif = addNotification({ id, type, title, message, url });
+    if (notif) syncSingleNotification(notif);
+    return notif;
+  };
+
   const closeNotificationsModal = () => {
     if (notificationsModal) notificationsModal.classList.add('hidden');
   };
@@ -1817,6 +1850,7 @@
     if (filterFavOnly) count++;
     if (filterTodayOnly) count++;
     if (filterStalledOnly) count++;
+    if (filterLetter) count++;
     badge.textContent = String(count);
     badge.classList.toggle('hidden', count === 0);
   };
@@ -1842,7 +1876,8 @@
       (genreFilter && genreFilter.value) ||
       filterFavOnly ||
       filterTodayOnly ||
-      filterStalledOnly
+      filterStalledOnly ||
+      filterLetter
     );
     clearFiltersBtn.classList.toggle('hidden', !hasFilters);
   };
@@ -1867,10 +1902,16 @@
       filterFavOnly = false;
       filterTodayOnly = false;
       filterStalledOnly = false;
+      filterLetter = '';
       statusChips.forEach((c) => c.classList.toggle('active', c.dataset.status === ''));
       if (filterFavChip) filterFavChip.classList.remove('active');
       if (filterTodayChip) filterTodayChip.classList.remove('active');
       if (filterStalledChip) filterStalledChip.classList.remove('active');
+      if (letterFilterBar) {
+        letterFilterBar.querySelectorAll('.letter-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.letter === '');
+        });
+      }
       renderList();
       targetCard = Array.from(listContainer.children).find((el) => el.dataset?.readingId === targetId);
     }
@@ -1924,6 +1965,19 @@
         if (fGenre) {
           const itemGenres = parseTags(item.genres).map((g) => g.toLowerCase());
           if (!itemGenres.includes(fGenre.toLowerCase())) return false;
+        }
+        if (filterLetter) {
+          const firstChar = String(item.title || '')
+            .trim()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toUpperCase()
+            .charAt(0);
+          if (filterLetter === '#') {
+            if (/^[A-Z]$/.test(firstChar)) return false;
+          } else if (firstChar !== filterLetter) {
+            return false;
+          }
         }
         if (query) {
           const hay = normalizeText(
@@ -2500,6 +2554,7 @@
       filterFavOnly = false;
       filterTodayOnly = false;
       filterStalledOnly = false;
+      filterLetter = '';
       sortBy.value = 'updated';
       sortDir = 'desc';
       if (sortDirBtn) sortDirBtn.textContent = '↓';
@@ -2507,8 +2562,39 @@
       if (filterFavChip) filterFavChip.classList.remove('active');
       if (filterTodayChip) filterTodayChip.classList.remove('active');
       if (filterStalledChip) filterStalledChip.classList.remove('active');
+      if (letterFilterBar) {
+        letterFilterBar.querySelectorAll('.letter-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.letter === '');
+        });
+      }
       renderList();
     });
+  }
+
+  if (letterFilterBar) {
+    const letters = [
+      { label: 'Todos', value: '' },
+      { label: '#', value: '#' },
+      ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((ch) => ({ label: ch, value: ch }))
+    ];
+    const frag = document.createDocumentFragment();
+    for (const entry of letters) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `letter-btn${entry.value === filterLetter ? ' active' : ''}`;
+      btn.dataset.letter = entry.value;
+      btn.textContent = entry.label;
+      btn.addEventListener('click', () => {
+        filterLetter = entry.value;
+        letterFilterBar.querySelectorAll('.letter-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.letter === filterLetter);
+        });
+        renderList();
+      });
+      frag.appendChild(btn);
+    }
+    letterFilterBar.innerHTML = '';
+    letterFilterBar.appendChild(frag);
   }
 
   if (checkMangaDexBtn) {
@@ -2559,11 +2645,26 @@
             );
           }
           showToast(`${updatedCount} obra(s) com novo capítulo no MangaDex!`);
+          addSystemNotification({
+            type: 'info',
+            title: 'Verificação do MangaDex',
+            message: `${updatedCount} obra(s) com novo capítulo encontrado.`
+          });
         } else {
           showToast('Nenhum capítulo novo encontrado no MangaDex.');
+          addSystemNotification({
+            type: 'info',
+            title: 'Verificação do MangaDex',
+            message: 'Nenhum capítulo novo encontrado nas obras em leitura.'
+          });
         }
-      } catch {
+      } catch (err) {
         showToast('Erro ao verificar MangaDex.');
+        addSystemNotification({
+          type: 'error',
+          title: 'Erro no MangaDex',
+          message: err?.message || 'Não foi possível verificar novos capítulos no MangaDex.'
+        });
       } finally {
         checkMangaDexBtn.disabled = false;
         checkMangaDexBtn.innerHTML = prevHtml;
@@ -2604,6 +2705,11 @@
         );
       }
       showToast(`Status alterado para "${nextStatus}" em ${updatedItems.length} obra(s).`);
+      addSystemNotification({
+        type: 'bulk',
+        title: 'Alteração em massa',
+        message: `Status alterado para "${nextStatus}" em ${updatedItems.length} obra(s).`
+      });
     });
   }
 
@@ -2639,6 +2745,11 @@
         );
       }
       showToast(`Tag "${newTag}" adicionada a ${updatedItems.length} obra(s).`);
+      addSystemNotification({
+        type: 'bulk',
+        title: 'Tag adicionada em massa',
+        message: `Tag "${newTag}" adicionada a ${updatedItems.length} obra(s).`
+      });
     });
   }
 
@@ -2669,6 +2780,11 @@
         );
       }
       showToast(`${count} obra(s) excluída(s).`);
+      addSystemNotification({
+        type: 'bulk',
+        title: 'Exclusão em massa',
+        message: `${count} obra(s) excluída(s) da biblioteca.`
+      });
     });
   }
 
@@ -2836,6 +2952,11 @@
     await renderAutoBackups();
     await runCloudSync(true);
     showToast(`Importado: ${added} novos, ${updated} atualizados.`);
+    addSystemNotification({
+      type: 'import',
+      title: 'Importação concluída',
+      message: `${added} obra(s) adicionada(s) e ${updated} atualizada(s).`
+    });
   };
 
   importJsonBtn.addEventListener('click', () => importFileInput.click());
@@ -2850,10 +2971,22 @@
       const imported = isXml && globalThis.ReadingExtras
         ? globalThis.ReadingExtras.parseMalXml(text)
         : JSON.parse(text);
-      if (!Array.isArray(imported)) return showToast('Arquivo inválido.');
+      if (!Array.isArray(imported)) {
+        addSystemNotification({
+          type: 'error',
+          title: 'Erro na importação',
+          message: `O arquivo "${file.name}" não contém uma lista válida de obras.`
+        });
+        return showToast('Arquivo inválido.');
+      }
       await mergeImportedReadings(imported);
-    } catch {
+    } catch (err) {
       showToast('Erro ao importar arquivo.');
+      addSystemNotification({
+        type: 'error',
+        title: 'Erro na importação',
+        message: err?.message || `Falha ao ler ou importar o arquivo "${file.name}".`
+      });
     } finally {
       importFileInput.value = '';
     }
@@ -2871,7 +3004,13 @@
         const imported = await globalThis.ReadingExtras.fetchAniListMangaList(username);
         await mergeImportedReadings(imported);
       } catch (err) {
-        showToast(err.message || 'Erro ao importar do AniList.');
+        const msg = err.message || 'Erro ao importar do AniList.';
+        showToast(msg);
+        addSystemNotification({
+          type: 'error',
+          title: 'Erro ao importar do AniList',
+          message: msg
+        });
       } finally {
         importAniListBtn.disabled = false;
         importAniListBtn.textContent = prevText;

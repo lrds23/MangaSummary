@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
   FlatList,
   Image,
   Linking,
@@ -43,12 +45,14 @@ import {
   getFallbackChapterUrl,
   incrementChapterString,
   isStalledReading,
+  normalizeCoverUrl,
   normalizeSiteStatus,
   normalizeText,
   parseChapterNum,
   parseTags,
   recordHistory,
 } from './src/helpers';
+import { initImageCache, invalidateCoverCache } from './src/imageCache';
 import {
   deleteNotification,
   deleteReading,
@@ -78,6 +82,7 @@ import type { FilterKind } from './src/components/ReadingCard';
 import { AppIcon } from './src/components/AppIcon';
 import type { AppIconName } from './src/components/AppIcon';
 import {
+  CoverRecoveryModal,
   HistoryModal,
   NotificationsModal,
   ReadingFormModal,
@@ -116,6 +121,8 @@ interface ToastState {
   message: string;
   tone: ToastTone;
 }
+
+const LETTER_FILTERS = ['', '#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 
 function generateId(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -253,6 +260,11 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('list');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [filterContentHeight, setFilterContentHeight] = useState(320);
+  const filterAnim = useRef(new Animated.Value(0)).current;
+  const letterScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const letterScrollXRef = useRef(0);
+  const [filterLetter, setFilterLetter] = useState<string>('');
   const [filterType, setFilterType] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterSiteStatus, setFilterSiteStatus] = useState<string>('');
@@ -278,6 +290,8 @@ export default function App() {
   // Modals
   const [formModalVisible, setFormModalVisible] = useState(false);
   const [editingReading, setEditingReading] = useState<Reading | null>(null);
+  const [recoveringReading, setRecoveringReading] = useState<Reading | null>(null);
+  const [coverRetryNonces, setCoverRetryNonces] = useState<Record<string, number>>({});
   const [notificationsVisible, setNotificationsVisible] = useState(false);
   const [scheduleVisible, setScheduleVisible] = useState(false);
   const [statsVisible, setStatsVisible] = useState(false);
@@ -344,6 +358,38 @@ export default function App() {
     await AsyncStorage.setItem(STORAGE_KEYS.SEARCH_HISTORY, JSON.stringify(next));
   }, []);
 
+  // Refs to access latest state in deep-link listener, init mount, and notification helper
+  const latestStateRef = useRef({ readings, notifications, searchEngines, session });
+  useEffect(() => {
+    latestStateRef.current = { readings, notifications, searchEngines, session };
+  }, [readings, notifications, searchEngines, session]);
+
+  const addSystemNotification = useCallback(
+    async (title: string, message: string, type = 'info', url = '') => {
+      const now = Date.now();
+      const newNotif: AppNotification = {
+        id: generateId('ntf'),
+        type,
+        title,
+        message,
+        url,
+        readingId: '',
+        chapter: '',
+        isRead: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const next = [newNotif, ...latestStateRef.current.notifications];
+      await persistNotifications(next);
+      if (latestStateRef.current.session) {
+        upsertNotification(newNotif as unknown as SupabaseNotificationItem).catch(() => {});
+      }
+    },
+    [persistNotifications]
+  );
+
+  const syncInProgressRef = useRef(false);
+
   // Cloud sync
   const runSync = useCallback(
     async (
@@ -352,6 +398,8 @@ export default function App() {
       localEngines: SearchEngine[],
       silent = false
     ) => {
+      if (syncInProgressRef.current) return;
+      syncInProgressRef.current = true;
       setSyncing(true);
       try {
         const [rRes, nRes, eRes] = await Promise.all([
@@ -385,23 +433,36 @@ export default function App() {
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Erro ao sincronizar.';
-        if (!silent) showToast(msg, 'error');
+        if (!silent) {
+          showToast(msg, 'error');
+          addSystemNotification('Erro de sincronização', msg, 'error');
+        }
       } finally {
+        syncInProgressRef.current = false;
         setSyncing(false);
       }
     },
-    [persistEngines, persistNotifications, persistReadings, showToast]
+    [addSystemNotification, persistEngines, persistNotifications, persistReadings, showToast]
   );
 
-  // Refs to access latest state in deep-link listener
-  const latestStateRef = useRef({ readings, notifications, searchEngines });
+  const runSyncRef = useRef(runSync);
   useEffect(() => {
-    latestStateRef.current = { readings, notifications, searchEngines };
-  }, [readings, notifications, searchEngines]);
+    runSyncRef.current = runSync;
+  }, [runSync]);
+
+  useEffect(() => {
+    Animated.timing(filterAnim, {
+      toValue: filterDrawerOpen ? 1 : 0,
+      duration: 380,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [filterAnim, filterDrawerOpen]);
 
   // Initial mount: load local storage, handle OAuth callback, auto-sync
   useEffect(() => {
     let mounted = true;
+    void initImageCache();
 
     (async () => {
       try {
@@ -481,7 +542,7 @@ export default function App() {
         setSession(activeSession);
 
         if (activeSession) {
-          await runSync(parsedReadings, parsedNotifs, parsedEngines, true);
+          await runSyncRef.current(parsedReadings, parsedNotifs, parsedEngines, true);
         }
       } catch {
         // Ignore initialization errors gracefully
@@ -497,7 +558,7 @@ export default function App() {
                 setSession(deepSession);
                 showToast('Login realizado com sucesso!', 'success');
                 const cur = latestStateRef.current;
-                await runSync(cur.readings, cur.notifications, cur.searchEngines, false);
+                await runSyncRef.current(cur.readings, cur.notifications, cur.searchEngines, false);
               }
             } catch {
               // Ignore invalid deep links
@@ -509,7 +570,7 @@ export default function App() {
       mounted = false;
       sub?.remove();
     };
-  }, [runSync]);
+  }, []);
 
   // Theme handlers
   const handleToggleThemeMode = useCallback(async () => {
@@ -540,11 +601,13 @@ export default function App() {
         await runSync(readings, notifications, searchEngines, true);
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Falha ao entrar com Google.', 'error');
+      const msg = err instanceof Error ? err.message : 'Falha ao entrar com Google.';
+      showToast(msg, 'error');
+      addSystemNotification('Erro de autenticação', msg, 'error');
     } finally {
       setAuthLoading(false);
     }
-  }, [authLoading, notifications, readings, runSync, searchEngines, showToast]);
+  }, [addSystemNotification, authLoading, notifications, readings, runSync, searchEngines, showToast]);
 
   const handleSignOut = useCallback(async () => {
     await signOut();
@@ -608,6 +671,12 @@ export default function App() {
       }
 
       await persistReadings(nextReadings);
+      if (editingReading) {
+        setCoverRetryNonces((prev) => ({
+          ...prev,
+          [savedItem.id]: (prev[savedItem.id] || 0) + 1,
+        }));
+      }
       setFormModalVisible(false);
       setEditingReading(null);
       showToast(editingReading ? 'Leitura atualizada!' : 'Leitura adicionada!', 'success');
@@ -617,6 +686,68 @@ export default function App() {
       }
     },
     [editingReading, persistReadings, readings, session, showToast]
+  );
+
+  const handleOpenHistory = useCallback((rd: Reading) => {
+    setHistoryQuery(rd.title);
+    setHistoryVisible(true);
+  }, []);
+
+  const handleOpenEdit = useCallback((rd: Reading) => {
+    setEditingReading(rd);
+    setFormModalVisible(true);
+  }, []);
+
+  const handleOpenCoverRecovery = useCallback((rd: Reading) => {
+    setRecoveringReading(rd);
+  }, []);
+
+  const handleRetryCoverReload = useCallback(
+    async (item: Reading) => {
+      const isPcProxy =
+        Platform.OS === 'web' &&
+        typeof window !== 'undefined' &&
+        (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+        window.location.port === '48723';
+      await invalidateCoverCache(normalizeCoverUrl(item.coverUrl), item.url, isPcProxy);
+      setCoverRetryNonces((prev) => ({
+        ...prev,
+        [item.id]: (prev[item.id] || 0) + 1,
+      }));
+      showToast('Recarregando capa...', 'info');
+    },
+    [showToast]
+  );
+
+  const handleSaveNewCoverUrl = useCallback(
+    async (item: Reading, newUrl: string) => {
+      const isPcProxy =
+        Platform.OS === 'web' &&
+        typeof window !== 'undefined' &&
+        (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+        window.location.port === '48723';
+      const oldNormalized = normalizeCoverUrl(item.coverUrl);
+      const updated: Reading = {
+        ...item,
+        coverUrl: newUrl,
+        updatedAt: Date.now(),
+      };
+      const nextReadings = readings.map((r) => (r.id === item.id ? updated : r));
+      await persistReadings(nextReadings);
+      if (session) {
+        upsertReading(updated as unknown as SupabaseReadingItem).catch(() => {});
+      }
+      if (oldNormalized) {
+        await invalidateCoverCache(oldNormalized, item.url, isPcProxy);
+      }
+      setCoverRetryNonces((prev) => ({
+        ...prev,
+        [item.id]: (prev[item.id] || 0) + 1,
+      }));
+      setRecoveringReading(null);
+      showToast('URL da capa atualizada!', 'success');
+    },
+    [persistReadings, readings, session, showToast]
   );
 
   const handlePlusOne = useCallback(
@@ -762,13 +893,15 @@ export default function App() {
         showToast(`${updatedCount} novo(s) capítulo(s) encontrado(s)!`, 'success');
       } else {
         showToast('Tudo em dia! Nenhum capítulo novo encontrado.', 'info');
+        addSystemNotification('Verificação MangaDex', 'Tudo em dia! Nenhum capítulo novo encontrado.', 'info');
       }
     } catch {
       showToast('Erro ao verificar capítulos no MangaDex.', 'error');
+      addSystemNotification('Erro no MangaDex', 'Erro ao verificar capítulos no MangaDex.', 'error');
     } finally {
       setCheckingUpdates(false);
     }
-  }, [notifications, persistNotifications, persistReadings, readings, session, showToast]);
+  }, [addSystemNotification, notifications, persistNotifications, persistReadings, readings, session, showToast]);
 
   // Notifications handlers
   const handleMarkAllRead = useCallback(async () => {
@@ -822,6 +955,7 @@ export default function App() {
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
+    if (filterLetter) count++;
     if (filterType) count++;
     if (filterStatus) count++;
     if (filterSiteStatus) count++;
@@ -834,6 +968,7 @@ export default function App() {
   }, [
     filterFavorites,
     filterGenre,
+    filterLetter,
     filterSiteStatus,
     filterStalled,
     filterStatus,
@@ -843,6 +978,7 @@ export default function App() {
   ]);
 
   const clearAllFilters = useCallback(() => {
+    setFilterLetter('');
     setFilterType('');
     setFilterStatus('');
     setFilterSiteStatus('');
@@ -863,6 +999,14 @@ export default function App() {
           `${item.title} ${item.author} ${item.publisher} ${item.genres} ${item.tags}`
         );
         if (!hay.includes(q)) return false;
+      }
+      if (filterLetter) {
+        const normTitle = normalizeText(item.title);
+        if (filterLetter === '#') {
+          if (!/^[^a-z]/.test(normTitle)) return false;
+        } else if (!normTitle.startsWith(filterLetter.toLowerCase())) {
+          return false;
+        }
       }
       if (filterType && item.type !== filterType) return false;
       if (filterStatus && item.status !== filterStatus) return false;
@@ -899,6 +1043,7 @@ export default function App() {
   }, [
     filterFavorites,
     filterGenre,
+    filterLetter,
     filterSiteStatus,
     filterStalled,
     filterStatus,
@@ -998,6 +1143,7 @@ export default function App() {
       setSelectedIds([]);
       setSelectMode(false);
       showToast(`${count} leitura(s) excluída(s).`, 'info');
+      addSystemNotification('Exclusão em massa', `${count} leitura(s) excluída(s) da biblioteca.`, 'info');
       for (const id of idSet) {
         deleteReading(id).catch(() => {});
       }
@@ -1014,7 +1160,7 @@ export default function App() {
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Excluir', style: 'destructive', onPress: doDelete },
     ]);
-  }, [persistReadings, readings, selectedIds, showToast]);
+  }, [addSystemNotification, persistReadings, readings, selectedIds, showToast]);
 
   // Multi-site search handlers
   const recordSearchTerm = useCallback(
@@ -1387,12 +1533,98 @@ export default function App() {
     </View>
   );
 
+  const renderChipGroup = (children: React.ReactNode) =>
+    isWide ? (
+      <View style={styles.chipWrapRow}>{children}</View>
+    ) : (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+        {children}
+      </ScrollView>
+    );
+
   const mainContent = (
     <View style={styles.content}>
           {activeTab === 'list' && (
             <View style={styles.tabPane}>
-              {/* Top Controls: Search + Attached Persiana Filter Drawer */}
+              {/* Top Controls: Quick Actions + Search + Attached Persiana Filter Drawer + Letter Filter Bar */}
               <View style={styles.listToolbar}>
+                {/* Separate Quick Action Bar ABOVE the search/filter accordion */}
+                <View style={styles.quickActionsBar}>
+                  {!isWide && (
+                    <>
+                      <TouchableOpacity
+                        onPress={() => setScheduleVisible(true)}
+                        style={[
+                          styles.quickActionBtn,
+                          { backgroundColor: colors.surface, borderColor: colors.border },
+                        ]}
+                      >
+                        <AppIcon name="calendar" size={13} color={colors.text} />
+                        <Text style={[styles.chipText, { color: colors.text }]}>Agenda</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        onPress={handleCheckUpdates}
+                        disabled={checkingUpdates}
+                        style={[
+                          styles.quickActionBtn,
+                          { backgroundColor: colors.surface, borderColor: colors.border },
+                        ]}
+                      >
+                        {checkingUpdates ? (
+                          <ActivityIndicator size="small" color={colors.accent} />
+                        ) : (
+                          <AppIcon name="refresh" size={13} color={colors.text} />
+                        )}
+                        <Text style={[styles.chipText, { color: colors.text }]}>
+                          {checkingUpdates ? 'Verificando...' : 'Verificar novos'}
+                        </Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectMode((v) => !v);
+                      setSelectedIds([]);
+                    }}
+                    style={[
+                      styles.quickActionBtn,
+                      {
+                        backgroundColor: selectMode ? colors.accent : colors.surface,
+                        borderColor: selectMode ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    <AppIcon
+                      name="check"
+                      size={13}
+                      color={selectMode ? colors.accentText : colors.text}
+                    />
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: selectMode ? colors.accentText : colors.text },
+                      ]}
+                    >
+                      Selecionar
+                    </Text>
+                  </TouchableOpacity>
+
+                  {!isWide && (
+                    <TouchableOpacity
+                      onPress={() => setStatsVisible(true)}
+                      style={[
+                        styles.quickActionBtn,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <AppIcon name="chart" size={13} color={colors.text} />
+                      <Text style={[styles.chipText, { color: colors.text }]}>Resumo</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
                 <View style={styles.searchDrawerWrap}>
                   <View style={styles.searchBoxWrap}>
                     <TextInput
@@ -1419,381 +1651,331 @@ export default function App() {
                     )}
                   </View>
 
-                  {/* Collapsible Filter Drawer inside the persiana */}
-                  {filterDrawerOpen && (
+                  {/* Collapsible Filter Drawer inside the persiana (smooth animated transition) */}
+                  <Animated.View
+                    pointerEvents={filterDrawerOpen ? 'auto' : 'none'}
+                    style={{
+                      overflow: 'hidden',
+                      opacity: filterAnim,
+                      maxHeight: filterAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, Math.max(180, filterContentHeight)],
+                      }),
+                    }}
+                  >
                     <View
+                      onLayout={(e) => {
+                        const h = Math.ceil(e.nativeEvent.layout.height);
+                        if (h > 40 && Math.abs(h - filterContentHeight) > 4) {
+                          setFilterContentHeight(h);
+                        }
+                      }}
                       style={[
                         styles.filterDrawer,
                         { backgroundColor: colors.surface, borderColor: colors.border },
                       ]}
                     >
-                    {/* Quick Action Pills */}
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                      <TouchableOpacity
-                        onPress={() => setFilterFavorites((v) => !v)}
-                        style={[
-                          styles.chip,
-                          {
-                            backgroundColor: filterFavorites ? colors.accent : colors.surfaceAlt,
-                            borderColor: filterFavorites ? colors.accent : colors.border,
-                          },
-                        ]}
-                      >
-                        <AppIcon
-                          name="star"
-                          size={13}
-                          color={filterFavorites ? colors.accentText : colors.text}
-                        />
-                        <Text
-                          style={[
-                            styles.chipText,
-                            { color: filterFavorites ? colors.accentText : colors.text },
-                          ]}
-                        >
-                          Favoritos
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={() => setFilterToday((v) => !v)}
-                        style={[
-                          styles.chip,
-                          {
-                            backgroundColor: filterToday ? colors.accent : colors.surfaceAlt,
-                            borderColor: filterToday ? colors.accent : colors.border,
-                          },
-                        ]}
-                      >
-                        <AppIcon
-                          name="calendar"
-                          size={13}
-                          color={filterToday ? colors.accentText : colors.text}
-                        />
-                        <Text
-                          style={[
-                            styles.chipText,
-                            { color: filterToday ? colors.accentText : colors.text },
-                          ]}
-                        >
-                          Hoje
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={() => setFilterStalled((v) => !v)}
-                        style={[
-                          styles.chip,
-                          {
-                            backgroundColor: filterStalled ? colors.accent : colors.surfaceAlt,
-                            borderColor: filterStalled ? colors.accent : colors.border,
-                          },
-                        ]}
-                      >
-                        <AppIcon
-                          name="clock"
-                          size={13}
-                          color={filterStalled ? colors.accentText : colors.text}
-                        />
-                        <Text
-                          style={[
-                            styles.chipText,
-                            { color: filterStalled ? colors.accentText : colors.text },
-                          ]}
-                        >
-                          Paradas
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={() => setScheduleVisible(true)}
-                        style={[
-                          styles.chip,
-                          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                        ]}
-                      >
-                        <AppIcon name="calendar" size={13} color={colors.text} />
-                        <Text style={[styles.chipText, { color: colors.text }]}>Agenda</Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={handleCheckUpdates}
-                        disabled={checkingUpdates}
-                        style={[
-                          styles.chip,
-                          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                        ]}
-                      >
-                        {checkingUpdates ? (
-                          <ActivityIndicator size="small" color={colors.accent} />
-                        ) : (
-                          <AppIcon name="refresh" size={13} color={colors.text} />
-                        )}
-                        <Text style={[styles.chipText, { color: colors.text }]}>
-                          {checkingUpdates ? 'Verificando...' : 'Verificar novos'}
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={() => {
-                          setSelectMode((v) => !v);
-                          setSelectedIds([]);
-                        }}
-                        style={[
-                          styles.chip,
-                          {
-                            backgroundColor: selectMode ? colors.accent : colors.surfaceAlt,
-                            borderColor: selectMode ? colors.accent : colors.border,
-                          },
-                        ]}
-                      >
-                        <AppIcon
-                          name="check"
-                          size={13}
-                          color={selectMode ? colors.accentText : colors.text}
-                        />
-                        <Text
-                          style={[
-                            styles.chipText,
-                            { color: selectMode ? colors.accentText : colors.text },
-                          ]}
-                        >
-                          Selecionar
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={() => setStatsVisible(true)}
-                        style={[
-                          styles.chip,
-                          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                        ]}
-                      >
-                        <AppIcon name="chart" size={13} color={colors.text} />
-                        <Text style={[styles.chipText, { color: colors.text }]}>Resumo</Text>
-                      </TouchableOpacity>
-                    </ScrollView>
-
-                    {/* Type Filter */}
-                    <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Tipo</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                      {READING_TYPES.map((t) => {
-                        const active = filterType === t;
-                        return (
+                      {/* Quick Filter Pills */}
+                      {renderChipGroup(
+                        <>
                           <TouchableOpacity
-                            key={t}
-                            onPress={() => setFilterType(active ? '' : t)}
+                            onPress={() => setFilterFavorites((v) => !v)}
                             style={[
                               styles.chip,
                               {
-                                backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                                borderColor: active ? colors.accent : colors.border,
+                                backgroundColor: filterFavorites ? colors.accent : colors.surfaceAlt,
+                                borderColor: filterFavorites ? colors.accent : colors.border,
                               },
                             ]}
                           >
+                            <AppIcon
+                              name="star"
+                              size={13}
+                              color={filterFavorites ? colors.accentText : colors.text}
+                            />
                             <Text
                               style={[
                                 styles.chipText,
-                                { color: active ? colors.accentText : colors.text },
+                                { color: filterFavorites ? colors.accentText : colors.text },
                               ]}
                             >
-                              {t}
+                              Favoritos
                             </Text>
                           </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
 
-                    {/* Status Filter */}
-                    <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Status</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                      {READING_STATUSES.map((st) => {
-                        const active = filterStatus === st;
-                        return (
                           <TouchableOpacity
-                            key={st}
-                            onPress={() => setFilterStatus(active ? '' : st)}
+                            onPress={() => setFilterToday((v) => !v)}
                             style={[
                               styles.chip,
                               {
-                                backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                                borderColor: active ? colors.accent : colors.border,
+                                backgroundColor: filterToday ? colors.accent : colors.surfaceAlt,
+                                borderColor: filterToday ? colors.accent : colors.border,
                               },
                             ]}
                           >
+                            <AppIcon
+                              name="calendar"
+                              size={13}
+                              color={filterToday ? colors.accentText : colors.text}
+                            />
                             <Text
                               style={[
                                 styles.chipText,
-                                { color: active ? colors.accentText : colors.text },
+                                { color: filterToday ? colors.accentText : colors.text },
                               ]}
                             >
-                              {st}
+                              Hoje
                             </Text>
                           </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
 
-                    {/* Site Status Filter */}
-                    <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Status no site</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                      {SITE_STATUSES.map((sst) => {
-                        const active = filterSiteStatus === sst;
-                        return (
                           <TouchableOpacity
-                            key={sst}
-                            onPress={() => setFilterSiteStatus(active ? '' : sst)}
+                            onPress={() => setFilterStalled((v) => !v)}
                             style={[
                               styles.chip,
                               {
-                                backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                                borderColor: active ? colors.accent : colors.border,
+                                backgroundColor: filterStalled ? colors.accent : colors.surfaceAlt,
+                                borderColor: filterStalled ? colors.accent : colors.border,
                               },
                             ]}
                           >
+                            <AppIcon
+                              name="clock"
+                              size={13}
+                              color={filterStalled ? colors.accentText : colors.text}
+                            />
                             <Text
                               style={[
                                 styles.chipText,
-                                { color: active ? colors.accentText : colors.text },
+                                { color: filterStalled ? colors.accentText : colors.text },
                               ]}
                             >
-                              {sst}
+                              Paradas
                             </Text>
                           </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
+                        </>
+                      )}
 
-                    {/* Tag Filter */}
-                    {availableTags.length > 0 && (
-                      <>
-                        <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Tags</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                          {availableTags.map((tag) => {
-                            const active = filterTag === tag;
-                            return (
-                              <TouchableOpacity
-                                key={tag}
-                                onPress={() => setFilterTag(active ? '' : tag)}
+                      {/* Type Filter */}
+                      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Tipo</Text>
+                      {renderChipGroup(
+                        READING_TYPES.map((t) => {
+                          const active = filterType === t;
+                          return (
+                            <TouchableOpacity
+                              key={t}
+                              onPress={() => setFilterType(active ? '' : t)}
+                              style={[
+                                styles.chip,
+                                {
+                                  backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                                  borderColor: active ? colors.accent : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text
                                 style={[
-                                  styles.chip,
-                                  {
-                                    backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                                    borderColor: active ? colors.accent : colors.border,
-                                  },
+                                  styles.chipText,
+                                  { color: active ? colors.accentText : colors.text },
                                 ]}
                               >
-                                <Text
-                                  style={[
-                                    styles.chipText,
-                                    { color: active ? colors.accentText : colors.text },
-                                  ]}
-                                >
-                                  #{tag}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </ScrollView>
-                      </>
-                    )}
+                                {t}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })
+                      )}
 
-                    {/* Genre Filter */}
-                    {availableGenres.length > 0 && (
-                      <>
-                        <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Gêneros</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                          {availableGenres.map((genre) => {
-                            const active = filterGenre === genre;
-                            return (
-                              <TouchableOpacity
-                                key={genre}
-                                onPress={() => setFilterGenre(active ? '' : genre)}
+                      {/* Status Filter */}
+                      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Status</Text>
+                      {renderChipGroup(
+                        READING_STATUSES.map((st) => {
+                          const active = filterStatus === st;
+                          return (
+                            <TouchableOpacity
+                              key={st}
+                              onPress={() => setFilterStatus(active ? '' : st)}
+                              style={[
+                                styles.chip,
+                                {
+                                  backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                                  borderColor: active ? colors.accent : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text
                                 style={[
-                                  styles.chip,
-                                  {
-                                    backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                                    borderColor: active ? colors.accent : colors.border,
-                                  },
+                                  styles.chipText,
+                                  { color: active ? colors.accentText : colors.text },
                                 ]}
                               >
-                                <Text
+                                {st}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })
+                      )}
+
+                      {/* Site Status Filter */}
+                      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Status no site</Text>
+                      {renderChipGroup(
+                        SITE_STATUSES.map((sst) => {
+                          const active = filterSiteStatus === sst;
+                          return (
+                            <TouchableOpacity
+                              key={sst}
+                              onPress={() => setFilterSiteStatus(active ? '' : sst)}
+                              style={[
+                                styles.chip,
+                                {
+                                  backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                                  borderColor: active ? colors.accent : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.chipText,
+                                  { color: active ? colors.accentText : colors.text },
+                                ]}
+                              >
+                                {sst}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })
+                      )}
+
+                      {/* Tag Filter */}
+                      {availableTags.length > 0 && (
+                        <>
+                          <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Tags</Text>
+                          {renderChipGroup(
+                            availableTags.map((tag) => {
+                              const active = filterTag === tag;
+                              return (
+                                <TouchableOpacity
+                                  key={tag}
+                                  onPress={() => setFilterTag(active ? '' : tag)}
                                   style={[
-                                    styles.chipText,
-                                    { color: active ? colors.accentText : colors.text },
+                                    styles.chip,
+                                    {
+                                      backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                                      borderColor: active ? colors.accent : colors.border,
+                                    },
                                   ]}
                                 >
-                                  {genre}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </ScrollView>
-                      </>
-                    )}
+                                  <Text
+                                    style={[
+                                      styles.chipText,
+                                      { color: active ? colors.accentText : colors.text },
+                                    ]}
+                                  >
+                                    #{tag}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })
+                          )}
+                        </>
+                      )}
 
-                    {/* Sort + Direction */}
-                    <View style={styles.sortRow}>
-                      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Ordenar</Text>
-                      <TouchableOpacity
-                        onPress={() => setSortDirection((d) => (d === 'desc' ? 'asc' : 'desc'))}
-                        style={[
-                          styles.chip,
-                          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                        ]}
-                      >
-                        <Text style={[styles.chipText, { color: colors.text }]}>
-                          {sortDirection === 'desc' ? '↓ Desc' : '↑ Asc'}
-                        </Text>
-                      </TouchableOpacity>
-                      {activeFilterCount > 0 && (
+                      {/* Genre Filter */}
+                      {availableGenres.length > 0 && (
+                        <>
+                          <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Gêneros</Text>
+                          {renderChipGroup(
+                            availableGenres.map((genre) => {
+                              const active = filterGenre === genre;
+                              return (
+                                <TouchableOpacity
+                                  key={genre}
+                                  onPress={() => setFilterGenre(active ? '' : genre)}
+                                  style={[
+                                    styles.chip,
+                                    {
+                                      backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                                      borderColor: active ? colors.accent : colors.border,
+                                    },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.chipText,
+                                      { color: active ? colors.accentText : colors.text },
+                                    ]}
+                                  >
+                                    {genre}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })
+                          )}
+                        </>
+                      )}
+
+                      {/* Sort + Direction */}
+                      <View style={styles.sortRow}>
+                        <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Ordenar</Text>
                         <TouchableOpacity
-                          onPress={clearAllFilters}
+                          onPress={() => setSortDirection((d) => (d === 'desc' ? 'asc' : 'desc'))}
                           style={[
                             styles.chip,
-                            { backgroundColor: colors.surfaceAlt, borderColor: colors.danger },
+                            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
                           ]}
                         >
-                          <Text style={[styles.chipText, { color: colors.danger }]}>Limpar filtros</Text>
+                          <Text style={[styles.chipText, { color: colors.text }]}>
+                            {sortDirection === 'desc' ? '↓ Desc' : '↑ Asc'}
+                          </Text>
                         </TouchableOpacity>
-                      )}
-                    </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                      {(
-                        [
-                          ['updatedAt', 'Recentes'],
-                          ['title', 'Título'],
-                          ['chapter', 'Capítulo'],
-                          ['rating', 'Nota'],
-                          ['createdAt', 'Criação'],
-                        ] as Array<[SortField, string]>
-                      ).map(([field, label]) => {
-                        const active = sortField === field;
-                        return (
+                        {activeFilterCount > 0 && (
                           <TouchableOpacity
-                            key={field}
-                            onPress={() => setSortField(field)}
+                            onPress={clearAllFilters}
                             style={[
                               styles.chip,
-                              {
-                                backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                                borderColor: active ? colors.accent : colors.border,
-                              },
+                              { backgroundColor: colors.surfaceAlt, borderColor: colors.danger },
                             ]}
                           >
-                            <Text
+                            <Text style={[styles.chipText, { color: colors.danger }]}>Limpar filtros</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                      {renderChipGroup(
+                        (
+                          [
+                            ['updatedAt', 'Recentes'],
+                            ['title', 'Título'],
+                            ['chapter', 'Capítulo'],
+                            ['rating', 'Nota'],
+                            ['createdAt', 'Criação'],
+                          ] as Array<[SortField, string]>
+                        ).map(([field, label]) => {
+                          const active = sortField === field;
+                          return (
+                            <TouchableOpacity
+                              key={field}
+                              onPress={() => setSortField(field)}
                               style={[
-                                styles.chipText,
-                                { color: active ? colors.accentText : colors.text },
+                                styles.chip,
+                                {
+                                  backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                                  borderColor: active ? colors.accent : colors.border,
+                                },
                               ]}
                             >
-                              {label}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
-                )}
+                              <Text
+                                style={[
+                                  styles.chipText,
+                                  { color: active ? colors.accentText : colors.text },
+                                ]}
+                              >
+                                {label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })
+                      )}
+                    </View>
+                  </Animated.View>
 
                 {/* Attached bottom filter handle (persiana) */}
                 <TouchableOpacity
@@ -1825,6 +2007,91 @@ export default function App() {
                   )}
                 </TouchableOpacity>
               </View>
+
+              {/* Always-visible Letter Filter Bar right below the filter accordion */}
+              {isWide ? (
+                <View style={styles.letterBarWrap}>
+                  {LETTER_FILTERS.map((letter) => {
+                    const active = filterLetter === letter;
+                    return (
+                      <TouchableOpacity
+                        key={letter || 'ALL'}
+                        onPress={() => setFilterLetter(active && letter !== '' ? '' : letter)}
+                        style={[
+                          styles.letterChip,
+                          {
+                            backgroundColor: active ? colors.accent : colors.surface,
+                            borderColor: active ? colors.accent : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.letterChipText,
+                            { color: active ? colors.accentText : colors.text },
+                          ]}
+                        >
+                          {letter === '' ? 'Todos' : letter}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ) : (
+                <View style={styles.letterBarMobileWrap}>
+                  <ScrollView
+                    ref={letterScrollRef}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    onScroll={(e) => {
+                      letterScrollXRef.current = e.nativeEvent.contentOffset.x;
+                    }}
+                    scrollEventThrottle={16}
+                    contentContainerStyle={styles.letterScrollContent}
+                    style={styles.letterScrollView}
+                  >
+                    {LETTER_FILTERS.map((letter) => {
+                      const active = filterLetter === letter;
+                      return (
+                        <TouchableOpacity
+                          key={letter || 'ALL'}
+                          onPress={() => setFilterLetter(active && letter !== '' ? '' : letter)}
+                          style={[
+                            styles.letterChip,
+                            {
+                              backgroundColor: active ? colors.accent : colors.surface,
+                              borderColor: active ? colors.accent : colors.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.letterChipText,
+                              { color: active ? colors.accentText : colors.text },
+                            ]}
+                          >
+                            {letter === '' ? 'Todos' : letter}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                  <TouchableOpacity
+                    onPress={() => {
+                      letterScrollRef.current?.scrollTo({
+                        x: letterScrollXRef.current + 140,
+                        animated: true,
+                      });
+                    }}
+                    style={[
+                      styles.letterScrollNextBtn,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <AppIcon name="chevronRight" size={14} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              )}
 
                 {/* Bulk Selection Bar */}
                 {selectMode && (
@@ -1877,6 +2144,10 @@ export default function App() {
                 columnWrapperStyle={numCols > 1 ? { gap: 10 } : undefined}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContent}
+                initialNumToRender={12}
+                maxToRenderPerBatch={12}
+                windowSize={7}
+                removeClippedSubviews={Platform.OS !== 'web'}
                 renderItem={({ item }) => (
                   <ReadingCard
                     item={item}
@@ -1886,21 +2157,17 @@ export default function App() {
                     numCols={numCols}
                     selectMode={selectMode}
                     selected={selectedIds.includes(item.id)}
+                    coverRetryNonce={coverRetryNonces[item.id] || 0}
                     onToggleSelect={handleToggleSelect}
                     onOpenUrl={openUrl}
                     onPlusOne={handlePlusOne}
                     onToggleFavorite={handleToggleFavorite}
-                    onOpenHistory={(rd) => {
-                      setHistoryQuery(rd.title);
-                      setHistoryVisible(true);
-                    }}
-                    onEdit={(rd) => {
-                      setEditingReading(rd);
-                      setFormModalVisible(true);
-                    }}
+                    onOpenHistory={handleOpenHistory}
+                    onEdit={handleOpenEdit}
                     onDelete={handleDeleteReading}
                     onFilterBy={handleFilterBy}
                     onJumpToRelated={handleJumpToRelated}
+                    onRecoverCover={handleOpenCoverRecovery}
                   />
                 )}
                 ListEmptyComponent={
@@ -2231,6 +2498,15 @@ export default function App() {
         editing={editingReading}
         allReadings={readings}
         colors={colors}
+      />
+
+      <CoverRecoveryModal
+        visible={Boolean(recoveringReading)}
+        item={recoveringReading}
+        colors={colors}
+        onClose={() => setRecoveringReading(null)}
+        onRetryReload={handleRetryCoverReload}
+        onSaveNewCoverUrl={handleSaveNewCoverUrl}
       />
 
       <NotificationsModal
@@ -2577,6 +2853,21 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     gap: 8,
   },
+  quickActionsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  quickActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
   searchDrawerWrap: {
     flexDirection: 'column',
   },
@@ -2665,6 +2956,52 @@ const styles = StyleSheet.create({
   chipRow: {
     flexDirection: 'row',
     marginBottom: 2,
+  },
+  chipWrapRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 2,
+  },
+  letterBarWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 5,
+  },
+  letterBarMobileWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  letterScrollView: {
+    flex: 1,
+  },
+  letterScrollContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingRight: 4,
+  },
+  letterChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    minWidth: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  letterChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  letterScrollNextBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chip: {
     flexDirection: 'row',

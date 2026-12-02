@@ -16,12 +16,14 @@ import {
   View,
 } from 'react-native';
 import { LAYOUT_PRESETS, PALETTES, READING_STATUSES, READING_TYPES, RELEASE_DAYS, SITE_STATUSES } from '../config';
+import { invalidateCoverCache } from '../imageCache';
 import { clearAppLogs, getAppLogsText, loadAppLogs } from '../logger';
 import { getOAuthRedirectUri } from '../supabase';
 import {
   computeStats,
   fetchMetadataByTitle,
   incrementChapterString,
+  normalizeCoverUrl,
   normalizeText,
   parseChapterNum,
 } from '../helpers';
@@ -161,6 +163,8 @@ export function ReadingFormModal({
   const [genres, setGenres] = useState('');
   const [tags, setTags] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
+  const [coverPreviewNonce, setCoverPreviewNonce] = useState(0);
+  const [isRefreshingCover, setIsRefreshingCover] = useState(false);
   const [releaseDay, setReleaseDay] = useState('');
   const [rating, setRating] = useState(0);
   const [notes, setNotes] = useState('');
@@ -211,6 +215,8 @@ export function ReadingFormModal({
     setMetaMessage('');
     setError('');
     setFetchingMeta(false);
+    setCoverPreviewNonce(0);
+    setIsRefreshingCover(false);
   }, [visible, editing]);
 
   const handleDecrementChapter = () => {
@@ -516,15 +522,50 @@ export function ReadingFormModal({
             placeholderTextColor={colors.textMuted}
             autoCapitalize="none"
             keyboardType="url"
-            style={[...inputStyle, styles.flex1]}
+            style={[...inputStyle, styles.flex1, styles.coverInput]}
           />
           {coverUrl.trim() ? (
             <Image
-              source={{ uri: coverUrl.trim() }}
+              key={`cover-preview-${coverPreviewNonce}`}
+              source={{ uri: normalizeCoverUrl(coverUrl) || coverUrl.trim() }}
               style={[styles.coverPreview, { borderColor: colors.border }]}
               resizeMode="cover"
             />
           ) : null}
+          <TouchableOpacity
+            disabled={!coverUrl.trim() || isRefreshingCover}
+            onPress={async () => {
+              const normalized = normalizeCoverUrl(coverUrl);
+              if (!normalized || isRefreshingCover) return;
+              setIsRefreshingCover(true);
+              try {
+                const isPcProxy =
+                  Platform.OS === 'web' &&
+                  typeof window !== 'undefined' &&
+                  (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+                  window.location.port === '48723';
+                await invalidateCoverCache(normalized, url, isPcProxy);
+                setCoverPreviewNonce((n) => n + 1);
+              } finally {
+                setIsRefreshingCover(false);
+              }
+            }}
+            style={[
+              styles.coverRefreshBtn,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceAlt,
+                opacity: !coverUrl.trim() || isRefreshingCover ? 0.5 : 1,
+              },
+            ]}
+          >
+            {isRefreshingCover ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <AppIcon name="refresh" size={14} color={colors.accent} />
+            )}
+            <Text style={[styles.coverRefreshText, { color: colors.text }]}>Atualizar capa</Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.twoCol}>
@@ -1601,6 +1642,114 @@ export function SettingsModal({
 }
 
 // ============================================================================
+// 7. CoverRecoveryModal
+// ============================================================================
+
+export interface CoverRecoveryModalProps {
+  visible: boolean;
+  item: Reading | null;
+  colors: ThemeColors;
+  onClose: () => void;
+  onRetryReload: (item: Reading) => void;
+  onSaveNewCoverUrl: (item: Reading, newUrl: string) => Promise<void> | void;
+}
+
+export function CoverRecoveryModal({
+  visible,
+  item,
+  colors,
+  onClose,
+  onRetryReload,
+  onSaveNewCoverUrl,
+}: CoverRecoveryModalProps) {
+  const [altCoverUrl, setAltCoverUrl] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    setAltCoverUrl(item?.coverUrl || '');
+    setSaving(false);
+  }, [visible, item]);
+
+  const inputStyle = [
+    styles.input,
+    { backgroundColor: colors.surfaceAlt, borderColor: colors.border, color: colors.text },
+  ];
+
+  const trimmedUrl = altCoverUrl.trim();
+
+  return (
+    <ModalShell visible={visible} onClose={onClose} title="Recuperar Capa" colors={colors}>
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>{item?.title || ''}</Text>
+        <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+          A imagem de capa falhou ao carregar. Você pode tentar recarregar ou informar uma URL alternativa.
+        </Text>
+
+        <TouchableOpacity
+          disabled={!item || saving}
+          onPress={() => {
+            if (!item) return;
+            onRetryReload(item);
+            onClose();
+          }}
+          style={[
+            styles.primaryBtn,
+            styles.coverRecoveryBtn,
+            { backgroundColor: colors.accent, marginTop: 8, opacity: !item || saving ? 0.6 : 1 },
+          ]}
+        >
+          <AppIcon name="refresh" size={15} color={colors.accentText} />
+          <Text style={[styles.btnText, { color: colors.accentText }]}>Tentar recarregar imagem</Text>
+        </TouchableOpacity>
+
+        <Text style={[styles.label, { color: colors.textMuted, marginTop: 14 }]}>
+          Nova URL de imagem alternativa
+        </Text>
+        <TextInput
+          value={altCoverUrl}
+          onChangeText={setAltCoverUrl}
+          placeholder="https://.../cover.jpg"
+          placeholderTextColor={colors.textMuted}
+          autoCapitalize="none"
+          keyboardType="url"
+          style={inputStyle}
+        />
+
+        <TouchableOpacity
+          disabled={!item || !trimmedUrl || saving}
+          onPress={async () => {
+            if (!item || !trimmedUrl || saving) return;
+            setSaving(true);
+            try {
+              await onSaveNewCoverUrl(item, trimmedUrl);
+            } finally {
+              setSaving(false);
+            }
+          }}
+          style={[
+            styles.primaryBtn,
+            {
+              backgroundColor: colors.surfaceAlt,
+              borderWidth: 1,
+              borderColor: colors.accent,
+              marginTop: 10,
+              opacity: !item || !trimmedUrl || saving ? 0.5 : 1,
+            },
+          ]}
+        >
+          {saving ? (
+            <ActivityIndicator size="small" color={colors.accent} />
+          ) : (
+            <Text style={[styles.btnText, { color: colors.accent }]}>Salvar nova capa</Text>
+          )}
+        </TouchableOpacity>
+      </ScrollView>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
 // Styles
 // ============================================================================
 
@@ -1756,13 +1905,34 @@ const styles = StyleSheet.create({
   coverRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  coverInput: {
+    minWidth: 150,
   },
   coverPreview: {
-    width: 48,
-    height: 66,
+    width: 42,
+    height: 58,
     borderRadius: 6,
     borderWidth: 1,
+  },
+  coverRefreshBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  coverRefreshText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  coverRecoveryBtn: {
+    flexDirection: 'row',
+    gap: 8,
   },
   twoCol: {
     flexDirection: 'row',

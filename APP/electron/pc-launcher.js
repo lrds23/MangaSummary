@@ -1,10 +1,12 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn, execSync } = require('child_process');
 
 const APP_DIR = path.join(__dirname, '..');
 const DIST_DIR = path.join(APP_DIR, 'dist');
+const IMG_CACHE_DIR = path.join(APP_DIR, '.image-cache');
 const PREFERRED_PORT = 48723;
 
 const MIME_TYPES = {
@@ -186,12 +188,35 @@ function startStaticServer() {
       if (reqUrl.pathname === '/img-proxy') {
         const targetUrl = reqUrl.searchParams.get('url') || '';
         const refUrl = reqUrl.searchParams.get('ref') || '';
+        const forceRefresh = reqUrl.searchParams.get('refresh') === '1';
         if (!/^https?:\/\//i.test(targetUrl)) {
           res.writeHead(400);
           res.end('Invalid URL');
           return;
         }
         try {
+          if (!fs.existsSync(IMG_CACHE_DIR)) {
+            fs.mkdirSync(IMG_CACHE_DIR, { recursive: true });
+          }
+          const cacheHash = crypto.createHash('sha1').update(targetUrl).digest('hex');
+          const dataFile = path.join(IMG_CACHE_DIR, `${cacheHash}.bin`);
+          const metaFile = path.join(IMG_CACHE_DIR, `${cacheHash}.json`);
+
+          if (!forceRefresh && fs.existsSync(dataFile) && fs.existsSync(metaFile)) {
+            try {
+              const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+              const cachedBuf = fs.readFileSync(dataFile);
+              res.writeHead(200, {
+                'Content-Type': meta.contentType || 'image/jpeg',
+                'Cache-Control': 'public, max-age=86400',
+              });
+              res.end(cachedBuf);
+              return;
+            } catch {
+              // Fall through to fresh fetch
+            }
+          }
+
           const headers = {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
@@ -208,9 +233,15 @@ function startStaticServer() {
           }
           const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
           const buf = Buffer.from(await imgRes.arrayBuffer());
+          try {
+            fs.writeFileSync(dataFile, buf);
+            fs.writeFileSync(metaFile, JSON.stringify({ contentType, url: targetUrl, ts: Date.now() }));
+          } catch {
+            // Ignore disk cache write errors
+          }
           res.writeHead(200, {
             'Content-Type': contentType,
-            'Cache-Control': 'public, max-age=86400',
+            'Cache-Control': forceRefresh ? 'no-cache' : 'public, max-age=86400',
           });
           res.end(buf);
         } catch {
