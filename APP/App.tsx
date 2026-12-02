@@ -17,6 +17,16 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const existingMeta = document.querySelector('meta[name="referrer"]');
+  if (!existingMeta) {
+    const meta = document.createElement('meta');
+    meta.name = 'referrer';
+    meta.content = 'no-referrer';
+    document.head.appendChild(meta);
+  }
+}
 import {
   DEFAULT_SEARCH_ENGINES,
   DEFAULT_SUPABASE_CONFIG,

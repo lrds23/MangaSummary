@@ -74,6 +74,13 @@ const MAX_HISTORY = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SEARCH_PLACEHOLDER = '%termo-da-busca%';
 
+export function normalizeCoverUrl(rawUrl?: string | null): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('//')) return `https:${trimmed.replace(/ /g, '%20')}`;
+  return trimmed.replace(/ /g, '%20');
+}
+
 export function normalizeText(str?: string | null): string {
   return String(str || '')
     .toLowerCase()

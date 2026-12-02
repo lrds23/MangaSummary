@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { RELEASE_DAYS } from '../config';
 import {
   ensureChapterUrl,
   getDaysSinceUpdate,
   getRelatedReadings,
   isStalledReading,
+  normalizeCoverUrl,
   parseChapterNum,
   parseTags,
 } from '../helpers';
@@ -57,11 +58,51 @@ export function ReadingCard({
   onFilterBy,
   onJumpToRelated,
 }: ReadingCardProps) {
-  const [coverError, setCoverError] = useState(false);
+  const [coverAttempt, setCoverAttempt] = useState(0);
 
   useEffect(() => {
-    setCoverError(false);
+    setCoverAttempt(0);
   }, [item.coverUrl]);
+
+  const normalizedCover = normalizeCoverUrl(item.coverUrl);
+  const canUsePcProxy =
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+    window.location.port === '48723';
+
+  const getCoverSource = () => {
+    if (!normalizedCover) return null;
+    if (Platform.OS === 'web') {
+      if (coverAttempt === 0) return { uri: normalizedCover };
+      if (coverAttempt === 1 && canUsePcProxy) {
+        return {
+          uri: `/img-proxy?url=${encodeURIComponent(normalizedCover)}&ref=${encodeURIComponent(item.url || '')}`,
+        };
+      }
+      return null;
+    }
+    const baseHeaders: Record<string, string> = {
+      'User-Agent':
+        'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36',
+    };
+    if (coverAttempt === 0) {
+      return { uri: normalizedCover, headers: baseHeaders };
+    }
+    if (coverAttempt === 1 && item.url && /^https?:\/\//i.test(item.url)) {
+      try {
+        return {
+          uri: normalizedCover,
+          headers: { ...baseHeaders, Referer: `${new URL(item.url).origin}/` },
+        };
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  };
+
+  const coverSource = getCoverSource();
 
   const titleUrl = item.url ? ensureChapterUrl(item.url, item.chapter) : '';
   const tags = parseTags(item.tags);
@@ -152,12 +193,12 @@ export function ReadingCard({
             },
           ]}
         >
-          {item.coverUrl && !coverError ? (
+          {coverSource ? (
             <Image
-              source={{ uri: item.coverUrl }}
+              source={coverSource}
               style={styles.coverImage}
               resizeMode="cover"
-              onError={() => setCoverError(true)}
+              onError={() => setCoverAttempt((prev) => prev + 1)}
             />
           ) : (
             <Text style={styles.coverFallback}>📖</Text>

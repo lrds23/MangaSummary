@@ -62,8 +62,46 @@ function findDesktopBrowserApp() {
 function startStaticServer() {
   return new Promise((resolve) => {
     let port = PREFERRED_PORT;
-    const srv = http.createServer((req, res) => {
+    const srv = http.createServer(async (req, res) => {
       const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${port}`);
+
+      if (reqUrl.pathname === '/img-proxy') {
+        const targetUrl = reqUrl.searchParams.get('url') || '';
+        const refUrl = reqUrl.searchParams.get('ref') || '';
+        if (!/^https?:\/\//i.test(targetUrl)) {
+          res.writeHead(400);
+          res.end('Invalid URL');
+          return;
+        }
+        try {
+          const headers = {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+            Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          };
+          if (refUrl && /^https?:\/\//i.test(refUrl)) {
+            headers.Referer = new URL(refUrl).origin + '/';
+          }
+          const imgRes = await fetch(targetUrl, { headers, redirect: 'follow' });
+          if (!imgRes.ok) {
+            res.writeHead(imgRes.status);
+            res.end();
+            return;
+          }
+          const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+          const buf = Buffer.from(await imgRes.arrayBuffer());
+          res.writeHead(200, {
+            'Content-Type': contentType,
+            'Cache-Control': 'public, max-age=86400',
+          });
+          res.end(buf);
+        } catch {
+          res.writeHead(502);
+          res.end();
+        }
+        return;
+      }
+
       let relPath = decodeURIComponent(reqUrl.pathname);
       if (relPath === '/') relPath = '/index.html';
       const filePath = path.join(DIST_DIR, relPath);
