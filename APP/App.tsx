@@ -205,6 +205,7 @@ export default function App() {
   const [supabaseConfig, setSupabaseConfig] = useState<SupabaseConfig>(DEFAULT_SUPABASE_CONFIG);
   const [session, setSession] = useState<SupabaseSession | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
@@ -448,6 +449,7 @@ export default function App() {
               const deepSession = await handleDeepLinkOAuthCallback(url);
               if (deepSession) {
                 setSession(deepSession);
+                showToast('Login realizado com sucesso!', 'success');
                 const cur = latestStateRef.current;
                 await runSync(cur.readings, cur.notifications, cur.searchEngines, false);
               }
@@ -477,6 +479,8 @@ export default function App() {
 
   // Auth handlers
   const handleSignInGoogle = useCallback(async () => {
+    if (authLoading) return;
+    setAuthLoading(true);
     try {
       const newSession = await signInWithGoogle();
       if (newSession) {
@@ -486,8 +490,10 @@ export default function App() {
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Falha ao entrar com Google.', 'error');
+    } finally {
+      setAuthLoading(false);
     }
-  }, [notifications, readings, runSync, searchEngines, showToast]);
+  }, [authLoading, notifications, readings, runSync, searchEngines, showToast]);
 
   const handleSignOut = useCallback(async () => {
     await signOut();
@@ -1161,11 +1167,15 @@ export default function App() {
               </>
             ) : (
               <TouchableOpacity
+                disabled={authLoading}
                 onPress={handleSignInGoogle}
-                style={[styles.headerBtn, { backgroundColor: colors.accent, borderColor: colors.accent }]}
+                style={[
+                  styles.headerBtn,
+                  { backgroundColor: colors.accent, borderColor: colors.accent, opacity: authLoading ? 0.6 : 1 },
+                ]}
               >
                 <Text style={[styles.headerBtnText, { color: colors.accentText }]}>
-                  Google Login
+                  {authLoading ? 'Entrando...' : 'Google Login'}
                 </Text>
               </TouchableOpacity>
             )}

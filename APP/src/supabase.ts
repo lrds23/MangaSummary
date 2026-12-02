@@ -373,7 +373,22 @@ export function getOAuthRedirectUri(): string {
   return AuthSession.makeRedirectUri({ scheme: 'leiturashq', path: 'auth' });
 }
 
+let authInProgress = false;
+
 export async function signInWithGoogle(): Promise<SupabaseSession | null> {
+  if (authInProgress) {
+    await addAppLog('AUTH', 'Login já em andamento; ignorando chamada duplicada.');
+    return null;
+  }
+  authInProgress = true;
+  try {
+    return await signInWithGoogleInternal();
+  } finally {
+    authInProgress = false;
+  }
+}
+
+async function signInWithGoogleInternal(): Promise<SupabaseSession | null> {
   const cfg = await getConfig();
   if (!cfg.isConfigured) {
     throw new Error('Configure a URL e Anon Key do Supabase primeiro.');
@@ -459,60 +474,16 @@ export async function signInWithGoogle(): Promise<SupabaseSession | null> {
     return null;
   }
 
-  // Android / iOS: AuthSession + WebBrowser (with Linking fallback for Expo Go)
-  const cDbg = Constants as unknown as {
-    executionEnvironment?: string;
-    appOwnership?: string | null;
-    linkingUri?: string;
-    expoConfig?: { hostUri?: string };
-    expoGoConfig?: { developer?: unknown; debuggerHost?: string };
-  };
-  await addAppLog(
-    'AUTH',
-    `Constants: env=${cDbg.executionEnvironment} own=${cDbg.appOwnership} dev=${Boolean(cDbg.expoGoConfig?.developer)} host=${cDbg.expoConfig?.hostUri || ''} link=${cDbg.linkingUri || ''}`
-  );
+  // Android / iOS: open in system browser; callback returns via Linking -> handleDeepLinkOAuthCallback
   const redirectUri = getOAuthRedirectUri();
   const bridgeUrl = `https://lrds23.github.io/MangaSummary/auth-bridge.html?target=${encodeURIComponent(redirectUri)}`;
   const authUrl = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(bridgeUrl)}`;
   await addAppLog('AUTH', `Mobile redirectUri=${redirectUri}`);
   await addAppLog('AUTH', `Mobile bridgeUrl=${bridgeUrl}`);
-  await addAppLog('AUTH', `Abrindo WebBrowser: ${authUrl}`);
+  await addAppLog('AUTH', `Abrindo navegador externo: ${authUrl}`);
 
-  let capturedUrl = '';
-  const sub = Linking.addEventListener('url', (event) => {
-    void addAppLog('AUTH', `Linking event url=${event?.url || '(vazio)'}`);
-    if (event?.url && (event.url.includes('access_token=') || event.url.includes('error='))) {
-      capturedUrl = event.url;
-      WebBrowser.dismissBrowser().catch(() => {});
-    }
-  });
-
-  try {
-    const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri, {
-      createTask: false,
-    });
-    await addAppLog(
-      'AUTH',
-      `openAuthSessionAsync retornou type=${result.type} url=${'url' in result && result.url ? result.url.slice(0, 120) : '(sem url)'}`
-    );
-
-    const finalUrl =
-      result.type === 'success' && result.url ? result.url : capturedUrl;
-
-    if (!finalUrl) {
-      await addAppLog('AUTH', 'Falha: finalUrl vazio após retorno do browser');
-      throw new Error(`Login cancelado ou não retornou ao app. Redirect URI usada: ${redirectUri}`);
-    }
-
-    const session = await completeSessionFromUrl(cfg, finalUrl);
-    await addAppLog('AUTH', `Sessão concluída para ${session.user?.email || session.user?.id || 'usuário'}`);
-    return session;
-  } catch (err) {
-    await addAppLog('AUTH', `Erro: ${err instanceof Error ? err.message : String(err)}`);
-    throw err;
-  } finally {
-    sub.remove();
-  }
+  await Linking.openURL(authUrl);
+  return null;
 }
 
 export async function handleWebOAuthCallback(): Promise<SupabaseSession | null> {
@@ -537,6 +508,7 @@ export async function handleDeepLinkOAuthCallback(url?: string | null): Promise<
   const targetUrl = url ?? (await Linking.getInitialURL());
   if (!targetUrl) return null;
 
+  await addAppLog('AUTH', `DeepLink recebido: ${targetUrl.slice(0, 120)}`);
   const parsed = parseHashParams(targetUrl);
   if (!parsed) return null;
 
@@ -546,6 +518,7 @@ export async function handleDeepLinkOAuthCallback(url?: string | null): Promise<
   const user = await fetchUser(cfg.url, cfg.anonKey, parsed.access_token);
   const session: SupabaseSession = { ...parsed, user };
   await saveSession(session);
+  await addAppLog('AUTH', `Sessão concluída via DeepLink para ${user.email || user.id}`);
   return session;
 }
 
