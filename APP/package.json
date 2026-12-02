@@ -9,7 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "build:web": "expo export --platform web",
-    "pc": "electron electron/main.js",
+    "pc": "node electron/pc-launcher.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -27,7 +27,6 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
-    "electron": "^35.0.0",
     "typescript": "~6.0.3"
   },
   "private": true

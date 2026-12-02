@@ -16,12 +16,13 @@ npm run mobile
 ```
 Escaneie o QR Code com o aplicativo **Expo Go** no celular (ou pressione `a` para emulador Android / `i` para iOS).
 
-### 2. App Desktop PC (Electron — Windows/macOS/Linux)
+### 2. App Desktop PC (Windows/macOS/Linux)
 Gere o bundle web e abra o app desktop:
 ```bash
 npm run build:web
 npm run pc
 ```
+*(Inicia o app em janela desktop dedicada usando Electron se disponível, ou Microsoft Edge / Chrome em modo app standalone sem barra de abas.)*
 
 ### 3. Modo Web no navegador
 ```bash
@@ -32,6 +33,7 @@ npm run web
 
 Para o Login Google funcionar em todas as plataformas, adicione estas **Redirect URLs** em **Authentication -> URL Configuration -> Redirect URLs** no painel do Supabase:
 
+- `http://127.0.0.1:48723/` *(App Desktop PC — janela app)*
 - `http://127.0.0.1:48723/auth/callback` *(App Desktop PC — Electron)*
 - `http://localhost:8081` *(Modo Web local)*
 - `leiturashq://*` *(App Mobile nativo)*
