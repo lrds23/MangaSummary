@@ -15,7 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { PALETTES, READING_STATUSES, READING_TYPES, RELEASE_DAYS } from '../config';
+import { LAYOUT_PRESETS, PALETTES, READING_STATUSES, READING_TYPES, RELEASE_DAYS } from '../config';
 import { clearAppLogs, getAppLogsText, loadAppLogs } from '../logger';
 import { getOAuthRedirectUri } from '../supabase';
 import {
@@ -27,6 +27,7 @@ import {
 } from '../helpers';
 import type {
   AppNotification,
+  LayoutPreset,
   PaletteKey,
   Reading,
   SupabaseConfig,
@@ -34,6 +35,7 @@ import type {
   ThemeColors,
   ThemeMode,
 } from '../types';
+import { AppIcon } from './AppIcon';
 
 function openExternalUrl(url?: string, onOpenUrl?: (url: string) => void) {
   const clean = String(url || '').trim();
@@ -97,7 +99,7 @@ function ModalShell({
                 style={[styles.iconBtn, { backgroundColor: colors.surfaceAlt }]}
                 accessibilityLabel="Fechar"
               >
-                <Text style={[styles.iconBtnText, { color: colors.textMuted }]}>✕</Text>
+                <AppIcon name="close" size={16} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
           </View>
@@ -344,7 +346,10 @@ export function ReadingFormModal({
             {fetchingMeta ? (
               <ActivityIndicator size="small" color={colors.accent} />
             ) : (
-              <Text style={[styles.metaBtnText, { color: colors.accent }]}>✨ Buscar dados</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <AppIcon name="sparkles" size={13} color={colors.accent} />
+                <Text style={[styles.metaBtnText, { color: colors.accent }]}>Buscar dados</Text>
+              </View>
             )}
           </TouchableOpacity>
         </View>
@@ -583,9 +588,11 @@ export function ReadingFormModal({
                 onPress={() => setRating(rating === star ? 0 : star)}
                 style={styles.starBtn}
               >
-                <Text style={{ fontSize: 26, color: active ? colors.warning : colors.border }}>
-                  {active ? '★' : '☆'}
-                </Text>
+                <AppIcon
+                  name={active ? 'star' : 'starOutline'}
+                  size={24}
+                  color={active ? colors.warning : colors.border}
+                />
               </TouchableOpacity>
             );
           })}
@@ -629,11 +636,17 @@ export function ReadingFormModal({
                     style={[
                       styles.chip,
                       {
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
                         backgroundColor: selected ? colors.accent : colors.surfaceAlt,
                         borderColor: selected ? colors.accent : colors.border,
                       },
                     ]}
                   >
+                    {selected ? (
+                      <AppIcon name="check" size={12} color={colors.accentText} />
+                    ) : null}
                     <Text
                       style={[
                         styles.chipText,
@@ -641,7 +654,6 @@ export function ReadingFormModal({
                       ]}
                       numberOfLines={1}
                     >
-                      {selected ? '✓ ' : ''}
                       {r.title}
                     </Text>
                   </TouchableOpacity>
@@ -717,9 +729,12 @@ export function NotificationsModal({
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
             ]}
           >
-            <Text style={[styles.headerActionText, { color: colors.accent }]}>
-              ✓ Todas lidas
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <AppIcon name="check" size={13} color={colors.accent} />
+              <Text style={[styles.headerActionText, { color: colors.accent }]}>
+                Todas lidas
+              </Text>
+            </View>
           </TouchableOpacity>
         ) : null
       }
@@ -778,14 +793,11 @@ export function NotificationsModal({
                       notif.isRead ? 'Marcar como não lida' : 'Marcar como lida'
                     }
                   >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        color: notif.isRead ? colors.textMuted : colors.success,
-                      }}
-                    >
-                      {notif.isRead ? '○' : '✓'}
-                    </Text>
+                    {notif.isRead ? (
+                      <Text style={{ fontSize: 12, color: colors.textMuted }}>○</Text>
+                    ) : (
+                      <AppIcon name="check" size={14} color={colors.success} />
+                    )}
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => onDelete(notif.id)}
@@ -795,7 +807,7 @@ export function NotificationsModal({
                     ]}
                     accessibilityLabel="Excluir notificação"
                   >
-                    <Text style={{ fontSize: 12, color: colors.danger }}>✕</Text>
+                    <AppIcon name="close" size={14} color={colors.danger} />
                   </TouchableOpacity>
                 </View>
               </>
@@ -1202,6 +1214,8 @@ export interface SettingsModalProps {
   onToggleThemeMode: () => void;
   paletteKey: PaletteKey;
   onSelectPalette: (key: PaletteKey) => void;
+  layoutPreset: LayoutPreset;
+  onSelectLayoutPreset: (preset: LayoutPreset) => void;
   supabaseConfig: SupabaseConfig;
   onSaveSupabase: (url: string, anonKey: string) => void;
   session: SupabaseSession | null;
@@ -1219,6 +1233,8 @@ export function SettingsModal({
   onToggleThemeMode,
   paletteKey,
   onSelectPalette,
+  layoutPreset,
+  onSelectLayoutPreset,
   supabaseConfig,
   onSaveSupabase,
   session,
@@ -1268,6 +1284,38 @@ export function SettingsModal({
         keyboardShouldPersistTaps="handled"
       >
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Layout / Estilo Visual</Text>
+          <View style={styles.presetList}>
+            {LAYOUT_PRESETS.map((preset) => {
+              const active = layoutPreset === preset.key;
+              return (
+                <TouchableOpacity
+                  key={preset.key}
+                  onPress={() => onSelectLayoutPreset(preset.key)}
+                  style={[
+                    styles.presetCard,
+                    {
+                      backgroundColor: active ? colors.accent + '18' : colors.surface,
+                      borderColor: active ? colors.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={styles.presetIcon}>{preset.icon}</Text>
+                  <View style={styles.presetTextWrap}>
+                    <Text style={[styles.presetTitle, { color: active ? colors.accent : colors.text }]}>
+                      {preset.label}
+                    </Text>
+                    <Text style={[styles.presetDesc, { color: colors.textMuted }]}>
+                      {preset.desc}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Aparência</Text>
 
           <View style={styles.themeToggleRow}>
@@ -1279,9 +1327,16 @@ export function SettingsModal({
                 { backgroundColor: colors.surface, borderColor: colors.border },
               ]}
             >
-              <Text style={[styles.themeBtnText, { color: colors.text }]}>
-                {themeMode === 'dark' ? '🌙 Escuro' : '☀️ Claro'}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <AppIcon
+                  name={themeMode === 'dark' ? 'moon' : 'sun'}
+                  size={15}
+                  color={colors.text}
+                />
+                <Text style={[styles.themeBtnText, { color: colors.text }]}>
+                  {themeMode === 'dark' ? 'Escuro' : 'Claro'}
+                </Text>
+              </View>
             </TouchableOpacity>
           </View>
 
@@ -1409,82 +1464,82 @@ export function SettingsModal({
         </View>
 
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 8 }]}>
-            Logs de Diagnóstico
-          </Text>
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6 }}>
-            <TouchableOpacity
-              accessibilityLabel="Copiar logs"
-              onPress={async () => {
-                const text = logsText || getAppLogsText();
-                if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-                  try {
-                    await navigator.clipboard.writeText(text);
-                    setSavedMsg('Logs copiados para a área de transferência.');
-                    return;
-                  } catch {
-                    // fallback below
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 0 }]}>
+              Logs de Diagnóstico
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                accessibilityLabel="Copiar logs"
+                onPress={async () => {
+                  const text = logsText || getAppLogsText();
+                  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                    try {
+                      await navigator.clipboard.writeText(text);
+                      setSavedMsg('Logs copiados para a área de transferência.');
+                      return;
+                    } catch {
+                      // fallback below
+                    }
                   }
-                }
-                await Share.share({ message: text });
-              }}
-              style={[
-                styles.metaBtn,
-                {
-                  width: 34,
-                  height: 30,
-                  paddingHorizontal: 0,
-                  paddingVertical: 0,
+                  await Share.share({ message: text });
+                }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 9,
+                  borderWidth: 1,
                   alignItems: 'center',
                   justifyContent: 'center',
                   borderColor: colors.accent,
                   backgroundColor: colors.surface,
-                },
-              ]}
-            >
-              <Text style={[styles.metaBtnText, { color: colors.accent }]}>📋</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityLabel="Atualizar logs"
-              onPress={() => void refreshLogs()}
-              style={[
-                styles.metaBtn,
-                {
-                  width: 34,
-                  height: 30,
-                  paddingHorizontal: 0,
-                  paddingVertical: 0,
+                }}
+              >
+                <AppIcon name="clipboard" size={15} color={colors.accent} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityLabel="Atualizar logs"
+                onPress={() => void refreshLogs()}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 9,
+                  borderWidth: 1,
                   alignItems: 'center',
                   justifyContent: 'center',
                   borderColor: colors.border,
                   backgroundColor: colors.surface,
-                },
-              ]}
-            >
-              <Text style={[styles.metaBtnText, { color: colors.text }]}>↻</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityLabel="Limpar logs"
-              onPress={async () => {
-                await clearAppLogs();
-                setLogsText(getAppLogsText());
-              }}
-              style={[
-                styles.metaBtn,
-                {
-                  width: 34,
-                  height: 30,
-                  paddingHorizontal: 0,
-                  paddingVertical: 0,
+                }}
+              >
+                <AppIcon name="refresh" size={15} color={colors.text} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityLabel="Limpar logs"
+                onPress={async () => {
+                  await clearAppLogs();
+                  setLogsText(getAppLogsText());
+                }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 9,
+                  borderWidth: 1,
                   alignItems: 'center',
                   justifyContent: 'center',
                   borderColor: colors.border,
                   backgroundColor: colors.surface,
-                },
-              ]}
-            >
-              <Text style={[styles.metaBtnText, { color: colors.danger }]}>🗑️</Text>
-            </TouchableOpacity>
+                }}
+              >
+                <AppIcon name="trash" size={15} color={colors.danger} />
+              </TouchableOpacity>
+            </View>
           </View>
           <ScrollView
             style={{
@@ -1925,5 +1980,31 @@ const styles = StyleSheet.create({
   syncBtnsRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  presetList: {
+    gap: 8,
+  },
+  presetCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  presetIcon: {
+    fontSize: 20,
+  },
+  presetTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  presetTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  presetDesc: {
+    fontSize: 11,
   },
 });

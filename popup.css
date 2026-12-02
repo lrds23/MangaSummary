@@ -2726,6 +2726,39 @@ textarea {
 }
 
 /* Print / PDF Layout */
+/* Heroicons inline SVG alignment */
+.hi-icon {
+  display: inline-block;
+  vertical-align: -0.18em;
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.header-menu-item .menu-ico,
+.small-icon-btn,
+.fav-btn,
+.quick-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filter-chip,
+.enrich-inline-btn,
+.sync-btn,
+.header-queue-btn,
+.notif-mark-all-btn,
+.pin-settings-title,
+.modal-header h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.empty-icon .hi-icon {
+  vertical-align: middle;
+}
+
 @media print {
   body {
     width: 100% !important;

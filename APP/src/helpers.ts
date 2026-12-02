@@ -317,7 +317,51 @@ export function ensureChapterUrl(
     }
   }
 
+  if (/\/(?:comics|series|manga|manhwa|manhua)\//i.test(rawUrl)) {
+    const built = applyTemplatePattern(rawUrl, cleanChap, 'chapter/{chapter}');
+    if (built) return built;
+  }
+
   return rawUrl;
+}
+
+/**
+ * Finds the best previous chapter URL from history or latestChapterUrl to use as a URL template fallback.
+ */
+export function getFallbackChapterUrl(item: {
+  url?: string;
+  latestChapterUrl?: string;
+  history?: HistoryEntry[] | null;
+}): string {
+  const candidates: string[] = [];
+  if (item.latestChapterUrl) candidates.push(String(item.latestChapterUrl).trim());
+  if (Array.isArray(item.history)) {
+    for (const h of item.history) {
+      if (h?.url) candidates.push(String(h.url).trim());
+    }
+  }
+  const withChapter = candidates.filter((u) => u && hasChapterInUrl(u));
+  if (withChapter.length === 0) return '';
+
+  let itemHost = '';
+  try {
+    if (item.url) itemHost = new URL(item.url).hostname.replace(/^www\./i, '').toLowerCase();
+  } catch {
+    itemHost = '';
+  }
+
+  if (itemHost) {
+    const sameHost = withChapter.find((u) => {
+      try {
+        return new URL(u).hostname.replace(/^www\./i, '').toLowerCase() === itemHost;
+      } catch {
+        return false;
+      }
+    });
+    if (sameHost) return sameHost;
+  }
+
+  return withChapter[0];
 }
 
 export function buildSearchUrl(template: string, query: string): string {

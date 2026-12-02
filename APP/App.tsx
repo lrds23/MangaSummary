@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   Linking,
   Platform,
   ScrollView,
@@ -38,6 +39,7 @@ import {
   buildSearchUrl,
   checkMangaDexChapter,
   ensureChapterUrl,
+  getFallbackChapterUrl,
   incrementChapterString,
   isStalledReading,
   normalizeText,
@@ -71,6 +73,8 @@ import type {
 } from './src/supabase';
 import { ReadingCard } from './src/components/ReadingCard';
 import type { FilterKind } from './src/components/ReadingCard';
+import { AppIcon } from './src/components/AppIcon';
+import type { AppIconName } from './src/components/AppIcon';
 import {
   HistoryModal,
   NotificationsModal,
@@ -82,6 +86,7 @@ import {
 import type { ReadingFormData } from './src/components/Modals';
 import type {
   AppNotification,
+  LayoutPreset,
   PaletteKey,
   Reading,
   SearchEngine,
@@ -97,6 +102,7 @@ const STORAGE_KEYS = {
   SEARCH_HISTORY: 'search_history',
   PALETTE: 'app_palette',
   MODE: 'app_mode',
+  LAYOUT_PRESET: 'app_layout_preset',
 } as const;
 
 type ActiveTab = 'list' | 'search' | 'sites';
@@ -193,7 +199,38 @@ export default function App() {
   // Theme & Layout
   const [paletteKey, setPaletteKey] = useState<PaletteKey>('default');
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+  const [layoutPreset, setLayoutPreset] = useState<LayoutPreset>('modern');
   const colors = PALETTES[paletteKey]?.[themeMode] ?? PALETTES.default.dark;
+  const isDesktopSidebar = isWide && (layoutPreset === 'modern' || layoutPreset === 'showcase');
+  const numCols =
+    layoutPreset === 'showcase'
+      ? isWide
+        ? 4
+        : 2
+      : layoutPreset === 'modern'
+        ? isWide
+          ? 2
+          : 1
+        : width >= 1100
+          ? 2
+          : 1;
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    let styleEl = document.getElementById('app-thin-scrollbar') as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'app-thin-scrollbar';
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = `
+      * { scrollbar-width: thin; scrollbar-color: ${colors.border} transparent; }
+      ::-webkit-scrollbar { width: 5px; height: 5px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: ${colors.border}; border-radius: 999px; }
+      ::-webkit-scrollbar-thumb:hover { background: ${colors.accent}; }
+    `;
+  }, [colors.accent, colors.border]);
 
   // Core Data
   const [readings, setReadings] = useState<Reading[]>([]);
@@ -371,6 +408,7 @@ export default function App() {
           rawHistory,
           rawPalette,
           rawMode,
+          rawLayoutPreset,
           storedCfg,
           storedSession,
         ] = await Promise.all([
@@ -380,6 +418,7 @@ export default function App() {
           AsyncStorage.getItem(STORAGE_KEYS.SEARCH_HISTORY),
           AsyncStorage.getItem(STORAGE_KEYS.PALETTE),
           AsyncStorage.getItem(STORAGE_KEYS.MODE),
+          AsyncStorage.getItem(STORAGE_KEYS.LAYOUT_PRESET),
           getConfig(),
           getSession(),
         ]);
@@ -413,6 +452,9 @@ export default function App() {
         }
         if (rawMode === 'light' || rawMode === 'dark') {
           setThemeMode(rawMode);
+        }
+        if (rawLayoutPreset === 'modern' || rawLayoutPreset === 'compact' || rawLayoutPreset === 'showcase') {
+          setLayoutPreset(rawLayoutPreset);
         }
 
         let activeCfg: SupabaseConfig = storedCfg;
@@ -477,6 +519,11 @@ export default function App() {
     await AsyncStorage.setItem(STORAGE_KEYS.PALETTE, key);
   }, []);
 
+  const handleSelectLayoutPreset = useCallback(async (preset: LayoutPreset) => {
+    setLayoutPreset(preset);
+    await AsyncStorage.setItem(STORAGE_KEYS.LAYOUT_PRESET, preset);
+  }, []);
+
   // Auth handlers
   const handleSignInGoogle = useCallback(async () => {
     if (authLoading) return;
@@ -521,7 +568,7 @@ export default function App() {
 
       if (editingReading) {
         const chapterChanged = String(data.chapter) !== String(editingReading.chapter);
-        const nextUrl = ensureChapterUrl(data.url, data.chapter);
+        const nextUrl = ensureChapterUrl(data.url, data.chapter, null, getFallbackChapterUrl(editingReading));
         const nextHistory = chapterChanged
           ? recordHistory(editingReading.history, data.chapter, nextUrl)
           : editingReading.history;
@@ -571,7 +618,7 @@ export default function App() {
   const handlePlusOne = useCallback(
     async (item: Reading) => {
       const nextChap = incrementChapterString(item.chapter);
-      const nextUrl = item.url ? ensureChapterUrl(item.url, nextChap) : '';
+      const nextUrl = item.url ? ensureChapterUrl(item.url, nextChap, null, getFallbackChapterUrl(item)) : '';
       const nextHistory = recordHistory(item.history, nextChap, nextUrl);
 
       const latestNum = parseChapterNum(item.latestChapter);
@@ -1059,18 +1106,22 @@ export default function App() {
       ? colors.success
       : colors.textMuted;
 
-  const renderTabBar = () => {
-    const tabs: Array<{ key: ActiveTab; label: string; icon: string }> = [
-      { key: 'list', label: 'Minha Lista', icon: '📚' },
-      { key: 'search', label: 'Buscar', icon: '🔍' },
-      { key: 'sites', label: 'Sites', icon: '🌐' },
-    ];
+  const tabs: Array<{ key: ActiveTab; label: string; icon: AppIconName }> = [
+    { key: 'list', label: 'Minha Lista', icon: 'book' },
+    { key: 'search', label: 'Buscar', icon: 'search' },
+    { key: 'sites', label: 'Sites', icon: 'link' },
+  ];
+
+  const renderTabBar = (inline = false) => {
     return (
       <View
         style={[
-          styles.tabBar,
-          isWide ? styles.tabBarTop : styles.tabBarBottom,
-          { backgroundColor: colors.surface, borderColor: colors.border },
+          inline ? styles.tabBarInline : styles.tabBar,
+          !inline && (isWide ? styles.tabBarTop : styles.tabBarBottom),
+          {
+            backgroundColor: inline ? colors.surfaceAlt : colors.surface,
+            borderColor: colors.border,
+          },
         ]}
       >
         {tabs.map((tab) => {
@@ -1080,11 +1131,18 @@ export default function App() {
               key={tab.key}
               onPress={() => setActiveTab(tab.key)}
               style={[
-                styles.tabItem,
-                active && { borderColor: colors.accent, backgroundColor: colors.surfaceAlt },
+                inline ? styles.tabItemInline : styles.tabItem,
+                active && {
+                  borderColor: inline ? colors.border : colors.accent,
+                  backgroundColor: inline ? colors.surface : colors.surfaceAlt,
+                },
               ]}
             >
-              <Text style={styles.tabIcon}>{tab.icon}</Text>
+              <AppIcon
+                name={tab.icon}
+                size={15}
+                color={active ? colors.accent : colors.textMuted}
+              />
               <Text
                 style={[
                   styles.tabLabel,
@@ -1101,143 +1159,221 @@ export default function App() {
     );
   };
 
-  return (
-    <SafeAreaProvider>
-      <SafeAreaView
-        edges={['top', 'left', 'right', 'bottom']}
+  const renderHeaderActionIcons = () => (
+    <View style={styles.headerActions}>
+      <TouchableOpacity
+        onPress={() => setNotificationsVisible(true)}
         style={[
-          styles.safeArea,
-          {
-            backgroundColor: colors.bg,
-          },
+          styles.iconBtn,
+          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
         ]}
       >
-        <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
+        <AppIcon name="bell" size={16} color={colors.text} />
+        {unreadNotifsCount > 0 && (
+          <View style={[styles.badge, { backgroundColor: colors.danger }]}>
+            <Text style={styles.badgeText}>
+              {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
+            </Text>
+          </View>
+        )}
+      </TouchableOpacity>
 
-      <View style={[styles.shell, isWide && styles.shellWide]}>
-        {/* Header */}
-        <View
+      <TouchableOpacity
+        onPress={handleToggleThemeMode}
+        style={[
+          styles.iconBtn,
+          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+        ]}
+      >
+        <AppIcon name={themeMode === 'dark' ? 'sun' : 'moon'} size={16} color={colors.text} />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        onPress={() => setSettingsVisible(true)}
+        style={[
+          styles.iconBtn,
+          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+        ]}
+      >
+        <AppIcon name="settings" size={16} color={colors.text} />
+      </TouchableOpacity>
+    </View>
+  );
+
+  const renderSyncButtons = () => (
+    <View style={styles.syncActions}>
+      {session ? (
+        <>
+          <TouchableOpacity
+            onPress={() => runSync(readings, notifications, searchEngines, false)}
+            disabled={syncing}
+            style={[
+              styles.syncActionBtn,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            {syncing ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <Text style={[styles.syncActionText, { color: colors.text }]}>↻ Sync</Text>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleSignOut}
+            style={[
+              styles.syncActionBtn,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.syncActionText, { color: colors.textMuted }]}>Sair</Text>
+          </TouchableOpacity>
+        </>
+      ) : (
+        <TouchableOpacity
+          disabled={authLoading}
+          onPress={handleSignInGoogle}
           style={[
-            styles.header,
-            { backgroundColor: colors.surface, borderBottomColor: colors.border },
+            styles.syncActionBtn,
+            { backgroundColor: colors.accent, borderColor: colors.accent, opacity: authLoading ? 0.6 : 1 },
           ]}
         >
-          <View style={styles.brandRow}>
+          <Text style={[styles.syncActionText, { color: colors.accentText }]}>
+            {authLoading ? 'Entrando...' : 'Entrar com Google'}
+          </Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
+  const syncStatusLabel = syncing
+    ? 'Sincronizando...'
+    : session
+      ? session.user?.email || 'Conectado'
+      : 'Modo local';
+
+  const activeTabInfo = tabs.find((t) => t.key === activeTab) || tabs[0];
+
+  const renderSidebar = () => (
+    <View
+      style={[
+        styles.sidebar,
+        { backgroundColor: colors.surface, borderRightColor: colors.border },
+      ]}
+    >
+      <View style={styles.sidebarTop}>
+        <View style={styles.brandRow}>
+          <Image source={require('./assets/icon.png')} style={styles.sidebarBrandIcon} />
+          <View style={styles.brandCol}>
             <Text style={[styles.brandTitle, { color: colors.text }]}>Leituras HQ</Text>
-            <View
-              style={[styles.syncDot, { backgroundColor: syncDotColor }]}
-              accessibilityLabel={
-                syncing
-                  ? 'Sincronizando'
-                  : session
-                    ? lastSyncedAt
-                      ? 'Sincronizado'
-                      : 'Conectado'
-                    : 'Offline'
-              }
-            />
-          </View>
-
-          <View style={styles.headerActions}>
-            {session ? (
-              <>
-                <TouchableOpacity
-                  onPress={() => runSync(readings, notifications, searchEngines, false)}
-                  disabled={syncing}
-                  style={[
-                    styles.headerBtn,
-                    { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                  ]}
-                >
-                  {syncing ? (
-                    <ActivityIndicator size="small" color={colors.accent} />
-                  ) : (
-                    <Text style={[styles.headerBtnText, { color: colors.text }]}>↻ Sync</Text>
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleSignOut}
-                  style={[
-                    styles.headerBtn,
-                    { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.headerBtnText, { color: colors.textMuted }]}>Sair</Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <TouchableOpacity
-                disabled={authLoading}
-                onPress={handleSignInGoogle}
-                style={[
-                  styles.headerBtn,
-                  { backgroundColor: colors.accent, borderColor: colors.accent, opacity: authLoading ? 0.6 : 1 },
-                ]}
-              >
-                <Text style={[styles.headerBtnText, { color: colors.accentText }]}>
-                  {authLoading ? 'Entrando...' : 'Google Login'}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              onPress={() => setNotificationsVisible(true)}
-              style={[
-                styles.iconBtn,
-                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-              ]}
-            >
-              <Text style={styles.iconBtnText}>🔔</Text>
-              {unreadNotifsCount > 0 && (
-                <View style={[styles.badge, { backgroundColor: colors.danger }]}>
-                  <Text style={styles.badgeText}>
-                    {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleToggleThemeMode}
-              style={[
-                styles.iconBtn,
-                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-              ]}
-            >
-              <Text style={styles.iconBtnText}>{themeMode === 'dark' ? '☀️' : '🌙'}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => setSettingsVisible(true)}
-              style={[
-                styles.iconBtn,
-                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-              ]}
-            >
-              <Text style={styles.iconBtnText}>⚙️</Text>
-            </TouchableOpacity>
+            <Text style={[styles.brandSub, { color: colors.textMuted }]}>
+              {readings.length} {readings.length === 1 ? 'obra' : 'obras'}
+            </Text>
           </View>
         </View>
 
-        {isWide && renderTabBar()}
+        <TouchableOpacity
+          onPress={() => {
+            setEditingReading(null);
+            setFormModalVisible(true);
+          }}
+          style={[styles.sidebarNewBtn, { backgroundColor: colors.accent }]}
+        >
+          <Text style={[styles.sidebarNewBtnText, { color: colors.accentText }]}>+ Nova Leitura</Text>
+        </TouchableOpacity>
 
-        {/* Main Content */}
-        <View style={styles.content}>
+        <View style={styles.sidebarNav}>
+          {tabs.map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                onPress={() => setActiveTab(tab.key)}
+                style={[
+                  styles.sidebarNavItem,
+                  active && {
+                    backgroundColor: colors.surfaceAlt,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <AppIcon
+                  name={tab.icon}
+                  size={15}
+                  color={active ? colors.accent : colors.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.sidebarNavLabel,
+                    { color: active ? colors.accent : colors.textMuted },
+                    active && styles.tabLabelActive,
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={[styles.sidebarDivider, { backgroundColor: colors.border }]} />
+
+        <View style={styles.sidebarNav}>
+          <Text style={[styles.sidebarSectionLabel, { color: colors.textMuted }]}>Acesso rápido</Text>
+          <TouchableOpacity
+            onPress={() => setScheduleVisible(true)}
+            style={styles.sidebarNavItem}
+          >
+            <AppIcon name="calendar" size={15} color={colors.textMuted} />
+            <Text style={[styles.sidebarNavLabel, { color: colors.text }]}>Agenda</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setStatsVisible(true)}
+            style={styles.sidebarNavItem}
+          >
+            <AppIcon name="chart" size={15} color={colors.textMuted} />
+            <Text style={[styles.sidebarNavLabel, { color: colors.text }]}>Estatísticas</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleCheckUpdates}
+            disabled={checkingUpdates}
+            style={[styles.sidebarNavItem, checkingUpdates && { opacity: 0.6 }]}
+          >
+            {checkingUpdates ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <AppIcon name="refresh" size={15} color={colors.textMuted} />
+            )}
+            <Text style={[styles.sidebarNavLabel, { color: colors.text }]}>
+              {checkingUpdates ? 'Verificando...' : 'Verificar novos'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <View
+        style={[
+          styles.sidebarAccountCard,
+          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+        ]}
+      >
+        <View style={styles.syncInfo}>
+          <View style={[styles.syncDot, { backgroundColor: syncDotColor }]} />
+          <Text style={[styles.syncText, { color: colors.textMuted }]} numberOfLines={1}>
+            {syncStatusLabel}
+          </Text>
+        </View>
+        {renderSyncButtons()}
+      </View>
+    </View>
+  );
+
+  const mainContent = (
+    <View style={styles.content}>
           {activeTab === 'list' && (
             <View style={styles.tabPane}>
-              {/* Top Controls: + Nova & Search + Filter Drawer Toggle */}
+              {/* Top Controls: Search + Attached Persiana Filter Drawer */}
               <View style={styles.listToolbar}>
-                <View style={styles.searchRow}>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setEditingReading(null);
-                      setFormModalVisible(true);
-                    }}
-                    style={[styles.newBtn, { backgroundColor: colors.accent }]}
-                  >
-                    <Text style={[styles.newBtnText, { color: colors.accentText }]}>+ Nova</Text>
-                  </TouchableOpacity>
-
+                <View style={styles.searchDrawerWrap}>
                   <View style={styles.searchBoxWrap}>
                     <TextInput
                       value={searchQuery}
@@ -1258,40 +1394,19 @@ export default function App() {
                         onPress={() => setSearchQuery('')}
                         style={styles.clearSearchBtn}
                       >
-                        <Text style={{ color: colors.textMuted, fontSize: 14 }}>✕</Text>
+                        <AppIcon name="close" size={14} color={colors.textMuted} />
                       </TouchableOpacity>
                     )}
                   </View>
-                </View>
 
-                {/* Attached bottom filter toggle */}
-                <TouchableOpacity
-                  onPress={() => setFilterDrawerOpen((v) => !v)}
-                  style={[
-                    styles.filterToggleBar,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.filterToggleText, { color: colors.textMuted }]}>
-                    Filtros e Ações {filterDrawerOpen ? '▴' : '▾'}
-                  </Text>
-                  {activeFilterCount > 0 && (
-                    <View style={[styles.filterBadge, { backgroundColor: colors.accent }]}>
-                      <Text style={[styles.filterBadgeText, { color: colors.accentText }]}>
-                        {activeFilterCount}
-                      </Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
-
-                {/* Collapsible Filter Drawer */}
-                {filterDrawerOpen && (
-                  <View
-                    style={[
-                      styles.filterDrawer,
-                      { backgroundColor: colors.surface, borderColor: colors.border },
-                    ]}
-                  >
+                  {/* Collapsible Filter Drawer inside the persiana */}
+                  {filterDrawerOpen && (
+                    <View
+                      style={[
+                        styles.filterDrawer,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
                     {/* Quick Action Pills */}
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
                       <TouchableOpacity
@@ -1304,13 +1419,18 @@ export default function App() {
                           },
                         ]}
                       >
+                        <AppIcon
+                          name="star"
+                          size={13}
+                          color={filterFavorites ? colors.accentText : colors.text}
+                        />
                         <Text
                           style={[
                             styles.chipText,
                             { color: filterFavorites ? colors.accentText : colors.text },
                           ]}
                         >
-                          ⭐ Favoritos
+                          Favoritos
                         </Text>
                       </TouchableOpacity>
 
@@ -1324,13 +1444,18 @@ export default function App() {
                           },
                         ]}
                       >
+                        <AppIcon
+                          name="calendar"
+                          size={13}
+                          color={filterToday ? colors.accentText : colors.text}
+                        />
                         <Text
                           style={[
                             styles.chipText,
                             { color: filterToday ? colors.accentText : colors.text },
                           ]}
                         >
-                          📅 Hoje
+                          Hoje
                         </Text>
                       </TouchableOpacity>
 
@@ -1344,13 +1469,18 @@ export default function App() {
                           },
                         ]}
                       >
+                        <AppIcon
+                          name="clock"
+                          size={13}
+                          color={filterStalled ? colors.accentText : colors.text}
+                        />
                         <Text
                           style={[
                             styles.chipText,
                             { color: filterStalled ? colors.accentText : colors.text },
                           ]}
                         >
-                          ⏳ Paradas
+                          Paradas
                         </Text>
                       </TouchableOpacity>
 
@@ -1361,7 +1491,8 @@ export default function App() {
                           { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
                         ]}
                       >
-                        <Text style={[styles.chipText, { color: colors.text }]}>📅 Agenda</Text>
+                        <AppIcon name="calendar" size={13} color={colors.text} />
+                        <Text style={[styles.chipText, { color: colors.text }]}>Agenda</Text>
                       </TouchableOpacity>
 
                       <TouchableOpacity
@@ -1372,8 +1503,13 @@ export default function App() {
                           { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
                         ]}
                       >
+                        {checkingUpdates ? (
+                          <ActivityIndicator size="small" color={colors.accent} />
+                        ) : (
+                          <AppIcon name="refresh" size={13} color={colors.text} />
+                        )}
                         <Text style={[styles.chipText, { color: colors.text }]}>
-                          {checkingUpdates ? '⏳ Verificando...' : '🔄 Verificar novos'}
+                          {checkingUpdates ? 'Verificando...' : 'Verificar novos'}
                         </Text>
                       </TouchableOpacity>
 
@@ -1390,13 +1526,18 @@ export default function App() {
                           },
                         ]}
                       >
+                        <AppIcon
+                          name="check"
+                          size={13}
+                          color={selectMode ? colors.accentText : colors.text}
+                        />
                         <Text
                           style={[
                             styles.chipText,
                             { color: selectMode ? colors.accentText : colors.text },
                           ]}
                         >
-                          ☑️ Selecionar
+                          Selecionar
                         </Text>
                       </TouchableOpacity>
 
@@ -1407,7 +1548,8 @@ export default function App() {
                           { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
                         ]}
                       >
-                        <Text style={[styles.chipText, { color: colors.text }]}>📊 Resumo</Text>
+                        <AppIcon name="chart" size={13} color={colors.text} />
+                        <Text style={[styles.chipText, { color: colors.text }]}>Resumo</Text>
                       </TouchableOpacity>
                     </ScrollView>
 
@@ -1603,6 +1745,37 @@ export default function App() {
                   </View>
                 )}
 
+                {/* Attached bottom filter handle (persiana) */}
+                <TouchableOpacity
+                  onPress={() => setFilterDrawerOpen((v) => !v)}
+                  style={[
+                    styles.filterToggleBar,
+                    {
+                      backgroundColor: filterDrawerOpen ? colors.surface : colors.surfaceAlt,
+                      borderColor: filterDrawerOpen ? colors.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <AppIcon
+                    name="funnel"
+                    size={12}
+                    color={filterDrawerOpen || activeFilterCount > 0 ? colors.accent : colors.textMuted}
+                  />
+                  <AppIcon
+                    name={filterDrawerOpen ? 'chevronUp' : 'chevronDown'}
+                    size={13}
+                    color={filterDrawerOpen ? colors.text : colors.textMuted}
+                  />
+                  {activeFilterCount > 0 && (
+                    <View style={[styles.filterBadge, { backgroundColor: colors.accent }]}>
+                      <Text style={[styles.filterBadgeText, { color: colors.accentText }]}>
+                        {activeFilterCount}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
+
                 {/* Bulk Selection Bar */}
                 {selectMode && (
                   <View
@@ -1647,8 +1820,11 @@ export default function App() {
 
               {/* Readings List */}
               <FlatList
+                key={`grid-${layoutPreset}-${numCols}`}
                 ref={flatListRef}
                 data={filteredReadings}
+                numColumns={numCols}
+                columnWrapperStyle={numCols > 1 ? { gap: 10 } : undefined}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContent}
                 renderItem={({ item }) => (
@@ -1656,6 +1832,8 @@ export default function App() {
                     item={item}
                     colors={colors}
                     allReadings={readings}
+                    layoutPreset={layoutPreset}
+                    numCols={numCols}
                     selectMode={selectMode}
                     selected={selectedIds.includes(item.id)}
                     onToggleSelect={handleToggleSelect}
@@ -1870,10 +2048,99 @@ export default function App() {
               ))}
             </ScrollView>
           )}
-        </View>
+    </View>
+  );
 
-        {!isWide && renderTabBar()}
-      </View>
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView
+        edges={['top', 'left', 'right', 'bottom']}
+        style={[
+          styles.safeArea,
+          {
+            backgroundColor: colors.bg,
+          },
+        ]}
+      >
+        <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
+
+      {isDesktopSidebar ? (
+        <View style={styles.desktopShell}>
+          {renderSidebar()}
+          <View style={styles.desktopMain}>
+            <View
+              style={[
+                styles.desktopTopBar,
+                { backgroundColor: colors.surface, borderBottomColor: colors.border },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <AppIcon name={activeTabInfo.icon} size={17} color={colors.accent} />
+                <Text style={[styles.desktopTopBarTitle, { color: colors.text }]}>
+                  {activeTabInfo.label}
+                </Text>
+              </View>
+              {renderHeaderActionIcons()}
+            </View>
+            {mainContent}
+          </View>
+        </View>
+      ) : (
+        <View style={[styles.shell, isWide && styles.shellWide]}>
+          {/* Header */}
+          <View
+            style={[
+              styles.header,
+              { backgroundColor: colors.surface, borderBottomColor: colors.border },
+            ]}
+          >
+            <View style={styles.brandRow}>
+              <Image source={require('./assets/icon.png')} style={styles.brandIcon} />
+              <View style={styles.brandCol}>
+                <Text style={[styles.brandTitle, { color: colors.text }]}>Leituras HQ</Text>
+                <Text style={[styles.brandSub, { color: colors.textMuted }]}>
+                  {readings.length} {readings.length === 1 ? 'obra' : 'obras'}
+                </Text>
+              </View>
+            </View>
+
+            {isWide && renderTabBar(true)}
+
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                onPress={() => {
+                  setEditingReading(null);
+                  setFormModalVisible(true);
+                }}
+                style={[styles.newBtnHeader, { backgroundColor: colors.accent }]}
+              >
+                <Text style={[styles.newBtnText, { color: colors.accentText }]}>+ Nova</Text>
+              </TouchableOpacity>
+              {renderHeaderActionIcons()}
+            </View>
+          </View>
+
+          {/* Compact Sync Strip */}
+          <View
+            style={[
+              styles.syncBar,
+              { backgroundColor: colors.bg, borderBottomColor: colors.border },
+            ]}
+          >
+            <View style={styles.syncInfo}>
+              <View style={[styles.syncDot, { backgroundColor: syncDotColor }]} />
+              <Text style={[styles.syncText, { color: colors.textMuted }]} numberOfLines={1}>
+                {syncStatusLabel}
+              </Text>
+            </View>
+            {renderSyncButtons()}
+          </View>
+
+          {mainContent}
+
+          {!isWide && renderTabBar()}
+        </View>
+      )}
 
       {/* Toast Feedback Banner */}
       {toast && (
@@ -1963,6 +2230,8 @@ export default function App() {
         onToggleThemeMode={handleToggleThemeMode}
         paletteKey={paletteKey}
         onSelectPalette={handleSelectPalette}
+        layoutPreset={layoutPreset}
+        onSelectLayoutPreset={handleSelectLayoutPreset}
         supabaseConfig={supabaseConfig}
         onSaveSupabase={handleSaveSupabase}
         session={session}
@@ -1986,7 +2255,92 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   shellWide: {
-    maxWidth: 960,
+    maxWidth: 1060,
+  },
+  desktopShell: {
+    flexDirection: 'row',
+    flex: 1,
+    maxWidth: 1240,
+    alignSelf: 'center',
+    width: '100%',
+  },
+  sidebar: {
+    width: 232,
+    borderRightWidth: 1,
+    padding: 14,
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  sidebarTop: {
+    gap: 12,
+  },
+  sidebarBrandIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+  },
+  sidebarNewBtn: {
+    width: '100%',
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sidebarNewBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  sidebarNav: {
+    gap: 4,
+  },
+  sidebarNavItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    gap: 9,
+  },
+  sidebarNavLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  sidebarDivider: {
+    height: 1,
+    width: '100%',
+  },
+  sidebarSectionLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    paddingHorizontal: 10,
+    marginBottom: 2,
+  },
+  sidebarAccountCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
+  desktopMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  desktopTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    gap: 12,
+  },
+  desktopTopBarTitle: {
+    fontSize: 16,
+    fontWeight: '700',
   },
   header: {
     flexDirection: 'row',
@@ -1995,21 +2349,79 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    gap: 8,
+    gap: 10,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
+    flexShrink: 1,
+  },
+  brandIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+  },
+  brandCol: {
+    flexShrink: 1,
+    gap: 1,
   },
   brandTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  brandSub: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  newBtnHeader: {
+    paddingHorizontal: 11,
+    height: 32,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  syncBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
+  syncInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
   },
   syncDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  syncText: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  syncActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  syncActionBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  syncActionText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   headerActions: {
     flexDirection: 'row',
@@ -2027,16 +2439,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 9,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
   iconBtnText: {
-    fontSize: 15,
+    fontSize: 14,
   },
   badge: {
     position: 'absolute',
@@ -2053,6 +2465,23 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 10,
     fontWeight: '700',
+  },
+  tabBarInline: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 4,
+  },
+  tabItemInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    gap: 5,
   },
   tabBar: {
     flexDirection: 'row',
@@ -2096,7 +2525,10 @@ const styles = StyleSheet.create({
   listToolbar: {
     paddingHorizontal: 12,
     paddingTop: 10,
-    gap: 6,
+    gap: 8,
+  },
+  searchDrawerWrap: {
+    flexDirection: 'column',
   },
   searchRow: {
     flexDirection: 'row',
@@ -2109,17 +2541,20 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   newBtnText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
   },
   searchBoxWrap: {
-    flex: 1,
+    width: '100%',
     position: 'relative',
     justifyContent: 'center',
   },
   searchInput: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     paddingHorizontal: 12,
     paddingVertical: 9,
     paddingRight: 32,
@@ -2127,6 +2562,8 @@ const styles = StyleSheet.create({
   },
   multiSearchInput: {
     flex: 1,
+    borderBottomLeftRadius: 10,
+    borderBottomRightRadius: 10,
   },
   clearSearchBtn: {
     position: 'absolute',
@@ -2137,30 +2574,36 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
-    borderRadius: 8,
+    height: 22,
+    marginTop: -1,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 10,
+    borderBottomRightRadius: 10,
     borderWidth: 1,
     gap: 6,
   },
   filterToggleText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
+    lineHeight: 14,
   },
   filterBadge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 5,
+    minWidth: 15,
+    height: 15,
+    borderRadius: 8,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterBadgeText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
   },
   filterDrawer: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderTopWidth: 0,
+    borderRadius: 0,
     padding: 10,
     gap: 6,
   },
@@ -2174,6 +2617,9 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 16,

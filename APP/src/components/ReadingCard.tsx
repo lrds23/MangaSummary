@@ -4,13 +4,15 @@ import { RELEASE_DAYS } from '../config';
 import {
   ensureChapterUrl,
   getDaysSinceUpdate,
+  getFallbackChapterUrl,
   getRelatedReadings,
   isStalledReading,
   normalizeCoverUrl,
   parseChapterNum,
   parseTags,
 } from '../helpers';
-import type { Reading, ThemeColors } from '../types';
+import type { LayoutPreset, Reading, ThemeColors } from '../types';
+import { AppIcon } from './AppIcon';
 
 export type FilterKind =
   | 'type'
@@ -26,6 +28,8 @@ export interface ReadingCardProps {
   item: Reading;
   colors: ThemeColors;
   allReadings: Reading[];
+  layoutPreset?: LayoutPreset;
+  numCols?: number;
   selectMode: boolean;
   selected: boolean;
   onToggleSelect: (id: string) => void;
@@ -46,6 +50,8 @@ export function ReadingCard({
   item,
   colors,
   allReadings,
+  layoutPreset = 'modern',
+  numCols = 1,
   selectMode,
   selected,
   onToggleSelect,
@@ -85,26 +91,34 @@ export function ReadingCard({
     const baseHeaders: Record<string, string> = {
       'User-Agent':
         'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36',
+      Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
     };
+    const hasValidRef = Boolean(item.url && /^https?:\/\//i.test(item.url));
     if (coverAttempt === 0) {
       return { uri: normalizedCover, headers: baseHeaders };
     }
-    if (coverAttempt === 1 && item.url && /^https?:\/\//i.test(item.url)) {
+    if (coverAttempt === 1 && hasValidRef) {
       try {
         return {
           uri: normalizedCover,
           headers: { ...baseHeaders, Referer: `${new URL(item.url).origin}/` },
         };
       } catch {
-        return null;
+        // fall through to proxy
       }
+    }
+    if (coverAttempt === 2 || (coverAttempt === 1 && !hasValidRef)) {
+      return {
+        uri: `https://wsrv.nl/?url=${encodeURIComponent(normalizedCover)}&w=400&output=webp`,
+      };
     }
     return null;
   };
 
   const coverSource = getCoverSource();
 
-  const titleUrl = item.url ? ensureChapterUrl(item.url, item.chapter) : '';
+  const fallbackChapterUrl = getFallbackChapterUrl(item);
+  const titleUrl = item.url ? ensureChapterUrl(item.url, item.chapter, null, fallbackChapterUrl) : '';
   const tags = parseTags(item.tags);
   const allGenres = parseTags(item.genres);
   const topGenres = allGenres.slice(0, 3);
@@ -128,7 +142,8 @@ export function ReadingCard({
       (!Number.isFinite(curChapNum) || latestChapNum > curChapNum)
   );
   const nextAvailableUrl =
-    item.latestChapterUrl || (item.url ? ensureChapterUrl(item.url, item.latestChapter) : '');
+    item.latestChapterUrl ||
+    (item.url ? ensureChapterUrl(item.url, item.latestChapter, null, fallbackChapterUrl) : '');
 
   const subtitleParts = [
     item.author?.trim(),
@@ -145,46 +160,294 @@ export function ReadingCard({
           ? colors.danger
           : colors.accent;
 
-  return (
-    <View
+  const handlePrimaryPress = () => {
+    if (selectMode) {
+      onToggleSelect(item.id);
+    } else if (titleUrl) {
+      onOpenUrl(titleUrl);
+    }
+  };
+
+  const renderCheckbox = () => (
+    <TouchableOpacity
+      onPress={() => onToggleSelect(item.id)}
       style={[
-        styles.card,
+        styles.checkbox,
         {
-          backgroundColor: colors.surface,
           borderColor: selected ? colors.accent : colors.border,
+          backgroundColor: selected ? colors.accent : colors.surfaceAlt,
         },
-        selected && styles.cardSelected,
       ]}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
     >
-      <View style={styles.mainRow}>
-        {selectMode && (
+      {selected ? (
+        <AppIcon name="check" size={13} color={colors.accentText} />
+      ) : null}
+    </TouchableOpacity>
+  );
+
+  const renderCoverImage = (imageStyle: object, _fallbackStyle?: object) =>
+    coverSource ? (
+      <Image
+        key={`${coverAttempt}-${coverSource.uri}`}
+        source={coverSource}
+        style={imageStyle}
+        resizeMode="cover"
+        onError={() => setCoverAttempt((prev) => prev + 1)}
+      />
+    ) : (
+      <AppIcon name="book" size={28} color={colors.textMuted} />
+    );
+
+  const renderTypePill = () =>
+    item.type ? (
+      <TouchableOpacity
+        onPress={() => onFilterBy('type', item.type)}
+        style={[
+          styles.pill,
+          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+        ]}
+      >
+        <Text style={[styles.pillText, { color: colors.text }]}>{item.type}</Text>
+      </TouchableOpacity>
+    ) : null;
+
+  const renderStatusPill = () =>
+    item.status ? (
+      <TouchableOpacity
+        onPress={() => onFilterBy('status', item.status)}
+        style={[
+          styles.pill,
+          { backgroundColor: colors.surfaceAlt, borderColor: statusColor },
+        ]}
+      >
+        <Text style={[styles.pillText, { color: statusColor }]}>{item.status}</Text>
+      </TouchableOpacity>
+    ) : null;
+
+  const cardBaseStyle = [
+    {
+      backgroundColor: colors.surface,
+      borderColor: selected ? colors.accent : colors.border,
+    },
+    selected && styles.cardSelected,
+  ];
+
+  const colMaxWidthStyle =
+    numCols > 1
+      ? ({ maxWidth: `${Math.floor(10000 / numCols) / 100}%` } as const)
+      : null;
+
+  if (layoutPreset === 'showcase') {
+    return (
+      <View style={[styles.showcaseCard, colMaxWidthStyle, ...cardBaseStyle]}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handlePrimaryPress}
+          style={[styles.showcaseCoverBox, { backgroundColor: colors.surfaceAlt }]}
+        >
+          {renderCoverImage(styles.showcaseCoverImage)}
+
+          {item.status ? (
+            <TouchableOpacity
+              onPress={() => onFilterBy('status', item.status)}
+              style={[
+                styles.showcaseStatusBadge,
+                { backgroundColor: colors.surface, borderColor: statusColor },
+              ]}
+            >
+              <Text style={[styles.pillText, { color: statusColor }]} numberOfLines={1}>
+                {item.status}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
+          <View style={styles.showcaseTopRight}>
+            <TouchableOpacity
+              onPress={() => onToggleFavorite(item)}
+              style={[
+                styles.showcaseFavBtn,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <AppIcon
+                name={item.isFavorite ? 'star' : 'starOutline'}
+                size={14}
+                color={item.isFavorite ? '#f59e0b' : colors.textMuted}
+              />
+            </TouchableOpacity>
+            {selectMode ? renderCheckbox() : null}
+          </View>
+
+          {hasNewChapter ? (
+            <TouchableOpacity
+              onPress={() => {
+                if (nextAvailableUrl) onOpenUrl(nextAvailableUrl);
+              }}
+              disabled={!nextAvailableUrl}
+              style={[
+                styles.showcaseNewBadge,
+                { backgroundColor: colors.success },
+              ]}
+            >
+              <AppIcon name="sparkles" size={12} color="#ffffff" />
+              <Text style={styles.showcaseNewText} numberOfLines={1}>
+                Cap. {item.latestChapter}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </TouchableOpacity>
+
+        <View style={styles.showcaseBody}>
           <TouchableOpacity
-            onPress={() => onToggleSelect(item.id)}
-            style={[
-              styles.checkbox,
-              {
-                borderColor: selected ? colors.accent : colors.border,
-                backgroundColor: selected ? colors.accent : colors.surfaceAlt,
-              },
-            ]}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: selected }}
+            activeOpacity={titleUrl ? 0.7 : 1}
+            disabled={!titleUrl && !selectMode}
+            onPress={handlePrimaryPress}
           >
-            {selected ? (
-              <Text style={[styles.checkboxMark, { color: colors.accentText }]}>✓</Text>
-            ) : null}
+            <Text style={[styles.showcaseTitle, { color: colors.text }]} numberOfLines={2}>
+              {item.title || 'Sem título'}
+            </Text>
           </TouchableOpacity>
-        )}
+
+          <View style={styles.showcaseMetaRow}>{renderTypePill()}</View>
+
+          <View style={styles.showcaseFooter}>
+            <View style={styles.chapterInline}>
+              <Text style={[styles.showcaseChapterLabel, { color: colors.text }]}>
+                Cap. {item.chapter || '0'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => onPlusOne(item)}
+                style={[styles.compactPlusOneBtn, { backgroundColor: colors.accent }]}
+              >
+                <Text style={[styles.plusOneText, { color: colors.accentText }]}>+1</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => onEdit(item)}
+              style={[
+                styles.compactIconBtn,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+              ]}
+            >
+              <AppIcon name="pencil" size={14} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  if (layoutPreset === 'compact') {
+    return (
+      <View style={[styles.compactCard, ...cardBaseStyle]}>
+        <View style={styles.compactRow}>
+          {selectMode ? renderCheckbox() : null}
+
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handlePrimaryPress}
+            style={[
+              styles.compactCoverBox,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            {renderCoverImage(styles.compactCoverImage, styles.compactCoverFallback)}
+          </TouchableOpacity>
+
+          <View style={styles.compactInfoCol}>
+            <TouchableOpacity
+              activeOpacity={titleUrl ? 0.7 : 1}
+              disabled={!titleUrl && !selectMode}
+              onPress={handlePrimaryPress}
+            >
+              <Text style={[styles.compactTitle, { color: colors.text }]} numberOfLines={1}>
+                {item.title || 'Sem título'}
+              </Text>
+            </TouchableOpacity>
+
+            <View style={styles.compactPillsRow}>
+              {renderTypePill()}
+              {renderStatusPill()}
+            </View>
+
+            <View style={styles.compactActionRow}>
+              <View style={styles.compactChapterGroup}>
+                <Text style={[styles.compactChapterLabel, { color: colors.text }]}>
+                  Cap. {item.chapter || '0'}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => onPlusOne(item)}
+                  style={[styles.compactPlusOneBtn, { backgroundColor: colors.accent }]}
+                >
+                  <Text style={[styles.plusOneText, { color: colors.accentText }]}>+1</Text>
+                </TouchableOpacity>
+                {hasNewChapter ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (nextAvailableUrl) onOpenUrl(nextAvailableUrl);
+                    }}
+                    disabled={!nextAvailableUrl}
+                    style={[styles.compactNewBtn, { backgroundColor: colors.success }]}
+                  >
+                    <AppIcon name="sparkles" size={12} color="#ffffff" />
+                    <Text style={styles.compactNewText}>Cap. {item.latestChapter}</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              <View style={styles.compactIcons}>
+                <TouchableOpacity
+                  onPress={() => onToggleFavorite(item)}
+                  style={[
+                    styles.compactIconBtn,
+                    { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                  ]}
+                >
+                  <AppIcon
+                    name={item.isFavorite ? 'star' : 'starOutline'}
+                    size={14}
+                    color={item.isFavorite ? '#f59e0b' : colors.textMuted}
+                  />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => onEdit(item)}
+                  style={[
+                    styles.compactIconBtn,
+                    { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                  ]}
+                >
+                  <AppIcon name="pencil" size={14} color={colors.text} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => onDelete(item)}
+                  style={[
+                    styles.compactIconBtn,
+                    { backgroundColor: colors.surfaceAlt, borderColor: colors.danger },
+                  ]}
+                >
+                  <AppIcon name="trash" size={14} color={colors.danger} />
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.card, ...cardBaseStyle]}>
+      <View style={styles.mainRow}>
+        {selectMode ? renderCheckbox() : null}
 
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={() => {
-            if (selectMode) {
-              onToggleSelect(item.id);
-            } else if (titleUrl) {
-              onOpenUrl(titleUrl);
-            }
-          }}
+          onPress={handlePrimaryPress}
           style={[
             styles.coverBox,
             {
@@ -193,37 +456,16 @@ export function ReadingCard({
             },
           ]}
         >
-          {coverSource ? (
-            <Image
-              source={coverSource}
-              style={styles.coverImage}
-              resizeMode="cover"
-              onError={() => setCoverAttempt((prev) => prev + 1)}
-            />
-          ) : (
-            <Text style={styles.coverFallback}>📖</Text>
-          )}
+          {renderCoverImage(styles.coverImage)}
         </TouchableOpacity>
 
         <View style={styles.infoCol}>
           <TouchableOpacity
             activeOpacity={titleUrl ? 0.7 : 1}
             disabled={!titleUrl && !selectMode}
-            onPress={() => {
-              if (selectMode) {
-                onToggleSelect(item.id);
-              } else if (titleUrl) {
-                onOpenUrl(titleUrl);
-              }
-            }}
+            onPress={handlePrimaryPress}
           >
-            <Text
-              style={[
-                styles.title,
-                { color: titleUrl ? colors.text : colors.text },
-              ]}
-              numberOfLines={2}
-            >
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
               {item.title || 'Sem título'}
             </Text>
           </TouchableOpacity>
@@ -235,29 +477,8 @@ export function ReadingCard({
           ) : null}
 
           <View style={styles.pillsWrap}>
-            {item.type ? (
-              <TouchableOpacity
-                onPress={() => onFilterBy('type', item.type)}
-                style={[
-                  styles.pill,
-                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.pillText, { color: colors.text }]}>{item.type}</Text>
-              </TouchableOpacity>
-            ) : null}
-
-            {item.status ? (
-              <TouchableOpacity
-                onPress={() => onFilterBy('status', item.status)}
-                style={[
-                  styles.pill,
-                  { backgroundColor: colors.surfaceAlt, borderColor: statusColor },
-                ]}
-              >
-                <Text style={[styles.pillText, { color: statusColor }]}>{item.status}</Text>
-              </TouchableOpacity>
-            ) : null}
+            {renderTypePill()}
+            {renderStatusPill()}
 
             {item.publisher ? (
               <TouchableOpacity
@@ -391,8 +612,9 @@ export function ReadingCard({
                 },
               ]}
             >
+              <AppIcon name="sparkles" size={12} color="#ffffff" />
               <Text style={styles.newChapterText}>
-                🆕 Próximo Cap. Disponível {item.latestChapter}
+                Próximo Cap. Disponível {item.latestChapter}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -406,7 +628,11 @@ export function ReadingCard({
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.iconText}>{item.isFavorite ? '⭐' : '☆'}</Text>
+            <AppIcon
+              name={item.isFavorite ? 'star' : 'starOutline'}
+              size={14}
+              color={item.isFavorite ? '#f59e0b' : colors.textMuted}
+            />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -416,7 +642,7 @@ export function ReadingCard({
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.iconText}>🕒</Text>
+            <AppIcon name="clock" size={14} color={colors.text} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -426,7 +652,7 @@ export function ReadingCard({
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
             ]}
           >
-            <Text style={styles.iconText}>✏️</Text>
+            <AppIcon name="pencil" size={14} color={colors.text} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -436,7 +662,7 @@ export function ReadingCard({
               { backgroundColor: colors.surfaceAlt, borderColor: colors.danger },
             ]}
           >
-            <Text style={styles.iconText}>🗑️</Text>
+            <AppIcon name="trash" size={14} color={colors.danger} />
           </TouchableOpacity>
         </View>
       </View>
@@ -446,11 +672,12 @@ export function ReadingCard({
 
 const styles = StyleSheet.create({
   card: {
+    flex: 1,
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 10,
-    gap: 10,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    gap: 12,
   },
   cardSelected: {
     borderWidth: 2,
@@ -458,7 +685,7 @@ const styles = StyleSheet.create({
   mainRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
+    gap: 12,
   },
   checkbox: {
     width: 22,
@@ -474,9 +701,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   coverBox: {
-    width: 48,
-    height: 68,
-    borderRadius: 6,
+    width: 64,
+    height: 92,
+    borderRadius: 10,
     borderWidth: 1,
     overflow: 'hidden',
     alignItems: 'center',
@@ -484,14 +711,15 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   coverImage: {
-    width: 48,
-    height: 68,
+    width: 64,
+    height: 92,
   },
   coverFallback: {
-    fontSize: 22,
+    fontSize: 24,
   },
   infoCol: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
   title: {
@@ -527,7 +755,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 10,
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
     flexWrap: 'wrap',
@@ -560,6 +788,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   newChapterText: {
     color: '#ffffff',
@@ -581,6 +812,202 @@ const styles = StyleSheet.create({
   },
   iconText: {
     fontSize: 15,
+  },
+
+  // Compact preset
+  compactCard: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 8,
+    marginBottom: 8,
+  },
+  compactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  compactCoverBox: {
+    width: 40,
+    height: 56,
+    borderRadius: 6,
+    borderWidth: 1,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  compactCoverImage: {
+    width: 40,
+    height: 56,
+  },
+  compactCoverFallback: {
+    fontSize: 18,
+  },
+  compactInfoCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  compactTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 18,
+  },
+  compactPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+  },
+  compactActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    flexWrap: 'wrap',
+    marginTop: 2,
+  },
+  compactChapterGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  compactChapterLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  compactPlusOneBtn: {
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  compactNewBtn: {
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  compactNewText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  compactIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  compactIconBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactIconText: {
+    fontSize: 13,
+  },
+
+  // Showcase preset
+  showcaseCard: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  showcaseCoverBox: {
+    width: '100%',
+    aspectRatio: 0.76,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  showcaseCoverImage: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
+  showcaseStatusBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    maxWidth: '58%',
+  },
+  showcaseTopRight: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  showcaseFavBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  showcaseFavText: {
+    fontSize: 14,
+  },
+  showcaseNewBadge: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    maxWidth: '88%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  showcaseNewText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  showcaseBody: {
+    padding: 8,
+    gap: 4,
+    flex: 1,
+  },
+  showcaseTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 16,
+  },
+  showcaseMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  showcaseFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+    marginTop: 'auto',
+    paddingTop: 3,
+  },
+  showcaseChapterLabel: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });
 

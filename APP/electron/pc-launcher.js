@@ -63,7 +63,10 @@ let pendingAuthTokens = null;
 
 function openInDefaultBrowser(targetUrl) {
   if (process.platform === 'win32') {
-    spawn('cmd', ['/c', 'start', '', targetUrl], { detached: true, stdio: 'ignore' }).unref();
+    spawn('rundll32.exe', ['url.dll,FileProtocolHandler', targetUrl], {
+      detached: true,
+      stdio: 'ignore'
+    }).unref();
   } else if (process.platform === 'darwin') {
     spawn('open', [targetUrl], { detached: true, stdio: 'ignore' }).unref();
   } else {
@@ -227,7 +230,11 @@ function startStaticServer() {
           : path.join(DIST_DIR, 'index.html');
 
       const ext = path.extname(target).toLowerCase();
-      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      const headers = { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' };
+      if (ext === '.html') {
+        headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+      }
+      res.writeHead(200, headers);
       fs.createReadStream(target).pipe(res);
     });
 
@@ -264,17 +271,23 @@ async function main() {
   const browserExe = findDesktopBrowserApp();
   if (browserExe) {
     const profileDir = path.join(APP_DIR, '.desktop-profile');
+    const launchedAt = Date.now();
     const child = spawn(
       browserExe,
       [
         `--app=${appUrl}`,
         `--user-data-dir=${profileDir}`,
+        '--new-window',
         '--window-size=1120,760',
         '--no-first-run'
       ],
       { detached: false, stdio: 'ignore' }
     );
     child.on('exit', () => {
+      if (Date.now() - launchedAt < 2500) {
+        console.log('Servidor mantido ativo para a janela do app (pressione Ctrl+C para encerrar).');
+        return;
+      }
       srv.close();
       process.exit(0);
     });

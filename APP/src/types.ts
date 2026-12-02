@@ -79,6 +79,8 @@ export type PaletteKey = 'default' | 'ocean' | 'sakura' | 'emerald' | 'amber' | 
 
 export type ThemeMode = 'dark' | 'light';
 
+export type LayoutPreset = 'modern' | 'compact' | 'showcase';
+
 export interface ThemeColors {
   bg: string;
   surface: string;

@@ -1,4 +1,30 @@
-import type { PaletteKey, SearchEngine, SupabaseConfig, ThemePalette } from './types';
+import type { LayoutPreset, PaletteKey, SearchEngine, SupabaseConfig, ThemePalette } from './types';
+
+export const LAYOUT_PRESETS: Array<{
+  key: LayoutPreset;
+  label: string;
+  desc: string;
+  icon: string;
+}> = [
+  {
+    key: 'modern',
+    label: 'Moderno',
+    desc: 'Sidebar no PC, cards amplos e visual equilibrado',
+    icon: '✨',
+  },
+  {
+    key: 'compact',
+    label: 'Compacto',
+    desc: 'Lista densa para bibliotecas grandes',
+    icon: '⚡',
+  },
+  {
+    key: 'showcase',
+    label: 'Vitrine',
+    desc: 'Grade de capas em destaque estilo catálogo',
+    icon: '🖼️',
+  },
+];
 
 export const DEFAULT_SUPABASE_CONFIG: SupabaseConfig = {
   url: 'https://xisxbmndqgkuqlgzzaso.supabase.co',

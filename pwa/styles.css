@@ -309,6 +309,15 @@ body {
   text-align: center;
   font-size: 15px;
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.heroicon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
 }
 
 .header-menu-item .menu-label {
@@ -384,6 +393,10 @@ body {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
 }
 
 .sync-btn-google {
@@ -537,6 +550,9 @@ textarea:focus {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .pill-type {
@@ -682,9 +698,12 @@ textarea:focus {
   border: 1px solid var(--border);
   color: var(--text-muted);
   border-radius: 6px;
-  padding: 3px 7px;
+  padding: 4px 7px;
   font-size: 12px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .empty-state {
@@ -694,7 +713,14 @@ textarea:focus {
   flex: 1;
 }
 
-.empty-icon { font-size: 36px; margin-bottom: 8px; }
+.empty-icon {
+  font-size: 36px;
+  margin-bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
 .empty-title { font-weight: 700; color: var(--text); margin-bottom: 4px; }
 
 .list-footer {
@@ -724,6 +750,10 @@ textarea:focus {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .btn-sm {
@@ -816,6 +846,10 @@ textarea:focus {
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
 .form-actions {
@@ -890,6 +924,10 @@ textarea:focus {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
 }
 
 .chip.active {
@@ -900,6 +938,9 @@ textarea:focus {
 
 .tab-ico {
   font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 @media (max-width: 600px) {
@@ -1344,9 +1385,12 @@ textarea:focus {
   border: 1px solid var(--border);
   color: var(--text-muted);
   border-radius: 6px;
-  padding: 3px 7px;
+  padding: 4px 7px;
   font-size: 12px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 
