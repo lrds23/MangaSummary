@@ -51,6 +51,15 @@ export const READING_STATUSES = [
   'Dropado',
 ] as const;
 
+export const SITE_STATUSES = [
+  'On Going',
+  'Hiatus',
+  'Completa',
+  'Dropped',
+  'Parada',
+  'Cancelada',
+] as const;
+
 export const RELEASE_DAYS = [
   { value: '0', label: 'Domingo', short: 'Dom' },
   { value: '1', label: 'Segunda-feira', short: 'Seg' },

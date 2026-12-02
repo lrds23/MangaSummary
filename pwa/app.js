@@ -94,6 +94,7 @@
   const searchInput = $('searchInput');
   const filterType = $('filterType');
   const filterStatus = $('filterStatus');
+  const filterSiteStatus = $('filterSiteStatus');
   const filterTag = $('filterTag');
   const genreFilter = $('genreFilter');
   const sortBy = $('sortBy');
@@ -175,6 +176,7 @@
   const urlInput = $('urlInput');
   const publisherInput = $('publisherInput');
   const statusInput = $('statusInput');
+  const editSiteStatusInput = $('editSiteStatus');
   const authorInput = $('authorInput');
   const genresInput = $('genresInput');
   const tagsInput = $('tagsInput');
@@ -744,6 +746,7 @@
       urlInput.value = item.url || '';
       publisherInput.value = item.publisher || '';
       statusInput.value = item.status || 'Lendo';
+      if (editSiteStatusInput) editSiteStatusInput.value = item.siteStatus || '';
       authorInput.value = item.author || '';
       genresInput.value = item.genres || '';
       if (tagsInput) tagsInput.value = item.tags || '';
@@ -763,6 +766,7 @@
       entryIdInput.value = '';
       typeInput.value = 'Mangá';
       statusInput.value = 'Lendo';
+      if (editSiteStatusInput) editSiteStatusInput.value = '';
       if (releaseDayInput) releaseDayInput.value = '';
       setRatingPicker(0);
       if (relatedSection) relatedSection.classList.add('hidden');
@@ -798,6 +802,9 @@
         if (!authorInput.value.trim() && meta.author) authorInput.value = meta.author;
         if (!genresInput.value.trim() && meta.genres) genresInput.value = meta.genres;
         if ((!typeInput.value || typeInput.value === 'Mangá') && meta.type) typeInput.value = meta.type;
+        if (editSiteStatusInput && !editSiteStatusInput.value.trim() && meta.siteStatus) {
+          editSiteStatusInput.value = meta.siteStatus;
+        }
         showToast('Dados preenchidos!');
       } catch {
         showToast('Erro ao buscar dados da obra.');
@@ -824,6 +831,7 @@
       url,
       publisher: publisherInput.value.trim(),
       status: statusInput.value,
+      siteStatus: editSiteStatusInput ? editSiteStatusInput.value.trim() : '',
       author: authorInput.value.trim(),
       genres: genresInput.value.trim(),
       tags: tagsInput ? tagsInput.value.trim() : '',
@@ -1776,12 +1784,34 @@
     genreFilter.value = found || '';
   };
 
+  const populateSiteStatusFilter = () => {
+    if (!filterSiteStatus) return;
+    const prev = filterSiteStatus.value;
+    const defaults = ['On Going', 'Hiatus', 'Completa', 'Dropped', 'Parada', 'Cancelada'];
+    const map = new Map();
+    for (const st of defaults) map.set(st.toLowerCase(), st);
+    for (const item of readings) {
+      const st = String(item.siteStatus || '').trim();
+      if (st && !map.has(st.toLowerCase())) map.set(st.toLowerCase(), st);
+    }
+    filterSiteStatus.innerHTML = '<option value="">Todos (site)</option>';
+    for (const st of map.values()) {
+      const opt = document.createElement('option');
+      opt.value = st;
+      opt.textContent = st;
+      filterSiteStatus.appendChild(opt);
+    }
+    const found = Array.from(map.values()).find((st) => st.toLowerCase() === prev.toLowerCase());
+    filterSiteStatus.value = found || '';
+  };
+
   const updateActiveFiltersBadge = () => {
     const badge = $('activeFiltersBadge');
     if (!badge) return;
     let count = 0;
     if (filterType && filterType.value) count++;
     if (filterStatus && filterStatus.value) count++;
+    if (filterSiteStatus && filterSiteStatus.value) count++;
     if (filterTag && filterTag.value) count++;
     if (genreFilter && genreFilter.value) count++;
     if (filterFavOnly) count++;
@@ -1807,6 +1837,7 @@
       searchInput.value.trim() ||
       filterType.value ||
       filterStatus.value ||
+      (filterSiteStatus && filterSiteStatus.value) ||
       (filterTag && filterTag.value) ||
       (genreFilter && genreFilter.value) ||
       filterFavOnly ||
@@ -1830,6 +1861,7 @@
       searchInput.value = '';
       filterType.value = '';
       filterStatus.value = '';
+      if (filterSiteStatus) filterSiteStatus.value = '';
       if (filterTag) filterTag.value = '';
       if (genreFilter) genreFilter.value = '';
       filterFavOnly = false;
@@ -1856,11 +1888,13 @@
   const renderList = () => {
     populateTagFilter();
     populateGenreFilter();
+    populateSiteStatusFilter();
     updateClearFiltersBtn();
     updateBulkBar();
     const query = normalizeText(searchInput.value);
     const fType = filterType.value;
     const fStatus = filterStatus.value;
+    const fSiteStatus = filterSiteStatus ? filterSiteStatus.value : '';
     const fTag = filterTag ? filterTag.value : '';
     const fGenre = genreFilter ? genreFilter.value : '';
     const sortMode = sortBy.value;
@@ -1882,6 +1916,7 @@
         }
         if (fType && item.type !== fType) return false;
         if (fStatus && item.status !== fStatus) return false;
+        if (fSiteStatus && (item.siteStatus || '').toLowerCase() !== fSiteStatus.toLowerCase()) return false;
         if (fTag) {
           const itemTags = parseTags(item.tags).map((t) => t.toLowerCase());
           if (!itemTags.includes(fTag.toLowerCase())) return false;
@@ -1892,7 +1927,7 @@
         }
         if (query) {
           const hay = normalizeText(
-            `${item.title} ${item.publisher} ${item.author} ${item.genres} ${item.tags} ${item.notes}`
+            `${item.title} ${item.publisher} ${item.author} ${item.genres} ${item.tags} ${item.siteStatus || ''} ${item.notes}`
           );
           if (!hay.includes(query)) return false;
         }
@@ -2067,6 +2102,26 @@
         }
       });
       metaDiv.appendChild(statusPill);
+
+      if (item.siteStatus) {
+        const siteStatusPill = document.createElement('span');
+        const slug = String(item.siteStatus)
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        siteStatusPill.className = `pill site-status-pill site-status-${slug}`;
+        siteStatusPill.textContent = item.siteStatus;
+        makeFilterPill(siteStatusPill, `Filtrar por status no site: ${item.siteStatus}`, () => {
+          if (filterSiteStatus) {
+            filterSiteStatus.value =
+              filterSiteStatus.value.toLowerCase() === item.siteStatus.toLowerCase() ? '' : item.siteStatus;
+            renderList();
+          }
+        });
+        metaDiv.appendChild(siteStatusPill);
+      }
 
       if (item.rating > 0) {
         const ratingPill = document.createElement('span');
@@ -2421,6 +2476,7 @@
     });
     renderList();
   });
+  if (filterSiteStatus) filterSiteStatus.addEventListener('change', renderList);
   if (filterTag) filterTag.addEventListener('change', renderList);
   if (genreFilter) genreFilter.addEventListener('change', renderList);
   sortBy.addEventListener('change', renderList);
@@ -2438,6 +2494,7 @@
       searchInput.value = '';
       filterType.value = '';
       filterStatus.value = '';
+      if (filterSiteStatus) filterSiteStatus.value = '';
       if (filterTag) filterTag.value = '';
       if (genreFilter) genreFilter.value = '';
       filterFavOnly = false;
@@ -2724,6 +2781,7 @@
         url: String(item.url),
         publisher: String(item.publisher || ''),
         status: String(item.status || 'Lendo'),
+        siteStatus: String(item.siteStatus || ''),
         author: String(item.author || ''),
         genres: String(item.genres || ''),
         tags: String(item.tags || ''),

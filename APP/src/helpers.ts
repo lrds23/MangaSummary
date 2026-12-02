@@ -17,6 +17,7 @@ export interface ReadingItem {
   chapter?: string | number;
   type?: string;
   status?: string;
+  siteStatus?: string;
   isFavorite?: boolean;
   history?: HistoryEntry[];
   relatedIds?: string[];
@@ -63,6 +64,7 @@ export interface MetadataResult {
   coverUrl: string;
   publisher: string;
   sourceUrl: string;
+  siteStatus?: string;
 }
 
 export interface MangaDexChapterResult {
@@ -88,6 +90,50 @@ export function normalizeText(str?: string | null): string {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+}
+
+export function normalizeSiteStatus(raw?: string | null): string {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '';
+  const norm = normalizeText(trimmed);
+  if (
+    norm === 'ongoing' ||
+    norm === 'on going' ||
+    norm === 'releasing' ||
+    norm === 'publishing' ||
+    norm === 'em lancamento' ||
+    norm === 'ativo'
+  ) {
+    return 'On Going';
+  }
+  if (norm === 'hiatus' || norm === 'on hiatus' || norm === 'em hiato') {
+    return 'Hiatus';
+  }
+  if (
+    norm === 'completed' ||
+    norm === 'complete' ||
+    norm === 'completa' ||
+    norm === 'finished' ||
+    norm === 'finalizado' ||
+    norm === 'concluido'
+  ) {
+    return 'Completa';
+  }
+  if (norm === 'dropped' || norm === 'abandonado') {
+    return 'Dropped';
+  }
+  if (norm === 'parada' || norm === 'stalled' || norm === 'pausado') {
+    return 'Parada';
+  }
+  if (
+    norm === 'cancelled' ||
+    norm === 'canceled' ||
+    norm === 'cancelada' ||
+    norm === 'cancelado'
+  ) {
+    return 'Cancelada';
+  }
+  return trimmed;
 }
 
 export function parseTags(raw?: string | string[] | null): string[] {
@@ -462,6 +508,7 @@ export function computeStats(readings: ReadingItem[] | null | undefined): Librar
 interface AniListMedia {
   siteUrl?: string;
   format?: string;
+  status?: string;
   countryOfOrigin?: string;
   genres?: string[];
   title?: { english?: string; romaji?: string; native?: string };
@@ -500,6 +547,7 @@ async function fetchAniListMetadata(cleanTitle: string): Promise<MetadataResult 
         Media(search: $search, type: MANGA) {
           siteUrl
           format
+          status
           countryOfOrigin
           genres
           title { english romaji native }
@@ -531,7 +579,8 @@ async function fetchAniListMetadata(cleanTitle: string): Promise<MetadataResult 
       genres: Array.isArray(m.genres) ? m.genres.slice(0, 6).join(', ') : '',
       coverUrl: m.coverImage?.large || m.coverImage?.medium || '',
       publisher: 'AniList',
-      sourceUrl: m.siteUrl || ''
+      sourceUrl: m.siteUrl || '',
+      siteStatus: normalizeSiteStatus(m.status)
     };
   } catch {
     return null;
@@ -568,6 +617,7 @@ interface MangaDexMangaItem {
   attributes?: {
     title?: Record<string, string>;
     originalLanguage?: string;
+    status?: string;
     tags?: Array<{
       attributes?: {
         group?: string;
@@ -617,7 +667,8 @@ async function fetchMangaDexMetadata(cleanTitle: string): Promise<MetadataResult
         ? `https://uploads.mangadex.org/covers/${best.id}/${coverRel.attributes.fileName}.256.jpg`
         : '',
       publisher: 'MangaDex',
-      sourceUrl: `https://mangadex.org/title/${best.id}`
+      sourceUrl: `https://mangadex.org/title/${best.id}`,
+      siteStatus: normalizeSiteStatus(attrs.status)
     };
   } catch {
     return null;

@@ -118,7 +118,7 @@
 
   // Generic modern 2-child key/value blocks (Tailwind / Next.js / React reader sites)
   const KNOWN_META_LABELS =
-    /^(?:type|tipo|format|formato|origin|pa[ií]s|status|author|autor|artist|artista|writer|roteirista|publisher|publicadora|editora|serialization|revista|magazine|studio|est[uú]dio|scan|scanlator|genres?|g[êe]neros?|tags?|released|lan[çc]amento)$/i;
+    /^(?:type|tipo|format|formato|origin|pa[ií]s|status|situa[çc][aã]o|estado|publication\s*status|release\s*status|obra\s*status|author|autor|artist|artista|writer|roteirista|publisher|publicadora|editora|serialization|revista|magazine|studio|est[uú]dio|scan|scanlator|genres?|g[êe]neros?|tags?|released|lan[çc]amento)$/i;
 
   document.querySelectorAll('div, li').forEach((el) => {
     if (el.children.length === 2) {
@@ -234,28 +234,147 @@
   };
 
   const extractTitle = () => {
-    // Specific series title selectors
+    const siteName = getMeta(['meta[property="og:site_name"]', 'meta[name="application-name"]']);
+    const hostCompact = hostname.replace(/\.[a-z]{2,}$/i, '').replace(/[^a-z0-9]/g, '');
+
+    const isSiteOrGenericTitle = (txt) => {
+      if (!txt) return true;
+      const clean = cleanText(txt);
+      if (!clean) return true;
+      if (
+        /^(?:chapter|cap[ií]tulo|cap\.?|ch\.?|epis[oó]dio|episode|ep\.?)\s*\d+(?:[.,]\d+)?$/i.test(clean) ||
+        /^(?:home|in[ií]cio|comments?|coment[aá]rios|popular|trending|latest|updates?|just a moment\.{0,3}|attention required!?|cloudflare|access denied|403 forbidden|404 not found)$/i.test(
+          clean
+        )
+      ) {
+        return true;
+      }
+      const norm = clean
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
+      if (!norm) return true;
+      if (siteName) {
+        const siteNorm = siteName
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]/g, '');
+        if (siteNorm && norm === siteNorm) return true;
+      }
+      if (hostCompact.length >= 4 && (norm === hostCompact || (norm.length >= 4 && hostCompact === norm))) {
+        return true;
+      }
+      return false;
+    };
+
+    const isInsideNoiseContainer = (el) =>
+      Boolean(
+        el &&
+          el.closest &&
+          el.closest(
+            'aside, nav, footer, [class*="sidebar" i], [class*="popular" i], [class*="trending" i], [class*="related" i], [class*="recommend" i], [class*="carousel" i], [class*="slider" i]'
+          )
+      );
+
+    let seriesSlug = '';
+    let slugWords = [];
+    try {
+      const slugMatch = window.location.pathname.match(
+        /\/(?:comics|series|manga|manhwa|manhua|webtoon|title)\/([^/?#]+)/i
+      );
+      seriesSlug = slugMatch && slugMatch[1] ? slugMatch[1] : '';
+      if (seriesSlug) {
+        slugWords = seriesSlug
+          .toLowerCase()
+          .replace(/-[a-f0-9]{6,}$/i, '')
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length >= 3);
+      }
+    } catch {
+      seriesSlug = '';
+      slugWords = [];
+    }
+
+    const deriveTitleFromSlug = () => {
+      if (!seriesSlug) return '';
+      const base = seriesSlug.replace(/-[a-f0-9]{6,}$/i, '').replace(/^\d+-/, '');
+      const words = base.split(/[-_]+/).filter(Boolean);
+      if (words.length < 2) return '';
+      return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    };
+
+    const matchesSlug = (txt) => {
+      if (!slugWords.length) return true;
+      const lower = cleanText(txt)
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      const hits = slugWords.filter((w) => lower.includes(w)).length;
+      return hits >= Math.min(2, slugWords.length);
+    };
+
+    // 1. Prefer main H1 and explicit series title selectors outside sidebars/trending widgets
     const seriesSelectors = [
       '.subj', // WEBTOON
       '.post-title h1',
-      '.series-title',
-      '.manga-title',
       '.infox h1.entry-title',
       'h1[itemprop="name"]',
       '[data-testid="manga-title"]',
-      'a[href*="/title/"][class*="title" i]',
-      'a[href*="/comics/"]:not([href*="/chapter/"])'
+      'main h1',
+      'article h1',
+      'h1',
+      '.series-title',
+      '.manga-title'
     ];
 
     for (const sel of seriesSelectors) {
-      const el = document.querySelector(sel);
-      if (el && cleanText(el.textContent)) {
-        const cleaned = cleanSeriesTitle(el.textContent);
-        if (cleaned) return cleaned;
+      const els = Array.from(document.querySelectorAll(sel));
+      for (const el of els) {
+        if (isInsideNoiseContainer(el)) continue;
+        const raw = cleanText(el.textContent);
+        if (!raw) continue;
+        const cleaned = cleanSeriesTitle(raw);
+        if (cleaned && !isSiteOrGenericTitle(cleaned) && matchesSlug(cleaned)) {
+          return cleaned;
+        }
       }
     }
 
-    // Breadcrumbs often hold the series title right before the chapter
+    // 2. Meta og:title / twitter:title (reliable for the current page's series)
+    const metaTitle = getMeta(['meta[property="og:title"]', 'meta[name="twitter:title"]', 'meta[name="title"]']);
+    if (metaTitle) {
+      const cleaned = cleanSeriesTitle(metaTitle);
+      if (cleaned && !isSiteOrGenericTitle(cleaned)) return cleaned;
+    }
+
+    // 3. JSON-LD name
+    if (primaryLd && typeof primaryLd.name === 'string') {
+      const cleaned = cleanSeriesTitle(primaryLd.name);
+      if (cleaned && !isSiteOrGenericTitle(cleaned)) return cleaned;
+    }
+
+    // 4. Link matching the current series slug (useful on chapter pages)
+    if (seriesSlug) {
+      try {
+        const matchingLinks = Array.from(document.querySelectorAll('a[href]')).filter((a) => {
+          if (isInsideNoiseContainer(a)) return false;
+          const href = a.getAttribute('href') || '';
+          return href.includes(seriesSlug) && !/\/(?:chapter|cap|ch|ep)\b/i.test(href);
+        });
+        for (const a of matchingLinks) {
+          const cleaned = cleanSeriesTitle(a.textContent);
+          if (cleaned && !isSiteOrGenericTitle(cleaned) && cleaned.length > 1) {
+            return cleaned;
+          }
+        }
+      } catch {
+        // Ignore URL/DOM errors
+      }
+    }
+
+    // 5. Breadcrumbs often hold the series title right before the chapter
     const breadcrumbLinks = Array.from(
       document.querySelectorAll('.breadcrumb a, nav[aria-label="breadcrumb"] a, .breadcrumbs a')
     )
@@ -268,30 +387,22 @@
 
     if (breadcrumbLinks.length > 0 && chapter) {
       const candidate = cleanSeriesTitle(breadcrumbLinks[breadcrumbLinks.length - 1]);
-      if (candidate && candidate.length > 1) return candidate;
+      if (candidate && candidate.length > 1 && !isSiteOrGenericTitle(candidate)) return candidate;
     }
 
-    // JSON-LD name
-    if (primaryLd && typeof primaryLd.name === 'string') {
-      const cleaned = cleanSeriesTitle(primaryLd.name);
-      if (cleaned) return cleaned;
-    }
-
-    // Meta og:title / twitter:title
-    const metaTitle = getMeta(['meta[property="og:title"]', 'meta[name="twitter:title"]', 'meta[name="title"]']);
-    if (metaTitle) {
-      const cleaned = cleanSeriesTitle(metaTitle);
-      if (cleaned) return cleaned;
-    }
-
-    // Fallback to H1 or document.title
+    // 6. Second pass on H1 without strict slug check (e.g. localized/romanized title)
     const h1 = document.querySelector('h1');
-    if (h1 && cleanText(h1.textContent)) {
+    if (h1 && !isInsideNoiseContainer(h1) && cleanText(h1.textContent)) {
       const cleaned = cleanSeriesTitle(h1.textContent);
-      if (cleaned) return cleaned;
+      if (cleaned && !isSiteOrGenericTitle(cleaned)) return cleaned;
     }
 
-    return cleanSeriesTitle(document.title);
+    const docTitleCleaned = cleanSeriesTitle(document.title);
+    if (docTitleCleaned && !isSiteOrGenericTitle(docTitleCleaned)) {
+      return docTitleCleaned;
+    }
+
+    return deriveTitleFromSlug() || docTitleCleaned;
   };
 
   const title = extractTitle();
@@ -512,6 +623,97 @@
 
   const coverUrl = extractCover();
 
+  // 8. Extract Site Status (publication status on source site)
+  const normalizeSiteStatus = (raw) => {
+    const clean = cleanText(raw);
+    if (!clean) return '';
+    if (/^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?)$/i.test(clean)) return '';
+    const norm = clean
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    if (/\b(?:ongoing|on[- ]?going|releasing|publishing|em andamento|em lancamento|publicando)\b/.test(norm)) {
+      return 'On Going';
+    }
+    if (/\b(?:hiatus|em hiato|on hiatus)\b/.test(norm)) {
+      return 'Hiatus';
+    }
+    if (/\b(?:completed?|finished|finalizado|finalizada|concluido|concluida|completo|completa)\b/.test(norm)) {
+      return 'Completa';
+    }
+    if (/\b(?:dropped|abandonado|abandonada)\b/.test(norm)) {
+      return 'Dropped';
+    }
+    if (/\b(?:stalled|parado|parada|pausado|pausada)\b/.test(norm)) {
+      return 'Parada';
+    }
+    if (/\b(?:cancell?ed|cancelado|cancelada)\b/.test(norm)) {
+      return 'Cancelada';
+    }
+    return clean.length <= 32 ? clean : '';
+  };
+
+  const extractSiteStatus = () => {
+    const infoStatus = getFromInfoMap([
+      'status',
+      'situação',
+      'situacao',
+      'estado',
+      'publication status',
+      'release status',
+      'obra status'
+    ]);
+    const fromInfo = normalizeSiteStatus(infoStatus);
+    if (fromInfo) return fromInfo;
+
+    if (primaryLd && primaryLd.creativeWorkStatus) {
+      const ldStatus =
+        typeof primaryLd.creativeWorkStatus === 'string'
+          ? primaryLd.creativeWorkStatus
+          : primaryLd.creativeWorkStatus?.name || '';
+      const fromLd = normalizeSiteStatus(ldStatus);
+      if (fromLd) return fromLd;
+    }
+
+    const badgeSelectors = [
+      '.post-status .summary-content',
+      '[itemprop="creativeWorkStatus"]',
+      '.manga-status',
+      '.series-status',
+      '.work-status',
+      '.status-badge',
+      '[data-status]'
+    ];
+    for (const sel of badgeSelectors) {
+      const el = document.querySelector(sel);
+      if (el) {
+        const raw = el.getAttribute('data-status') || el.getAttribute('content') || el.textContent;
+        const normalized = normalizeSiteStatus(raw);
+        if (normalized) return normalized;
+      }
+    }
+
+    const CANONICAL_STATUSES = new Set([
+      'On Going',
+      'Hiatus',
+      'Completa',
+      'Dropped',
+      'Parada',
+      'Cancelada'
+    ]);
+    const statusNodes = document.querySelectorAll('[class*="status" i]');
+    for (const el of statusNodes) {
+      if (el.children.length > 0) continue;
+      const normalized = normalizeSiteStatus(el.textContent);
+      if (CANONICAL_STATUSES.has(normalized)) return normalized;
+    }
+
+    return '';
+  };
+
+  const siteStatus = extractSiteStatus();
+
   return {
     url,
     title,
@@ -520,6 +722,7 @@
     publisher,
     author,
     genres,
-    coverUrl
+    coverUrl,
+    siteStatus
   };
 })();

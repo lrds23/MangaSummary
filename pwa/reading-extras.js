@@ -321,6 +321,7 @@
       chapter,
       type,
       status: existing.status || incoming.status || 'Lendo',
+      siteStatus: existing.siteStatus || incoming.siteStatus || '',
       publisher: existing.publisher || incoming.publisher || '',
       author: existing.author || incoming.author || '',
       genres: existing.genres || incoming.genres || '',
@@ -332,6 +333,24 @@
     };
   };
 
+  const normalizeSiteStatus = (raw) => {
+    const val = String(raw || '').trim().toLowerCase();
+    if (!val) return '';
+    if (['ongoing', 'on going', 'on-going', 'releasing', 'publishing', 'em andamento', 'ativo'].includes(val)) {
+      return 'On Going';
+    }
+    if (['completed', 'complete', 'completa', 'completo', 'finished'].includes(val)) {
+      return 'Completa';
+    }
+    if (['hiatus', 'hiato', 'on hiatus'].includes(val)) {
+      return 'Hiatus';
+    }
+    if (['cancelled', 'canceled', 'cancelada', 'cancelado', 'dropped', 'discontinued'].includes(val)) {
+      return 'Cancelada';
+    }
+    return '';
+  };
+
   const fetchAniListMetadata = async (cleanTitle) => {
     try {
       const query = `
@@ -339,6 +358,7 @@
           Media(search: $search, type: MANGA) {
             siteUrl
             format
+            status
             countryOfOrigin
             genres
             title { english romaji native }
@@ -370,7 +390,8 @@
         genres: Array.isArray(m.genres) ? m.genres.slice(0, 6).join(', ') : '',
         coverUrl: m.coverImage?.large || m.coverImage?.medium || '',
         publisher: 'AniList',
-        sourceUrl: m.siteUrl || ''
+        sourceUrl: m.siteUrl || '',
+        siteStatus: normalizeSiteStatus(m.status)
       };
     } catch {
       return null;
@@ -419,7 +440,8 @@
         genres,
         coverUrl: coverRel ? `https://uploads.mangadex.org/covers/${best.id}/${coverRel.attributes.fileName}.256.jpg` : '',
         publisher: 'MangaDex',
-        sourceUrl: `https://mangadex.org/title/${best.id}`
+        sourceUrl: `https://mangadex.org/title/${best.id}`,
+        siteStatus: normalizeSiteStatus(attrs.status)
       };
     } catch {
       return null;
@@ -722,6 +744,7 @@
     let maxRating = Number(primary.rating) || 0;
     let isFav = Boolean(primary.isFavorite);
     let releaseDay = primary.releaseDay || '';
+    let siteStatus = primary.siteStatus || '';
     let author = primary.author || '';
     let genres = primary.genres || '';
     let coverUrl = primary.coverUrl || '';
@@ -741,6 +764,7 @@
       maxRating = Math.max(maxRating, Number(o.rating) || 0);
       if (o.isFavorite) isFav = true;
       if (!releaseDay && o.releaseDay) releaseDay = o.releaseDay;
+      if (!siteStatus && o.siteStatus) siteStatus = o.siteStatus;
       if (!author && o.author) author = o.author;
       if (!genres && o.genres) genres = o.genres;
       if (!coverUrl && o.coverUrl) coverUrl = o.coverUrl;
@@ -762,6 +786,7 @@
         rating: maxRating,
         isFavorite: isFav,
         releaseDay,
+        siteStatus,
         altUrls: Array.from(altMap.values()),
         history: mergedHistory,
         updatedAt: Date.now()
@@ -1156,6 +1181,7 @@
     fetchAniListMangaList,
     mergeImportedReading,
     fetchMetadataByTitle,
+    normalizeSiteStatus,
     checkMangaDexChapter,
     getAutoBackups,
     saveAutoBackup,

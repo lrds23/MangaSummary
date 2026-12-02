@@ -113,6 +113,15 @@
                 <option value="Em Pausa">Em Pausa</option>
                 <option value="Dropado">Dropado</option>
               </select>
+              <select id="filterSiteStatus" aria-label="Filtrar por status no site">
+                <option value="">Todos (site)</option>
+                <option value="On Going">On Going</option>
+                <option value="Hiatus">Hiatus</option>
+                <option value="Completa">Completa</option>
+                <option value="Dropped">Dropped</option>
+                <option value="Parada">Parada</option>
+                <option value="Cancelada">Cancelada</option>
+              </select>
               <select id="filterTag" aria-label="Filtrar por tag">
                 <option value="">Todas as tags</option>
               </select>
@@ -473,6 +482,18 @@
               <option value="Dropado">Dropado</option>
             </select>
           </div>
+        </div>
+        <div class="field">
+          <label for="editSiteStatus">Status no site (Obra)</label>
+          <input id="editSiteStatus" type="text" list="siteStatusOptions" placeholder="Ex: On Going, Hiatus, Completa..." />
+          <datalist id="siteStatusOptions">
+            <option value="On Going"></option>
+            <option value="Hiatus"></option>
+            <option value="Completa"></option>
+            <option value="Dropped"></option>
+            <option value="Parada"></option>
+            <option value="Cancelada"></option>
+          </datalist>
         </div>
         <div class="row-2">
           <div class="field">

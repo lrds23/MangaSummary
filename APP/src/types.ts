@@ -17,6 +17,7 @@ export interface Reading {
   url: string;
   publisher: string;
   status: string;
+  siteStatus: string;
   author: string;
   genres: string;
   coverUrl: string;

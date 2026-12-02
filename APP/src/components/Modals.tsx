@@ -15,7 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { LAYOUT_PRESETS, PALETTES, READING_STATUSES, READING_TYPES, RELEASE_DAYS } from '../config';
+import { LAYOUT_PRESETS, PALETTES, READING_STATUSES, READING_TYPES, RELEASE_DAYS, SITE_STATUSES } from '../config';
 import { clearAppLogs, getAppLogsText, loadAppLogs } from '../logger';
 import { getOAuthRedirectUri } from '../supabase';
 import {
@@ -119,6 +119,7 @@ export interface ReadingFormData {
   chapter: string;
   type: string;
   status: string;
+  siteStatus: string;
   url: string;
   publisher: string;
   author: string;
@@ -153,6 +154,7 @@ export function ReadingFormModal({
   const [type, setType] = useState<string>('Mangá');
   const [typeTouched, setTypeTouched] = useState(false);
   const [status, setStatus] = useState<string>('Lendo');
+  const [siteStatus, setSiteStatus] = useState<string>('');
   const [url, setUrl] = useState('');
   const [publisher, setPublisher] = useState('');
   const [author, setAuthor] = useState('');
@@ -176,6 +178,7 @@ export function ReadingFormModal({
       setType(editing.type || 'Mangá');
       setTypeTouched(Boolean(editing.type));
       setStatus(editing.status || 'Lendo');
+      setSiteStatus(editing.siteStatus || '');
       setUrl(editing.url || '');
       setPublisher(editing.publisher || '');
       setAuthor(editing.author || '');
@@ -192,6 +195,7 @@ export function ReadingFormModal({
       setType('Mangá');
       setTypeTouched(false);
       setStatus('Lendo');
+      setSiteStatus('');
       setUrl('');
       setPublisher('');
       setAuthor('');
@@ -254,6 +258,10 @@ export function ReadingFormModal({
         setType(meta.type);
         filledCount++;
       }
+      if (!siteStatus.trim() && meta.siteStatus) {
+        setSiteStatus(meta.siteStatus);
+        filledCount++;
+      }
       setMetaMessage(
         filledCount > 0
           ? `Preenchido(s) ${filledCount} campo(s) vazio(s) via ${meta.publisher || 'busca'}.`
@@ -289,6 +297,7 @@ export function ReadingFormModal({
       chapter: chapter.trim() || '0',
       type: type || 'Mangá',
       status: status || 'Lendo',
+      siteStatus: siteStatus.trim(),
       url: url.trim(),
       publisher: publisher.trim(),
       author: author.trim(),
@@ -437,6 +446,35 @@ export function ReadingFormModal({
               <TouchableOpacity
                 key={item}
                 onPress={() => setStatus(item)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                    borderColor: active ? colors.accent : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: active ? colors.accentText : colors.text },
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Status no site (Obra)</Text>
+        <View style={styles.chipsWrap}>
+          {SITE_STATUSES.map((item) => {
+            const active = siteStatus === item;
+            return (
+              <TouchableOpacity
+                key={item}
+                onPress={() => setSiteStatus(active ? '' : item)}
                 style={[
                   styles.chip,
                   {

@@ -266,6 +266,7 @@ const pushItemToSupabase = async (item) => {
       url: item.url,
       publisher: item.publisher || '',
       status: item.status || 'Lendo',
+      site_status: item.siteStatus || '',
       author: item.author || '',
       genres: item.genres || '',
       cover_url: item.coverUrl || '',
@@ -355,9 +356,92 @@ const cleanSeriesTitle = (raw) => {
   return t.replace(/\s+/g, ' ').trim();
 };
 
+const normalizeSiteStatus = (raw) => {
+  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (/^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?|not_yet_released)$/i.test(clean)) return '';
+  const norm = clean
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (/\b(?:ongoing|on[- ]?going|releasing|publishing|em andamento|em lancamento|publicando)\b/.test(norm)) {
+    return 'On Going';
+  }
+  if (/\b(?:hiatus|em hiato|on hiatus)\b/.test(norm)) {
+    return 'Hiatus';
+  }
+  if (/\b(?:completed?|finished|finalizado|finalizada|concluido|concluida|completo|completa)\b/.test(norm)) {
+    return 'Completa';
+  }
+  if (/\b(?:dropped|abandonado|abandonada)\b/.test(norm)) {
+    return 'Dropped';
+  }
+  if (/\b(?:stalled|parado|parada|pausado|pausada)\b/.test(norm)) {
+    return 'Parada';
+  }
+  if (/\b(?:cancell?ed|cancelado|cancelada)\b/.test(norm)) {
+    return 'Cancelada';
+  }
+  return clean.length <= 32 ? clean : '';
+};
+
+const isSiteOrGenericTitle = (txt, rawUrl = '', siteName = '') => {
+  const clean = String(txt || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return true;
+  if (
+    /^(?:chapter|cap[ií]tulo|cap\.?|ch\.?|epis[oó]dio|episode|ep\.?)\s*\d+(?:[.,]\d+)?$/i.test(clean) ||
+    /^(?:home|in[ií]cio|comments?|coment[aá]rios|popular|trending|latest|updates?|just a moment\.{0,3}|attention required!?|cloudflare|access denied|403 forbidden|404 not found)$/i.test(
+      clean
+    )
+  ) {
+    return true;
+  }
+  const norm = clean
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+  if (!norm) return true;
+  if (siteName) {
+    const siteNorm = String(siteName)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]/g, '');
+    if (siteNorm && norm === siteNorm) return true;
+  }
+  const host = getHostname(rawUrl);
+  const hostCompact = host.replace(/\.[a-z]{2,}$/i, '').replace(/[^a-z0-9]/g, '');
+  if (hostCompact.length >= 4 && norm === hostCompact) return true;
+  return false;
+};
+
+const deriveTitleFromSlug = (rawUrl) => {
+  try {
+    const pathname = new URL(rawUrl).pathname;
+    const slugMatch = pathname.match(
+      /\/(?:comics|series|manga|manhwa|manhua|webtoon|title)\/([^/?#]+)/i
+    );
+    const slug = slugMatch && slugMatch[1] ? slugMatch[1] : '';
+    if (!slug) return '';
+    const base = slug.replace(/-[a-f0-9]{6,}$/i, '').replace(/^\d+-/, '');
+    const words = base.split(/[-_]+/).filter(Boolean);
+    if (words.length < 2) return '';
+    return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  } catch {
+    return '';
+  }
+};
+
 const extractSeriesMetadataFromHtml = (html, baseUrl) => {
-  const result = { title: '', type: '', author: '', genres: '', publisher: '', coverUrl: '' };
+  const result = { title: '', type: '', author: '', genres: '', publisher: '', coverUrl: '', siteStatus: '' };
   if (!html) return result;
+
+  const siteNameMatch = html.match(
+    /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["']|<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:site_name["']/i
+  );
+  const siteName = decodeHtmlEntities((siteNameMatch && (siteNameMatch[1] || siteNameMatch[2])) || '');
 
   // 1. JSON-LD
   const ldMatches = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
@@ -368,7 +452,7 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
       if (!item || typeof item !== 'object') continue;
       if (!result.title && (item.name || item.headline)) {
         const cleaned = cleanSeriesTitle(item.name || item.headline);
-        if (cleaned) result.title = cleaned;
+        if (cleaned && !isSiteOrGenericTitle(cleaned, baseUrl, siteName)) result.title = cleaned;
       }
       if (!result.author && item.author) {
         result.author =
@@ -391,6 +475,14 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
         const img = typeof item.image === 'string' ? item.image : item.image?.url;
         if (img) result.coverUrl = img;
       }
+      if (!result.siteStatus && item.creativeWorkStatus) {
+        const rawStatus =
+          typeof item.creativeWorkStatus === 'string'
+            ? item.creativeWorkStatus
+            : item.creativeWorkStatus?.name || '';
+        const normStatus = normalizeSiteStatus(rawStatus);
+        if (normStatus) result.siteStatus = normStatus;
+      }
     } catch {
       // Ignore malformed JSON-LD
     }
@@ -401,15 +493,21 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
     const ogTitleMatch = html.match(
       /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']|<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i
     );
-    const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+    const h1Matches = Array.from(html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi)).map((m) => m[1]);
     const titleTagMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    const rawTitle =
-      (ogTitleMatch && (ogTitleMatch[1] || ogTitleMatch[2])) ||
-      (h1Match && h1Match[1]) ||
-      (titleTagMatch && titleTagMatch[1]) ||
-      '';
-    const cleaned = cleanSeriesTitle(rawTitle);
-    if (cleaned) result.title = cleaned;
+    const titleCandidates = [
+      ogTitleMatch && (ogTitleMatch[1] || ogTitleMatch[2]),
+      ...h1Matches,
+      titleTagMatch && titleTagMatch[1]
+    ];
+    for (const rawTitle of titleCandidates) {
+      if (!rawTitle) continue;
+      const cleaned = cleanSeriesTitle(decodeHtmlEntities(stripTags(rawTitle)));
+      if (cleaned && !isSiteOrGenericTitle(cleaned, baseUrl, siteName)) {
+        result.title = cleaned;
+        break;
+      }
+    }
   }
 
   // 2. Genres from links/chips
@@ -474,6 +572,12 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
     }
   }
 
+  if (!result.siteStatus) {
+    const rawStatus = findField('Status|Situa[çc][aã]o|Estado|Publication\\s*Status|Release\\s*Status|Obra\\s*Status');
+    const normStatus = normalizeSiteStatus(rawStatus);
+    if (normStatus) result.siteStatus = normStatus;
+  }
+
   const rawType = findField('Type|Tipo|Format|Formato|Origin|Pa[ií]s');
   if (rawType) {
     const s = rawType.toLowerCase();
@@ -515,7 +619,8 @@ const parseMangaDexMangaData = (data, base = {}) => {
     author: base.author || '',
     genres: base.genres || '',
     publisher: base.publisher || 'MangaDex',
-    coverUrl: base.coverUrl || ''
+    coverUrl: base.coverUrl || '',
+    siteStatus: base.siteStatus || ''
   };
   if (!data) return result;
 
@@ -531,6 +636,11 @@ const parseMangaDexMangaData = (data, base = {}) => {
   if (lang === 'ko') result.type = 'Manhwa';
   else if (lang === 'zh' || lang === 'zh-hk') result.type = 'Manhua';
   else if (lang === 'ja') result.type = 'Mangá';
+
+  if (attrs.status) {
+    const normStatus = normalizeSiteStatus(attrs.status);
+    if (normStatus) result.siteStatus = normStatus;
+  }
 
   const tags = Array.isArray(attrs.tags) ? attrs.tags : [];
   result.genres = tags
@@ -557,7 +667,7 @@ const parseMangaDexMangaData = (data, base = {}) => {
 };
 
 const fetchMangaDexMetadata = async (rawUrl) => {
-  const result = { title: '', chapter: '', type: '', author: '', genres: '', publisher: 'MangaDex', coverUrl: '' };
+  const result = { title: '', chapter: '', type: '', author: '', genres: '', publisher: 'MangaDex', coverUrl: '', siteStatus: '' };
   try {
     let mangaId = '';
     const titleMatch = rawUrl.match(/mangadex\.org\/title\/([0-9a-f-]{36})/i);
@@ -591,13 +701,14 @@ const fetchMangaDexMetadata = async (rawUrl) => {
 };
 
 const fetchAniListMetadata = async (title) => {
-  const result = { type: '', author: '', genres: '', coverUrl: '' };
+  const result = { type: '', author: '', genres: '', coverUrl: '', siteStatus: '' };
   if (!title) return result;
   try {
     const query = `
       query ($search: String) {
         Media(search: $search, type: MANGA) {
           countryOfOrigin
+          status
           genres
           coverImage { large medium }
           staff(perPage: 4, sort: RELEVANCE) {
@@ -633,6 +744,10 @@ const fetchAniListMetadata = async (title) => {
     if (media.countryOfOrigin === 'KR') result.type = 'Manhwa';
     else if (media.countryOfOrigin === 'CN' || media.countryOfOrigin === 'TW') result.type = 'Manhua';
     else if (media.countryOfOrigin === 'JP') result.type = 'Mangá';
+    if (media.status) {
+      const normStatus = normalizeSiteStatus(media.status);
+      if (normStatus) result.siteStatus = normStatus;
+    }
   } catch {
     // Ignore AniList API errors
   }
@@ -640,7 +755,7 @@ const fetchAniListMetadata = async (title) => {
 };
 
 const fetchMangaDexMetadataByTitle = async (title) => {
-  const result = { type: '', author: '', genres: '', coverUrl: '' };
+  const result = { type: '', author: '', genres: '', coverUrl: '', siteStatus: '' };
   if (!title) return result;
   try {
     const res = await fetchWithTimeout(
@@ -666,22 +781,24 @@ const mergeMetaFields = (target, source) => {
   if (!target.author && source.author) target.author = source.author;
   if (!target.publisher && source.publisher) target.publisher = source.publisher;
   if (!target.coverUrl && source.coverUrl) target.coverUrl = source.coverUrl;
+  if (!target.siteStatus && source.siteStatus) target.siteStatus = source.siteStatus;
   if ((!target.type || target.type === 'Mangá') && source.type) target.type = source.type;
   return target;
 };
 
-const enrichReadingFromSeriesPage = async (readingId) => {
+const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
+  const { forceRefresh = false } = options;
   try {
     const stored = await chrome.storage.local.get(READINGS_KEY);
     const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
     const idx = readings.findIndex((r) => r.id === readingId);
-    if (idx < 0) return;
+    if (idx < 0) return false;
 
     const item = readings[idx];
-    const needsEnrich = !item.genres || !item.author || !item.coverUrl;
-    if (!needsEnrich) return;
+    const needsEnrich = !item.genres || !item.author || !item.coverUrl || !item.siteStatus;
+    if (!forceRefresh && !needsEnrich) return false;
 
-    let meta = { title: '', type: '', author: '', genres: '', publisher: '', coverUrl: '' };
+    let meta = { title: '', type: '', author: '', genres: '', publisher: '', coverUrl: '', siteStatus: '' };
     const altMangaDexUrl = Array.isArray(item.altUrls)
       ? item.altUrls.find((u) => /mangadex\.org/i.test(u))
       : '';
@@ -708,12 +825,19 @@ const enrichReadingFromSeriesPage = async (readingId) => {
       }
     }
 
-    // Fallback to AniList / MangaDex title search if coverUrl, author, or genres remain empty
-    const searchTitle = meta.title || item.title;
+    // Fallback to AniList / MangaDex title search if coverUrl, author, genres, or title remain empty/generic
+    const currentTitleInvalid = isSiteOrGenericTitle(item.title, item.url);
+    const slugTitle = deriveTitleFromSlug(item.url);
+    const searchTitle =
+      (!isSiteOrGenericTitle(meta.title, item.url) && meta.title) ||
+      (!currentTitleInvalid && item.title) ||
+      slugTitle;
     const stillMissing =
       (!item.coverUrl && !meta.coverUrl) ||
       (!item.author && !meta.author) ||
-      (!item.genres && !meta.genres);
+      (!item.genres && !meta.genres) ||
+      (!item.siteStatus && !meta.siteStatus) ||
+      (currentTitleInvalid && !meta.title);
 
     if (stillMissing && searchTitle) {
       const aniMeta = await fetchAniListMetadata(searchTitle);
@@ -722,7 +846,9 @@ const enrichReadingFromSeriesPage = async (readingId) => {
       const afterAniMissing =
         (!item.coverUrl && !meta.coverUrl) ||
         (!item.author && !meta.author) ||
-        (!item.genres && !meta.genres);
+        (!item.genres && !meta.genres) ||
+        (!item.siteStatus && !meta.siteStatus) ||
+        (currentTitleInvalid && !meta.title);
 
       if (afterAniMissing) {
         const mdSearchMeta = await fetchMangaDexMetadataByTitle(searchTitle);
@@ -730,56 +856,97 @@ const enrichReadingFromSeriesPage = async (readingId) => {
       }
     }
 
+    if (isSiteOrGenericTitle(meta.title, item.url)) {
+      meta.title = currentTitleInvalid ? slugTitle : '';
+    }
+
     let changed = false;
     const updated = { ...item };
-    if (meta.title && (!updated.title || /^(?:chapter|cap[ií]tulo)\s*\d+/i.test(updated.title))) {
+    if (
+      meta.title &&
+      !isSiteOrGenericTitle(meta.title, item.url) &&
+      (forceRefresh ? meta.title !== updated.title : currentTitleInvalid)
+    ) {
       updated.title = meta.title;
       changed = true;
     }
-    if (!updated.genres && meta.genres) {
+    if ((forceRefresh ? meta.genres : !updated.genres && meta.genres) && meta.genres !== updated.genres) {
       updated.genres = meta.genres;
       changed = true;
     }
-    if (!updated.author && meta.author) {
+    if ((forceRefresh ? meta.author : !updated.author && meta.author) && meta.author !== updated.author) {
       updated.author = meta.author;
       changed = true;
     }
-    if (!updated.publisher && meta.publisher) {
+    if ((forceRefresh ? meta.publisher : !updated.publisher && meta.publisher) && meta.publisher !== updated.publisher) {
       updated.publisher = meta.publisher;
       changed = true;
     }
-    if (!updated.coverUrl && meta.coverUrl) {
+    if ((forceRefresh ? meta.coverUrl : !updated.coverUrl && meta.coverUrl) && meta.coverUrl !== updated.coverUrl) {
       updated.coverUrl = meta.coverUrl;
       changed = true;
     }
-    if (updated.type === 'Mangá' && meta.type && meta.type !== 'Mangá') {
+    if ((forceRefresh ? meta.siteStatus : !updated.siteStatus && meta.siteStatus) && meta.siteStatus !== updated.siteStatus) {
+      updated.siteStatus = meta.siteStatus;
+      changed = true;
+    }
+    if ((forceRefresh || updated.type === 'Mangá') && meta.type && (forceRefresh ? meta.type !== updated.type : meta.type !== 'Mangá')) {
       updated.type = meta.type;
       changed = true;
     }
 
-    if (!changed) return;
+    if (!changed) return false;
 
     // Re-read fresh readings before writing to avoid overwriting concurrent updates
     const freshStored = await chrome.storage.local.get(READINGS_KEY);
     const freshReadings = Array.isArray(freshStored[READINGS_KEY]) ? freshStored[READINGS_KEY] : [];
     const freshIdx = freshReadings.findIndex((r) => r.id === readingId);
-    if (freshIdx < 0) return;
+    if (freshIdx < 0) return false;
 
     const merged = { ...freshReadings[freshIdx] };
-    if (meta.title && (!merged.title || /^(?:chapter|cap[ií]tulo)\s*\d+/i.test(merged.title))) merged.title = meta.title;
-    if (!merged.genres && meta.genres) merged.genres = meta.genres;
-    if (!merged.author && meta.author) merged.author = meta.author;
-    if (!merged.publisher && meta.publisher) merged.publisher = meta.publisher;
-    if (!merged.coverUrl && meta.coverUrl) merged.coverUrl = meta.coverUrl;
-    if (merged.type === 'Mangá' && meta.type && meta.type !== 'Mangá') merged.type = meta.type;
+    if (
+      meta.title &&
+      (forceRefresh
+        ? meta.title !== merged.title
+        : !merged.title || /^(?:chapter|cap[ií]tulo)\s*\d+/i.test(merged.title))
+    ) {
+      merged.title = meta.title;
+    }
+    if (forceRefresh ? meta.genres : !merged.genres && meta.genres) merged.genres = meta.genres;
+    if (forceRefresh ? meta.author : !merged.author && meta.author) merged.author = meta.author;
+    if (forceRefresh ? meta.publisher : !merged.publisher && meta.publisher) merged.publisher = meta.publisher;
+    if (forceRefresh ? meta.coverUrl : !merged.coverUrl && meta.coverUrl) merged.coverUrl = meta.coverUrl;
+    if (forceRefresh ? meta.siteStatus : !merged.siteStatus && meta.siteStatus) merged.siteStatus = meta.siteStatus;
+    if ((forceRefresh || merged.type === 'Mangá') && meta.type && (forceRefresh ? meta.type !== merged.type : meta.type !== 'Mangá')) {
+      merged.type = meta.type;
+    }
     merged.updatedAt = Date.now();
 
     freshReadings[freshIdx] = merged;
     await chrome.storage.local.set({ [READINGS_KEY]: freshReadings });
     await pushItemToSupabase(merged);
+    return true;
   } catch (err) {
     await globalThis.AppLogger.logError('background:enrichSeries', err);
+    return false;
   }
+};
+
+const refreshAllReadingsMetadata = async () => {
+  const stored = await chrome.storage.local.get(READINGS_KEY);
+  const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+  let updatedCount = 0;
+  const BATCH_SIZE = 4;
+
+  for (let i = 0; i < readings.length; i += BATCH_SIZE) {
+    const batch = readings.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map((item) => enrichReadingFromSeriesPage(item.id, { forceRefresh: true }))
+    );
+    updatedCount += results.filter(Boolean).length;
+  }
+
+  return { updatedCount, totalCount: readings.length };
 };
 
 // In-page floating prompt (Shadow DOM) for new mangas on auto-track domains
@@ -980,6 +1147,7 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
         author: existing.author || data.author,
         genres: existing.genres || data.genres,
         coverUrl: existing.coverUrl || data.coverUrl,
+        siteStatus: existing.siteStatus || data.siteStatus || '',
         isFavorite: Boolean(existing.isFavorite),
         history: globalThis.ReadingExtras?.recordHistory
           ? globalThis.ReadingExtras.recordHistory(existing.history, nextChapter, nextUrl)
@@ -1588,6 +1756,7 @@ const upsertReadingFromData = async (d, tabId) => {
       author: matched.author || d.author || '',
       genres: matched.genres || d.genres || '',
       coverUrl: matched.coverUrl || d.coverUrl || '',
+      siteStatus: matched.siteStatus || d.siteStatus || '',
       isFavorite: Boolean(matched.isFavorite),
       history: globalThis.ReadingExtras?.recordHistory
         ? globalThis.ReadingExtras.recordHistory(matched.history, nextChapter, nextUrl)
@@ -1623,6 +1792,7 @@ const upsertReadingFromData = async (d, tabId) => {
       url: seriesUrl,
       publisher: d.publisher || '',
       status: 'Lendo',
+      siteStatus: d.siteStatus || '',
       author: d.author || '',
       genres: d.genres || '',
       coverUrl: d.coverUrl || '',
@@ -1790,7 +1960,8 @@ if (chrome.contextMenus?.onClicked) {
             publisher: meta.publisher || '',
             author: meta.author || '',
             genres: meta.genres || '',
-            coverUrl: meta.coverUrl || ''
+            coverUrl: meta.coverUrl || '',
+            siteStatus: meta.siteStatus || ''
           },
           tabId
         );
@@ -1890,6 +2061,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       } catch (err) {
         await globalThis.AppLogger.logError('background:checkNewChaptersMsg', err);
         sendResponse({ ok: false, foundCount: 0, error: err?.message || 'Erro ao verificar capítulos' });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === 'REFRESH_ALL_METADATA') {
+    (async () => {
+      try {
+        const res = await refreshAllReadingsMetadata();
+        sendResponse({ ok: true, ...res });
+      } catch (err) {
+        await globalThis.AppLogger.logError('background:refreshAllMetadata', err);
+        sendResponse({ ok: false, updatedCount: 0, error: err?.message || 'Erro ao atualizar dados das obras' });
       }
     })();
     return true;

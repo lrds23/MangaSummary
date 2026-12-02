@@ -2334,6 +2334,46 @@ textarea:focus {
   color: var(--text);
 }
 
+.site-status-pill {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}
+
+.site-status-pill.site-status-on-going {
+  background: rgba(20, 184, 166, 0.14);
+  border-color: rgba(20, 184, 166, 0.38);
+  color: #5eead4;
+}
+
+.site-status-pill.site-status-completa {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(59, 130, 246, 0.38);
+  color: #93c5fd;
+}
+
+.site-status-pill.site-status-hiatus,
+.site-status-pill.site-status-parada {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.38);
+  color: #fcd34d;
+}
+
+.site-status-pill.site-status-dropped,
+.site-status-pill.site-status-cancelada {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.38);
+  color: #fca5a5;
+}
+
+[data-mode="light"] .site-status-pill { color: #334155; }
+[data-mode="light"] .site-status-pill.site-status-on-going { color: #0f766e; }
+[data-mode="light"] .site-status-pill.site-status-completa { color: #1d4ed8; }
+[data-mode="light"] .site-status-pill.site-status-hiatus,
+[data-mode="light"] .site-status-pill.site-status-parada { color: #b45309; }
+[data-mode="light"] .site-status-pill.site-status-dropped,
+[data-mode="light"] .site-status-pill.site-status-cancelada { color: #b91c1c; }
+
 .pill-filterable {
   cursor: pointer;
   transition: filter 0.15s, border-color 0.15s;

@@ -800,6 +800,56 @@ textarea {
   border-color: rgba(245, 158, 11, 0.35);
 }
 
+.site-status-pill {
+  color: var(--text-muted);
+  border-color: var(--border);
+  background: transparent;
+}
+
+.site-status-on-going {
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.site-status-hiatus,
+.site-status-parada {
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.site-status-completa {
+  color: #93c5fd;
+  border-color: rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.site-status-dropped,
+.site-status-cancelada {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+[data-mode="light"] .site-status-on-going {
+  color: #047857;
+}
+
+[data-mode="light"] .site-status-hiatus,
+[data-mode="light"] .site-status-parada {
+  color: #b45309;
+}
+
+[data-mode="light"] .site-status-completa {
+  color: #1d4ed8;
+}
+
+[data-mode="light"] .site-status-dropped,
+[data-mode="light"] .site-status-cancelada {
+  color: #b91c1c;
+}
+
 .pill-tag {
   background: rgba(124, 92, 255, 0.12);
   border-color: rgba(124, 92, 255, 0.3);

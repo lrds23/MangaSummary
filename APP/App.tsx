@@ -34,6 +34,7 @@ import {
   PALETTES,
   READING_STATUSES,
   READING_TYPES,
+  SITE_STATUSES,
 } from './src/config';
 import {
   buildSearchUrl,
@@ -42,6 +43,7 @@ import {
   getFallbackChapterUrl,
   incrementChapterString,
   isStalledReading,
+  normalizeSiteStatus,
   normalizeText,
   parseChapterNum,
   parseTags,
@@ -137,6 +139,7 @@ function normalizeReading(raw: Partial<Reading> & { id: string; title: string; u
     url: raw.url || '',
     publisher: raw.publisher || '',
     status: raw.status || 'Lendo',
+    siteStatus: normalizeSiteStatus(raw.siteStatus),
     author: raw.author || '',
     genres: raw.genres || '',
     coverUrl: raw.coverUrl || '',
@@ -252,6 +255,7 @@ export default function App() {
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [filterType, setFilterType] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
+  const [filterSiteStatus, setFilterSiteStatus] = useState<string>('');
   const [filterTag, setFilterTag] = useState<string>('');
   const [filterGenre, setFilterGenre] = useState<string>('');
   const [filterFavorites, setFilterFavorites] = useState(false);
@@ -820,17 +824,28 @@ export default function App() {
     let count = 0;
     if (filterType) count++;
     if (filterStatus) count++;
+    if (filterSiteStatus) count++;
     if (filterTag) count++;
     if (filterGenre) count++;
     if (filterFavorites) count++;
     if (filterToday) count++;
     if (filterStalled) count++;
     return count;
-  }, [filterFavorites, filterGenre, filterStalled, filterStatus, filterTag, filterToday, filterType]);
+  }, [
+    filterFavorites,
+    filterGenre,
+    filterSiteStatus,
+    filterStalled,
+    filterStatus,
+    filterTag,
+    filterToday,
+    filterType,
+  ]);
 
   const clearAllFilters = useCallback(() => {
     setFilterType('');
     setFilterStatus('');
+    setFilterSiteStatus('');
     setFilterTag('');
     setFilterGenre('');
     setFilterFavorites(false);
@@ -851,6 +866,7 @@ export default function App() {
       }
       if (filterType && item.type !== filterType) return false;
       if (filterStatus && item.status !== filterStatus) return false;
+      if (filterSiteStatus && item.siteStatus !== filterSiteStatus) return false;
       if (filterTag && !parseTags(item.tags).includes(filterTag)) return false;
       if (filterGenre && !parseTags(item.genres).includes(filterGenre)) return false;
       if (filterFavorites && !item.isFavorite) return false;
@@ -883,6 +899,7 @@ export default function App() {
   }, [
     filterFavorites,
     filterGenre,
+    filterSiteStatus,
     filterStalled,
     filterStatus,
     filterTag,
@@ -901,6 +918,9 @@ export default function App() {
         break;
       case 'status':
         setFilterStatus((prev) => (prev === value ? '' : value));
+        break;
+      case 'siteStatus':
+        setFilterSiteStatus((prev) => (prev === value ? '' : value));
         break;
       case 'tag':
         setFilterTag((prev) => (prev === value ? '' : value));
@@ -1607,6 +1627,36 @@ export default function App() {
                               ]}
                             >
                               {st}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+
+                    {/* Site Status Filter */}
+                    <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Status no site</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+                      {SITE_STATUSES.map((sst) => {
+                        const active = filterSiteStatus === sst;
+                        return (
+                          <TouchableOpacity
+                            key={sst}
+                            onPress={() => setFilterSiteStatus(active ? '' : sst)}
+                            style={[
+                              styles.chip,
+                              {
+                                backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                                borderColor: active ? colors.accent : colors.border,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.chipText,
+                                { color: active ? colors.accentText : colors.text },
+                              ]}
+                            >
+                              {sst}
                             </Text>
                           </TouchableOpacity>
                         );

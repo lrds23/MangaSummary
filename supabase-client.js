@@ -218,6 +218,7 @@
     url: item.url,
     publisher: item.publisher || '',
     status: item.status || 'Lendo',
+    site_status: item.siteStatus || '',
     author: item.author || '',
     genres: item.genres || '',
     cover_url: item.coverUrl || '',
@@ -243,6 +244,7 @@
     url: row.url,
     publisher: row.publisher || '',
     status: row.status || 'Lendo',
+    siteStatus: row.site_status || '',
     author: row.author || '',
     genres: row.genres || '',
     coverUrl: row.cover_url || '',
@@ -375,6 +377,7 @@
 
     return {
       ...winnerItem,
+      siteStatus: winnerItem.siteStatus || otherItem.siteStatus || '',
       latestChapter,
       latestChapterUrl
     };

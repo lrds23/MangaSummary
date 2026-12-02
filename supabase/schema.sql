@@ -11,6 +11,7 @@ create table if not exists public.readings (
   url text not null,
   publisher text not null default '',
   status text not null default 'Lendo',
+  site_status text not null default '',
   author text not null default '',
   genres text not null default '',
   cover_url text not null default '',
@@ -37,6 +38,7 @@ alter table public.readings add column if not exists history jsonb not null defa
 alter table public.readings add column if not exists related_ids jsonb not null default '[]'::jsonb;
 alter table public.readings add column if not exists latest_chapter text not null default '';
 alter table public.readings add column if not exists latest_chapter_url text not null default '';
+alter table public.readings add column if not exists site_status text not null default '';
 
 create index if not exists readings_user_updated_idx
   on public.readings (user_id, updated_at desc);

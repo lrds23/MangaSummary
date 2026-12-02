@@ -17,6 +17,7 @@ import { AppIcon } from './AppIcon';
 export type FilterKind =
   | 'type'
   | 'status'
+  | 'siteStatus'
   | 'publisher'
   | 'tag'
   | 'genre'
@@ -160,6 +161,15 @@ export function ReadingCard({
           ? colors.danger
           : colors.accent;
 
+  const siteStatusColor =
+    item.siteStatus === 'Completa'
+      ? colors.success
+      : item.siteStatus === 'Hiatus' || item.siteStatus === 'Parada'
+        ? colors.warning
+        : item.siteStatus === 'Dropped' || item.siteStatus === 'Cancelada'
+          ? colors.danger
+          : colors.accent;
+
   const handlePrimaryPress = () => {
     if (selectMode) {
       onToggleSelect(item.id);
@@ -223,6 +233,21 @@ export function ReadingCard({
         ]}
       >
         <Text style={[styles.pillText, { color: statusColor }]}>{item.status}</Text>
+      </TouchableOpacity>
+    ) : null;
+
+  const renderSiteStatusPill = () =>
+    item.siteStatus ? (
+      <TouchableOpacity
+        onPress={() => onFilterBy('siteStatus', item.siteStatus)}
+        style={[
+          styles.pill,
+          { backgroundColor: colors.surfaceAlt, borderColor: siteStatusColor },
+        ]}
+      >
+        <Text style={[styles.pillText, { color: siteStatusColor }]} numberOfLines={1}>
+          {item.siteStatus}
+        </Text>
       </TouchableOpacity>
     ) : null;
 
@@ -310,7 +335,10 @@ export function ReadingCard({
             </Text>
           </TouchableOpacity>
 
-          <View style={styles.showcaseMetaRow}>{renderTypePill()}</View>
+          <View style={styles.showcaseMetaRow}>
+            {renderTypePill()}
+            {renderSiteStatusPill()}
+          </View>
 
           <View style={styles.showcaseFooter}>
             <View style={styles.chapterInline}>
@@ -371,6 +399,7 @@ export function ReadingCard({
             <View style={styles.compactPillsRow}>
               {renderTypePill()}
               {renderStatusPill()}
+              {renderSiteStatusPill()}
             </View>
 
             <View style={styles.compactActionRow}>
@@ -479,6 +508,7 @@ export function ReadingCard({
           <View style={styles.pillsWrap}>
             {renderTypePill()}
             {renderStatusPill()}
+            {renderSiteStatusPill()}
 
             {item.publisher ? (
               <TouchableOpacity

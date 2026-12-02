@@ -275,6 +275,36 @@
     return Number.isFinite(n) ? n : NaN;
   };
 
+  const normalizeSiteStatus = (raw) => {
+    const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    if (/^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?|not_yet_released)$/i.test(clean)) return '';
+    const norm = clean
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    if (/\b(?:ongoing|on[- ]?going|releasing|publishing|em andamento|em lancamento|publicando)\b/.test(norm)) {
+      return 'On Going';
+    }
+    if (/\b(?:hiatus|em hiato|on hiatus)\b/.test(norm)) {
+      return 'Hiatus';
+    }
+    if (/\b(?:completed?|finished|finalizado|finalizada|concluido|concluida|completo|completa)\b/.test(norm)) {
+      return 'Completa';
+    }
+    if (/\b(?:dropped|abandonado|abandonada)\b/.test(norm)) {
+      return 'Dropped';
+    }
+    if (/\b(?:stalled|parado|parada|pausado|pausada)\b/.test(norm)) {
+      return 'Parada';
+    }
+    if (/\b(?:cancell?ed|cancelado|cancelada)\b/.test(norm)) {
+      return 'Cancelada';
+    }
+    return clean.length <= 32 ? clean : '';
+  };
+
   const mergeImportedReading = (existing, incoming) => {
     if (!existing) return incoming;
     if (!incoming) return existing;
@@ -321,6 +351,7 @@
       chapter,
       type,
       status: existing.status || incoming.status || 'Lendo',
+      siteStatus: existing.siteStatus || incoming.siteStatus || '',
       publisher: existing.publisher || incoming.publisher || '',
       author: existing.author || incoming.author || '',
       genres: existing.genres || incoming.genres || '',
@@ -339,6 +370,7 @@
           Media(search: $search, type: MANGA) {
             siteUrl
             format
+            status
             countryOfOrigin
             genres
             title { english romaji native }
@@ -370,6 +402,7 @@
         genres: Array.isArray(m.genres) ? m.genres.slice(0, 6).join(', ') : '',
         coverUrl: m.coverImage?.large || m.coverImage?.medium || '',
         publisher: 'AniList',
+        siteStatus: normalizeSiteStatus(m.status),
         sourceUrl: m.siteUrl || ''
       };
     } catch {
@@ -419,6 +452,7 @@
         genres,
         coverUrl: coverRel ? `https://uploads.mangadex.org/covers/${best.id}/${coverRel.attributes.fileName}.256.jpg` : '',
         publisher: 'MangaDex',
+        siteStatus: normalizeSiteStatus(attrs.status),
         sourceUrl: `https://mangadex.org/title/${best.id}`
       };
     } catch {

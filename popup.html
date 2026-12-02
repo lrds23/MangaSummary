@@ -200,18 +200,32 @@
               <label for="notesInput">Notas</label>
               <textarea id="notesInput" rows="2" placeholder="Anotações pessoais..."></textarea>
             </div>
-            <div class="field">
-              <label for="releaseDayInput">Dia de Lançamento</label>
-              <select id="releaseDayInput">
-                <option value="">Nenhum</option>
-                <option value="0">Domingo</option>
-                <option value="1">Segunda-feira</option>
-                <option value="2">Terça-feira</option>
-                <option value="3">Quarta-feira</option>
-                <option value="4">Quinta-feira</option>
-                <option value="5">Sexta-feira</option>
-                <option value="6">Sábado</option>
-              </select>
+            <div class="row-2">
+              <div class="field">
+                <label for="siteStatusInput">Status no site (Obra)</label>
+                <select id="siteStatusInput">
+                  <option value="">Não informado</option>
+                  <option value="On Going">On Going</option>
+                  <option value="Hiatus">Hiatus</option>
+                  <option value="Completa">Completa</option>
+                  <option value="Dropped">Dropped</option>
+                  <option value="Parada">Parada</option>
+                  <option value="Cancelada">Cancelada</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="releaseDayInput">Dia de Lançamento</label>
+                <select id="releaseDayInput">
+                  <option value="">Nenhum</option>
+                  <option value="0">Domingo</option>
+                  <option value="1">Segunda-feira</option>
+                  <option value="2">Terça-feira</option>
+                  <option value="3">Quarta-feira</option>
+                  <option value="4">Quinta-feira</option>
+                  <option value="5">Sexta-feira</option>
+                  <option value="6">Sábado</option>
+                </select>
+              </div>
             </div>
             <div class="field" id="altUrlsSection">
               <label>Fontes Alternativas</label>
@@ -274,6 +288,15 @@
                   <option value="Em Pausa">Em Pausa</option>
                   <option value="Dropado">Dropado</option>
                 </select>
+                <select id="filterSiteStatus" aria-label="Filtrar por status no site">
+                  <option value="">Status no site (todos)</option>
+                  <option value="On Going">On Going</option>
+                  <option value="Hiatus">Hiatus</option>
+                  <option value="Completa">Completa</option>
+                  <option value="Dropped">Dropped</option>
+                  <option value="Parada">Parada</option>
+                  <option value="Cancelada">Cancelada</option>
+                </select>
                 <select id="filterTag" aria-label="Filtrar por tag">
                   <option value="">Todas as tags</option>
                 </select>
@@ -300,6 +323,7 @@
                 <button type="button" id="openScheduleBtn" class="filter-chip" title="Ver agenda semanal de lançamentos"><svg class="hi-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M6.75 2.25A.75.75 0 0 1 7.5 3v1.5h9V3A.75.75 0 0 1 18 3v1.5h.75a3 3 0 0 1 3 3v11.25a3 3 0 0 1-3 3H5.25a3 3 0 0 1-3-3V7.5a3 3 0 0 1 3-3H6V3a.75.75 0 0 1 .75-.75Zm13.5 9a1.5 1.5 0 0 0-1.5-1.5H5.25a1.5 1.5 0 0 0-1.5 1.5v7.5a1.5 1.5 0 0 0 1.5 1.5h13.5a1.5 1.5 0 0 0 1.5-1.5v-7.5Z" clip-rule="evenodd" /></svg> Agenda</button>
                 <button type="button" id="toggleStatsBtn" class="filter-chip" aria-expanded="false"><svg class="hi-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.375 2.25c-1.035 0-1.875.84-1.875 1.875v15.75c0 1.035.84 1.875 1.875 1.875h.75c1.035 0 1.875-.84 1.875-1.875V4.125c0-1.036-.84-1.875-1.875-1.875h-.75ZM9.75 8.625c0-1.036.84-1.875 1.875-1.875h.75c1.036 0 1.875.84 1.875 1.875v11.25c0 1.035-.84 1.875-1.875 1.875h-.75a1.875 1.875 0 0 1-1.875-1.875V8.625ZM3 13.125c0-1.036.84-1.875 1.875-1.875h.75c1.036 0 1.875.84 1.875 1.875v6.75c0 1.035-.84 1.875-1.875 1.875h-.75A1.875 1.875 0 0 1 3 19.875v-6.75Z" /></svg> Resumo</button>
                 <button type="button" id="checkChaptersBtn" class="filter-chip" title="Verificar novos capítulos"><svg class="hi-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0 1 12.548-3.364l1.903 1.903h-3.183a.75.75 0 1 0 0 1.5h4.992a.75.75 0 0 0 .75-.75V4.356a.75.75 0 0 0-1.5 0v3.18l-1.9-1.9A9 9 0 0 0 3.306 9.67a.75.75 0 1 0 1.45.388Zm15.408 3.352a.75.75 0 0 0-.919.53 7.5 7.5 0 0 1-12.548 3.364l-1.902-1.903h3.183a.75.75 0 0 0 0-1.5H2.984a.75.75 0 0 0-.75.75v4.992a.75.75 0 0 0 1.5 0v-3.18l1.9 1.9a9 9 0 0 0 15.059-4.035.75.75 0 0 0-.53-.918Z" clip-rule="evenodd" /></svg> Verificar novos</button>
+                <button type="button" id="refreshAllMetaBtn" class="filter-chip" title="Buscar novamente título, capa, autor, gêneros e status de todas as obras"><svg class="hi-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 4.5a.75.75 0 0 1 .721.544l.813 2.846a3.75 3.75 0 0 0 2.576 2.576l2.846.813a.75.75 0 0 1 0 1.442l-2.846.813a3.75 3.75 0 0 0-2.576 2.576l-.813 2.846a.75.75 0 0 1-1.442 0l-.813-2.846a3.75 3.75 0 0 0-2.576-2.576l-2.846-.813a.75.75 0 0 1 0-1.442l2.846-.813A3.75 3.75 0 0 0 7.466 7.89l.813-2.846A.75.75 0 0 1 9 4.5Z" clip-rule="evenodd" /></svg> Atualizar dados</button>
                 <button type="button" id="bulkSelectBtn" class="filter-chip" aria-pressed="false" title="Selecionar várias obras"><svg class="hi-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm13.36-1.814a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z" clip-rule="evenodd" /></svg> Selecionar</button>
               </div>
             </div>

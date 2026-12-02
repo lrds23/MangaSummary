@@ -57,6 +57,7 @@ export interface ReadingItem {
   url: string;
   publisher?: string;
   status?: string;
+  siteStatus?: string;
   author?: string;
   genres?: string;
   coverUrl?: string;
@@ -83,6 +84,7 @@ export interface ReadingDbRow {
   url: string;
   publisher: string;
   status: string;
+  site_status: string;
   author: string;
   genres: string;
   cover_url: string;
@@ -594,6 +596,7 @@ export function toDbRow(item: ReadingItem, userId: string): ReadingDbRow {
     url: item.url,
     publisher: item.publisher || '',
     status: item.status || 'Lendo',
+    site_status: item.siteStatus || '',
     author: item.author || '',
     genres: item.genres || '',
     cover_url: item.coverUrl || '',
@@ -622,6 +625,7 @@ export function fromDbRow(row: ReadingDbRow): ReadingItem {
     url: row.url,
     publisher: row.publisher || '',
     status: row.status || 'Lendo',
+    siteStatus: row.site_status || '',
     author: row.author || '',
     genres: row.genres || '',
     coverUrl: row.cover_url || '',
