@@ -516,8 +516,8 @@ function ReadingCardComponent({
               style={[
                 styles.showcaseNewBadge,
                 {
-                  backgroundColor: 'rgba(34, 197, 94, 0.22)',
-                  borderColor: 'rgba(34, 197, 94, 0.7)',
+                  backgroundColor: 'rgba(15, 28, 22, 0.88)',
+                  borderColor: 'rgba(74, 222, 128, 0.85)',
                 },
               ]}
             >
