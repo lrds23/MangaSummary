@@ -62,6 +62,8 @@ import {
   getSession,
   handleDeepLinkOAuthCallback,
   handleWebOAuthCallback,
+  pullReadingsOnly,
+  pushReadingsOnly,
   saveConfig,
   signInWithGoogle,
   signOut,
@@ -260,8 +262,124 @@ export default function App() {
       ::-webkit-scrollbar-track { background: transparent; }
       ::-webkit-scrollbar-thumb { background: ${colors.border}; border-radius: 999px; }
       ::-webkit-scrollbar-thumb:hover { background: ${colors.accent}; }
+      div[tabindex="0"], [role="button"], button, a {
+        cursor: pointer !important;
+        transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease !important;
+      }
+      div[tabindex="0"]:hover, [role="button"]:hover, button:hover, a:hover {
+        filter: brightness(1.22) !important;
+        box-shadow: 0 2px 10px ${colors.accent}40 !important;
+        border-color: ${colors.accent} !important;
+        transform: translateY(-1px) !important;
+      }
+      div[tabindex="0"]:active, [role="button"]:active, button:active, a:active {
+        transform: translateY(0px) scale(0.97) !important;
+      }
+      #app-hover-tooltip {
+        position: fixed;
+        z-index: 999999;
+        pointer-events: none;
+        padding: 5px 9px;
+        border-radius: 7px;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.3;
+        white-space: nowrap;
+        max-width: 260px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+        opacity: 0;
+        transform: translateY(2px);
+        transition: opacity 0.12s ease, transform 0.12s ease;
+      }
+      #app-hover-tooltip.visible {
+        opacity: 1;
+        transform: translateY(0px);
+      }
     `;
-  }, [colors.accent, colors.border]);
+
+    let tooltipEl = document.getElementById('app-hover-tooltip') as HTMLDivElement | null;
+    if (!tooltipEl) {
+      tooltipEl = document.createElement('div');
+      tooltipEl.id = 'app-hover-tooltip';
+      document.body.appendChild(tooltipEl);
+    }
+    tooltipEl.style.backgroundColor = colors.surface;
+    tooltipEl.style.color = colors.text;
+    tooltipEl.style.border = `1px solid ${colors.border}`;
+
+    let showTimer: ReturnType<typeof setTimeout> | null = null;
+    let activeTarget: HTMLElement | null = null;
+
+    const hideTooltip = () => {
+      if (showTimer) {
+        clearTimeout(showTimer);
+        showTimer = null;
+      }
+      activeTarget = null;
+      tooltipEl?.classList.remove('visible');
+    };
+
+    const positionTooltip = (target: HTMLElement) => {
+      if (!tooltipEl) return;
+      const rect = target.getBoundingClientRect();
+      const tipRect = tooltipEl.getBoundingClientRect();
+      const pad = 8;
+      let left = rect.left + rect.width / 2 - tipRect.width / 2;
+      left = Math.max(pad, Math.min(left, window.innerWidth - tipRect.width - pad));
+      let top = rect.top - tipRect.height - 6;
+      if (top < pad) {
+        top = rect.bottom + 6;
+      }
+      tooltipEl.style.left = `${Math.round(left)}px`;
+      tooltipEl.style.top = `${Math.round(top)}px`;
+    };
+
+    const BTN_SELECTOR = 'div[tabindex="0"], [role="button"], button, a';
+
+    const handleMouseOver = (e: MouseEvent) => {
+      const target = (e.target as HTMLElement | null)?.closest?.(BTN_SELECTOR) as HTMLElement | null;
+      if (!target) {
+        hideTooltip();
+        return;
+      }
+      const label = target.getAttribute('aria-label') || target.getAttribute('data-tooltip');
+      if (!label) {
+        hideTooltip();
+        return;
+      }
+      if (activeTarget === target) return;
+      hideTooltip();
+      activeTarget = target;
+      showTimer = setTimeout(() => {
+        if (!tooltipEl || activeTarget !== target) return;
+        tooltipEl.textContent = label;
+        tooltipEl.classList.add('visible');
+        positionTooltip(target);
+      }, 140);
+    };
+
+    const handleMouseOut = (e: MouseEvent) => {
+      if (!activeTarget) return;
+      const next = (e.relatedTarget as HTMLElement | null)?.closest?.(BTN_SELECTOR);
+      if (next !== activeTarget) {
+        hideTooltip();
+      }
+    };
+
+    document.addEventListener('mouseover', handleMouseOver);
+    document.addEventListener('mouseout', handleMouseOut);
+    document.addEventListener('mousedown', hideTooltip);
+    window.addEventListener('scroll', hideTooltip, true);
+    return () => {
+      hideTooltip();
+      document.removeEventListener('mouseover', handleMouseOver);
+      document.removeEventListener('mouseout', handleMouseOut);
+      document.removeEventListener('mousedown', hideTooltip);
+      window.removeEventListener('scroll', hideTooltip, true);
+    };
+  }, [colors.accent, colors.border, colors.surface, colors.text]);
 
   // Core Data
   const [readings, setReadings] = useState<Reading[]>([]);
@@ -476,6 +594,54 @@ export default function App() {
   useEffect(() => {
     runSyncRef.current = runSync;
   }, [runSync]);
+
+  const handlePushOnlySync = useCallback(async () => {
+    if (syncInProgressRef.current) return;
+    syncInProgressRef.current = true;
+    setSyncing(true);
+    try {
+      const res = await pushReadingsOnly(readings as unknown as SupabaseReadingItem[]);
+      if (res.synced) {
+        setLastSyncedAt(Date.now());
+        showToast(`Enviado para a nuvem (${res.count} obra(s))!`, 'success');
+      } else {
+        showToast('Conecte-se ao Supabase para enviar.', 'error');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar para a nuvem.';
+      showToast(msg, 'error');
+      addSystemNotification('Erro ao enviar', msg, 'error');
+    } finally {
+      syncInProgressRef.current = false;
+      setSyncing(false);
+    }
+  }, [addSystemNotification, readings, showToast]);
+
+  const handlePullOnlySync = useCallback(async () => {
+    if (syncInProgressRef.current) return;
+    syncInProgressRef.current = true;
+    setSyncing(true);
+    try {
+      const res = await pullReadingsOnly();
+      if (res.synced) {
+        const normalized = res.readings.map((item) =>
+          normalizeReading(item as unknown as Partial<Reading> & { id: string; title: string; url: string })
+        );
+        await persistReadings(normalized);
+        setLastSyncedAt(Date.now());
+        showToast(`Recebido da nuvem (${normalized.length} obra(s))!`, 'success');
+      } else {
+        showToast('Conecte-se ao Supabase para receber.', 'error');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao receber da nuvem.';
+      showToast(msg, 'error');
+      addSystemNotification('Erro ao receber', msg, 'error');
+    } finally {
+      syncInProgressRef.current = false;
+      setSyncing(false);
+    }
+  }, [addSystemNotification, persistReadings, showToast]);
 
   useEffect(() => {
     Animated.timing(filterAnim, {
@@ -1426,6 +1592,7 @@ export default function App() {
             <TouchableOpacity
               key={tab.key}
               onPress={() => setActiveTab(tab.key)}
+              accessibilityLabel={tab.label}
               style={[
                 inline ? styles.tabItemInline : styles.tabItem,
                 active && {
@@ -1459,6 +1626,7 @@ export default function App() {
     <View style={styles.headerActions}>
       <TouchableOpacity
         onPress={() => setNotificationsVisible(true)}
+        accessibilityLabel="Notificações"
         style={[
           styles.iconBtn,
           { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -1476,6 +1644,7 @@ export default function App() {
 
       <TouchableOpacity
         onPress={handleToggleThemeMode}
+        accessibilityLabel="Alternar tema claro/escuro"
         style={[
           styles.iconBtn,
           { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -1486,6 +1655,7 @@ export default function App() {
 
       <TouchableOpacity
         onPress={() => setSettingsVisible(true)}
+        accessibilityLabel="Configurações"
         style={[
           styles.iconBtn,
           { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -1503,6 +1673,7 @@ export default function App() {
           <TouchableOpacity
             onPress={() => runSync(readings, notifications, searchEngines, false)}
             disabled={syncing}
+            accessibilityLabel="Sincronizar com a nuvem"
             style={[
               styles.syncActionBtn,
               { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1516,6 +1687,7 @@ export default function App() {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={handleSignOut}
+            accessibilityLabel="Sair da conta"
             style={[
               styles.syncActionBtn,
               { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1528,6 +1700,7 @@ export default function App() {
         <TouchableOpacity
           disabled={authLoading}
           onPress={handleSignInGoogle}
+          accessibilityLabel="Entrar com Google"
           style={[
             styles.syncActionBtn,
             { backgroundColor: colors.accent, borderColor: colors.accent, opacity: authLoading ? 0.6 : 1 },
@@ -1572,6 +1745,7 @@ export default function App() {
             setEditingReading(null);
             setFormModalVisible(true);
           }}
+          accessibilityLabel="+ Nova leitura"
           style={[styles.sidebarNewBtn, { backgroundColor: colors.accent }]}
         >
           <Text style={[styles.sidebarNewBtnText, { color: colors.accentText }]}>+ Nova Leitura</Text>
@@ -1584,6 +1758,7 @@ export default function App() {
               <TouchableOpacity
                 key={tab.key}
                 onPress={() => setActiveTab(tab.key)}
+                accessibilityLabel={tab.label}
                 style={[
                   styles.sidebarNavItem,
                   active && {
@@ -1617,6 +1792,7 @@ export default function App() {
           <Text style={[styles.sidebarSectionLabel, { color: colors.textMuted }]}>Acesso rápido</Text>
           <TouchableOpacity
             onPress={() => setScheduleVisible(true)}
+            accessibilityLabel="Abrir agenda semanal"
             style={styles.sidebarNavItem}
           >
             <AppIcon name="calendar" size={15} color={colors.textMuted} />
@@ -1624,6 +1800,7 @@ export default function App() {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setStatsVisible(true)}
+            accessibilityLabel="Ver estatísticas"
             style={styles.sidebarNavItem}
           >
             <AppIcon name="chart" size={15} color={colors.textMuted} />
@@ -1632,6 +1809,7 @@ export default function App() {
           <TouchableOpacity
             onPress={handleCheckUpdates}
             disabled={checkingUpdates}
+            accessibilityLabel="Verificar novos capítulos"
             style={[styles.sidebarNavItem, checkingUpdates && { opacity: 0.6 }]}
           >
             {checkingUpdates ? (
@@ -1646,6 +1824,7 @@ export default function App() {
           <TouchableOpacity
             onPress={handleRefreshAllCovers}
             disabled={refreshingCovers}
+            accessibilityLabel="Atualizar todas as capas"
             style={[styles.sidebarNavItem, refreshingCovers && { opacity: 0.6 }]}
           >
             {refreshingCovers ? (
@@ -1698,6 +1877,7 @@ export default function App() {
                     <>
                       <TouchableOpacity
                         onPress={() => setScheduleVisible(true)}
+                        accessibilityLabel="Abrir agenda semanal"
                         style={[
                           styles.quickActionBtn,
                           { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1710,6 +1890,7 @@ export default function App() {
                       <TouchableOpacity
                         onPress={handleCheckUpdates}
                         disabled={checkingUpdates}
+                        accessibilityLabel="Verificar novos capítulos"
                         style={[
                           styles.quickActionBtn,
                           { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1732,6 +1913,7 @@ export default function App() {
                       setSelectMode((v) => !v);
                       setSelectedIds([]);
                     }}
+                    accessibilityLabel="Selecionar várias obras"
                     style={[
                       styles.quickActionBtn,
                       {
@@ -1758,6 +1940,7 @@ export default function App() {
                   {!isWide && (
                     <TouchableOpacity
                       onPress={() => setStatsVisible(true)}
+                      accessibilityLabel="Ver estatísticas"
                       style={[
                         styles.quickActionBtn,
                         { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1788,6 +1971,7 @@ export default function App() {
                     {searchQuery.length > 0 && (
                       <TouchableOpacity
                         onPress={() => setSearchQuery('')}
+                        accessibilityLabel="Limpar busca"
                         style={styles.clearSearchBtn}
                       >
                         <AppIcon name="close" size={14} color={colors.textMuted} />
@@ -2129,6 +2313,7 @@ export default function App() {
                         <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Ordenar</Text>
                         <TouchableOpacity
                           onPress={() => setSortDirection((d) => (d === 'desc' ? 'asc' : 'desc'))}
+                          accessibilityLabel={sortDirection === 'desc' ? 'Ordem decrescente' : 'Ordem crescente'}
                           style={[
                             styles.chip,
                             { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -2141,6 +2326,7 @@ export default function App() {
                         {activeFilterCount > 0 && (
                           <TouchableOpacity
                             onPress={clearAllFilters}
+                            accessibilityLabel="Limpar todos os filtros"
                             style={[
                               styles.chip,
                               { backgroundColor: colors.surfaceAlt, borderColor: colors.danger },
@@ -2191,6 +2377,7 @@ export default function App() {
                 {/* Attached bottom filter handle (persiana) */}
                 <TouchableOpacity
                   onPress={() => setFilterDrawerOpen((v) => !v)}
+                  accessibilityLabel="Abrir ou fechar filtros"
                   style={[
                     styles.filterToggleBar,
                     {
@@ -2294,6 +2481,7 @@ export default function App() {
                         animated: true,
                       });
                     }}
+                    accessibilityLabel="Rolar letras para a direita"
                     style={[
                       styles.letterScrollNextBtn,
                       { backgroundColor: colors.surface, borderColor: colors.border },
@@ -2643,6 +2831,7 @@ export default function App() {
                   setEditingReading(null);
                   setFormModalVisible(true);
                 }}
+                accessibilityLabel="+ Nova leitura"
                 style={[styles.newBtnHeader, { backgroundColor: colors.accent }]}
               >
                 <Text style={[styles.newBtnText, { color: colors.accentText }]}>+ Nova</Text>
@@ -2650,6 +2839,7 @@ export default function App() {
               {renderHeaderActionIcons()}
               <TouchableOpacity
                 onPress={() => setMobileMenuOpen((v) => !v)}
+                accessibilityLabel="Abrir menu"
                 style={[
                   styles.iconBtn,
                   {
@@ -2680,6 +2870,7 @@ export default function App() {
                   handleRefreshAllCovers();
                 }}
                 disabled={refreshingCovers}
+                accessibilityLabel="Atualizar todas as capas"
                 style={[styles.mobileMenuItem, refreshingCovers && { opacity: 0.6 }]}
               >
                 {refreshingCovers ? (
@@ -2697,6 +2888,7 @@ export default function App() {
                   handleCheckUpdates();
                 }}
                 disabled={checkingUpdates}
+                accessibilityLabel="Verificar novos capítulos"
                 style={[styles.mobileMenuItem, checkingUpdates && { opacity: 0.6 }]}
               >
                 <AppIcon name="sparkles" size={15} color={colors.text} />
@@ -2709,6 +2901,7 @@ export default function App() {
                   setMobileMenuOpen(false);
                   setScheduleVisible(true);
                 }}
+                accessibilityLabel="Abrir agenda semanal"
                 style={styles.mobileMenuItem}
               >
                 <AppIcon name="calendar" size={15} color={colors.text} />
@@ -2719,6 +2912,7 @@ export default function App() {
                   setMobileMenuOpen(false);
                   setStatsVisible(true);
                 }}
+                accessibilityLabel="Ver estatísticas"
                 style={styles.mobileMenuItem}
               >
                 <AppIcon name="chart" size={15} color={colors.text} />
@@ -2870,6 +3064,8 @@ export default function App() {
         syncing={syncing}
         onSignInGoogle={handleSignInGoogle}
         onSyncNow={() => runSync(readings, notifications, searchEngines, false)}
+        onPushOnly={handlePushOnlySync}
+        onPullOnly={handlePullOnlySync}
         onSignOut={handleSignOut}
       />
       </SafeAreaView>

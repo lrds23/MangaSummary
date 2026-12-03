@@ -264,6 +264,8 @@
   const prefAutoSyncChange = $('prefAutoSyncChange');
   const prefSyncStartup = $('prefSyncStartup');
   const syncAllNowBtn = $('syncAllNowBtn');
+  const syncPushBtn = $('syncPushBtn');
+  const syncPullBtn = $('syncPullBtn');
 
   const syncDot = $('syncDot');
   const syncStatusText = $('syncStatusText');
@@ -1599,6 +1601,57 @@
   });
 
   syncAllNowBtn.addEventListener('click', () => runCloudSync(false));
+  if (syncPushBtn) {
+    syncPushBtn.addEventListener('click', async () => {
+      if (!window.SupabaseSync?.pushReadingsOnly) return;
+      try {
+        const ctx = await window.SupabaseSync.ensureValidSession();
+        if (!ctx) {
+          showToast('Entre com Google para enviar para a nuvem.');
+          return;
+        }
+        await updateSyncUI('syncing');
+        const res = await window.SupabaseSync.pushReadingsOnly(readings);
+        if (res.synced) {
+          showToast(`${res.pushed} leitura(s) enviada(s) para a nuvem!`);
+        }
+      } catch (err) {
+        if (globalThis.AppLogger) {
+          globalThis.AppLogger.logError('popup:syncPush', err);
+        }
+        showToast(err.message || 'Erro ao enviar para a nuvem.');
+      } finally {
+        await updateSyncUI();
+      }
+    });
+  }
+  if (syncPullBtn) {
+    syncPullBtn.addEventListener('click', async () => {
+      if (!window.SupabaseSync?.pullReadingsOnly) return;
+      try {
+        const ctx = await window.SupabaseSync.ensureValidSession();
+        if (!ctx) {
+          showToast('Entre com Google para receber da nuvem.');
+          return;
+        }
+        await updateSyncUI('syncing');
+        const res = await window.SupabaseSync.pullReadingsOnly();
+        if (res.synced) {
+          readings = Array.isArray(res.readings) ? res.readings : [];
+          await saveReadings();
+          renderList();
+          showToast(`${readings.length} leitura(s) recebida(s) da nuvem!`);
+        }
+      } catch (err) {
+        if (globalThis.AppLogger) {
+          globalThis.AppLogger.logError('popup:syncPull', err);
+        }
+        showToast(err.message || 'Erro ao receber da nuvem.');
+      } finally {
+        await updateSyncUI();
+      }
+    });
+  }
   copyRedirectBtn.addEventListener('click', async () => {
     await navigator.clipboard.writeText(redirectUrlInput.value);
     showToast('Redirect URL copiada!');

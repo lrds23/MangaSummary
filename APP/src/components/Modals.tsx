@@ -390,6 +390,7 @@ export function ReadingFormModal({
           <TouchableOpacity
             onPress={handleFetchMetadata}
             disabled={fetchingMeta}
+            accessibilityLabel="Buscar dados"
             style={[
               styles.metaBtn,
               {
@@ -429,6 +430,7 @@ export function ReadingFormModal({
             <View style={styles.chapterRow}>
               <TouchableOpacity
                 onPress={handleDecrementChapter}
+                accessibilityLabel="Diminuir capítulo"
                 style={[
                   styles.stepBtn,
                   { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -446,6 +448,7 @@ export function ReadingFormModal({
               />
               <TouchableOpacity
                 onPress={handleIncrementChapter}
+                accessibilityLabel="Aumentar capítulo"
                 style={[
                   styles.stepBtn,
                   { backgroundColor: colors.accent, borderColor: colors.accent },
@@ -479,6 +482,7 @@ export function ReadingFormModal({
                   setType(item);
                   setTypeTouched(true);
                 }}
+                accessibilityLabel={`Selecionar tipo: ${item}`}
                 style={[
                   styles.chip,
                   {
@@ -508,6 +512,7 @@ export function ReadingFormModal({
               <TouchableOpacity
                 key={item}
                 onPress={() => setStatus(item)}
+                accessibilityLabel={`Selecionar status: ${item}`}
                 style={[
                   styles.chip,
                   {
@@ -537,6 +542,7 @@ export function ReadingFormModal({
               <TouchableOpacity
                 key={item}
                 onPress={() => applySiteStatus(active ? '' : item)}
+                accessibilityLabel={`Selecionar status no site: ${item}`}
                 style={[
                   styles.chip,
                   {
@@ -688,6 +694,7 @@ export function ReadingFormModal({
             <View style={styles.chipsWrap}>
               <TouchableOpacity
                 onPress={() => setReleaseDay('')}
+                accessibilityLabel="Nenhum dia de lançamento"
                 style={[
                   styles.chip,
                   {
@@ -716,6 +723,7 @@ export function ReadingFormModal({
                         : [...selectedDays, d.value].sort((a, b) => Number(a) - Number(b));
                       setReleaseDay(nextDays.join(','));
                     }}
+                    accessibilityLabel={`Selecionar dia: ${d.label}`}
                     style={[
                       styles.chip,
                       {
@@ -741,6 +749,7 @@ export function ReadingFormModal({
                   <TouchableOpacity
                     key={sched.value}
                     onPress={() => setReleaseDay(active ? '' : sched.value)}
+                    accessibilityLabel={`Selecionar periodicidade: ${sched.label}`}
                     style={[
                       styles.chip,
                       {
@@ -782,6 +791,7 @@ export function ReadingFormModal({
               <TouchableOpacity
                 key={star}
                 onPress={() => setRating(rating === star ? 0 : star)}
+                accessibilityLabel={`Avaliar com ${star} estrela${star > 1 ? 's' : ''}`}
                 style={styles.starBtn}
               >
                 <AppIcon
@@ -832,6 +842,7 @@ export function ReadingFormModal({
                   <TouchableOpacity
                     key={r.id}
                     onPress={() => toggleRelatedId(r.id)}
+                    accessibilityLabel={`Vincular obra relacionada: ${r.title}`}
                     style={[
                       styles.chip,
                       {
@@ -865,6 +876,7 @@ export function ReadingFormModal({
         <View style={styles.footerBtns}>
           <TouchableOpacity
             onPress={onClose}
+            accessibilityLabel="Cancelar"
             style={[
               styles.secondaryBtn,
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -874,6 +886,7 @@ export function ReadingFormModal({
           </TouchableOpacity>
           <TouchableOpacity
             onPress={handleSubmit}
+            accessibilityLabel={editing ? 'Salvar alterações' : 'Adicionar leitura'}
             style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
           >
             <Text style={[styles.btnText, { color: colors.accentText }]}>
@@ -923,6 +936,7 @@ export function NotificationsModal({
         notifications.length > 0 ? (
           <TouchableOpacity
             onPress={onMarkAllRead}
+            accessibilityLabel="Marcar todas como lidas"
             style={[
               styles.headerActionBtn,
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -1017,6 +1031,7 @@ export function NotificationsModal({
                 <TouchableOpacity
                   key={notif.id}
                   activeOpacity={0.75}
+                  accessibilityLabel={`Abrir notificação: ${notif.title}`}
                   onPress={() => {
                     if (!notif.isRead) onToggleRead(notif.id);
                     openExternalUrl(notif.url, onOpenUrl);
@@ -1121,6 +1136,7 @@ export function ScheduleModal({
                     <TouchableOpacity
                       key={`${day.value}-${item.id}`}
                       onPress={() => onSelectReading(item)}
+                      accessibilityLabel={`Abrir obra: ${item.title}`}
                       style={[
                         styles.scheduleItem,
                         { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1168,6 +1184,7 @@ export function ScheduleModal({
                 <TouchableOpacity
                   key={`${sched.value}-${item.id}`}
                   onPress={() => onSelectReading(item)}
+                  accessibilityLabel={`Abrir obra: ${item.title}`}
                   style={[
                     styles.scheduleItem,
                     { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1437,6 +1454,7 @@ export function StatsModal({ visible, onClose, readings, colors, isWide }: Stats
       <>
         <TouchableOpacity
           onPress={() => onSelect('')}
+          accessibilityLabel={`Filtrar ${label}: Todos`}
           style={[
             styles.chip,
             {
@@ -1460,6 +1478,7 @@ export function StatsModal({ visible, onClose, readings, colors, isWide }: Stats
             <TouchableOpacity
               key={opt}
               onPress={() => onSelect(active ? '' : opt)}
+              accessibilityLabel={`Filtrar ${label}: ${opt}`}
               style={[
                 styles.chip,
                 {
@@ -1772,6 +1791,7 @@ export function HistoryModal({
               {entry.url ? (
                 <TouchableOpacity
                   onPress={() => openExternalUrl(entry.url, onOpenUrl)}
+                  accessibilityLabel={`Abrir ${entry.readingTitle} capítulo ${entry.chapter}`}
                   style={[styles.linkBtn, { backgroundColor: colors.accent }]}
                 >
                   <Text style={[styles.linkBtnText, { color: colors.accentText }]}>Abrir</Text>
@@ -1805,6 +1825,8 @@ export interface SettingsModalProps {
   syncing?: boolean;
   onSignInGoogle: () => void;
   onSyncNow: () => void;
+  onPushOnly?: () => void;
+  onPullOnly?: () => void;
   onSignOut: () => void;
 }
 
@@ -1824,6 +1846,8 @@ export function SettingsModal({
   syncing = false,
   onSignInGoogle,
   onSyncNow,
+  onPushOnly,
+  onPullOnly,
   onSignOut,
 }: SettingsModalProps) {
   const [sbUrl, setSbUrl] = useState(supabaseConfig.url || '');
@@ -1884,6 +1908,7 @@ export function SettingsModal({
                 <TouchableOpacity
                   key={preset.key}
                   onPress={() => onSelectLayoutPreset(preset.key)}
+                  accessibilityLabel={`Selecionar layout: ${preset.label}`}
                   style={[
                     styles.presetCard,
                     {
@@ -1923,6 +1948,7 @@ export function SettingsModal({
             <Text style={[styles.labelInline, { color: colors.text }]}>Modo do Tema</Text>
             <TouchableOpacity
               onPress={onToggleThemeMode}
+              accessibilityLabel="Alternar tema claro/escuro"
               style={[
                 styles.themeBtn,
                 { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1950,6 +1976,7 @@ export function SettingsModal({
                 <TouchableOpacity
                   key={key}
                   onPress={() => onSelectPalette(key)}
+                  accessibilityLabel={`Selecionar paleta: ${pal.name}`}
                   style={[
                     styles.paletteChip,
                     {
@@ -1977,6 +2004,7 @@ export function SettingsModal({
                 <TouchableOpacity
                   onPress={onSyncNow}
                   disabled={syncing}
+                  accessibilityLabel="Sincronizar agora"
                   style={[
                     styles.primaryBtn,
                     { backgroundColor: colors.accent, opacity: syncing ? 0.6 : 1 },
@@ -1990,8 +2018,35 @@ export function SettingsModal({
                     </Text>
                   )}
                 </TouchableOpacity>
+                {onPushOnly && (
+                  <TouchableOpacity
+                    onPress={onPushOnly}
+                    disabled={syncing}
+                    accessibilityLabel="Enviar dados para nuvem"
+                    style={[
+                      styles.secondaryBtn,
+                      { backgroundColor: colors.surface, borderColor: colors.border, opacity: syncing ? 0.6 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.btnText, { color: colors.text }]}>Enviar ↑</Text>
+                  </TouchableOpacity>
+                )}
+                {onPullOnly && (
+                  <TouchableOpacity
+                    onPress={onPullOnly}
+                    disabled={syncing}
+                    accessibilityLabel="Receber dados da nuvem"
+                    style={[
+                      styles.secondaryBtn,
+                      { backgroundColor: colors.surface, borderColor: colors.border, opacity: syncing ? 0.6 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.btnText, { color: colors.text }]}>Receber ↓</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
                   onPress={onSignOut}
+                  accessibilityLabel="Sair da conta"
                   style={[
                     styles.secondaryBtn,
                     { backgroundColor: colors.surface, borderColor: colors.danger },
@@ -2004,6 +2059,7 @@ export function SettingsModal({
           ) : (
             <TouchableOpacity
               onPress={onSignInGoogle}
+              accessibilityLabel="Entrar com Google"
               style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
             >
               <Text style={[styles.btnText, { color: colors.accentText }]}>
@@ -2045,6 +2101,7 @@ export function SettingsModal({
 
           <TouchableOpacity
             onPress={handleSaveSupabase}
+            accessibilityLabel="Salvar configuração do Supabase"
             style={[styles.primaryBtn, { backgroundColor: colors.accent, marginTop: 12 }]}
           >
             <Text style={[styles.btnText, { color: colors.accentText }]}>Salvar Supabase</Text>
@@ -2210,6 +2267,7 @@ export function CoverRecoveryModal({
 
         <TouchableOpacity
           disabled={!item || saving}
+          accessibilityLabel="Tentar recarregar imagem"
           onPress={() => {
             if (!item) return;
             onRetryReload(item);
@@ -2240,6 +2298,7 @@ export function CoverRecoveryModal({
 
         <TouchableOpacity
           disabled={!item || !trimmedUrl || saving}
+          accessibilityLabel="Salvar nova capa"
           onPress={async () => {
             if (!item || !trimmedUrl || saving) return;
             setSaving(true);
@@ -2777,6 +2836,7 @@ const styles = StyleSheet.create({
   },
   syncBtnsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   presetList: {

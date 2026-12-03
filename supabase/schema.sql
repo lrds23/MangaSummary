@@ -27,7 +27,8 @@ create table if not exists public.readings (
   latest_chapter text not null default '',
   latest_chapter_url text not null default '',
   created_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
-  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  deleted_at bigint not null default 0
 );
 
 alter table public.readings add column if not exists tags text not null default '';
@@ -41,6 +42,7 @@ alter table public.readings add column if not exists latest_chapter text not nul
 alter table public.readings add column if not exists latest_chapter_url text not null default '';
 alter table public.readings add column if not exists site_status text not null default '';
 alter table public.readings add column if not exists site_rating numeric(4,2) not null default 0;
+alter table public.readings add column if not exists deleted_at bigint not null default 0;
 
 create index if not exists readings_user_updated_idx
   on public.readings (user_id, updated_at desc);
@@ -122,7 +124,8 @@ create table if not exists public.notifications (
   chapter text not null default '',
   is_read boolean not null default false,
   created_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
-  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  deleted_at bigint not null default 0
 );
 
 create index if not exists notifications_user_updated_idx

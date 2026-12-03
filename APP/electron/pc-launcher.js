@@ -208,7 +208,7 @@ function startStaticServer() {
               const cachedBuf = fs.readFileSync(dataFile);
               res.writeHead(200, {
                 'Content-Type': meta.contentType || 'image/jpeg',
-                'Cache-Control': 'public, max-age=86400',
+                'Cache-Control': 'public, max-age=31536000, immutable',
               });
               res.end(cachedBuf);
               return;
@@ -225,9 +225,22 @@ function startStaticServer() {
           if (refUrl && /^https?:\/\//i.test(refUrl)) {
             headers.Referer = new URL(refUrl).origin + '/';
           }
-          const imgRes = await fetch(targetUrl, { headers, redirect: 'follow' });
-          if (!imgRes.ok) {
-            res.writeHead(imgRes.status);
+          let imgRes = null;
+          try {
+            imgRes = await fetch(targetUrl, { headers, redirect: 'follow' });
+          } catch {
+            imgRes = null;
+          }
+          if (!imgRes || !imgRes.ok) {
+            try {
+              const wsrvUrl = `https://wsrv.nl/?url=${encodeURIComponent(targetUrl)}&w=400&output=webp`;
+              imgRes = await fetch(wsrvUrl, { redirect: 'follow' });
+            } catch {
+              imgRes = null;
+            }
+          }
+          if (!imgRes || !imgRes.ok) {
+            res.writeHead(imgRes ? imgRes.status : 502);
             res.end();
             return;
           }
@@ -241,7 +254,7 @@ function startStaticServer() {
           }
           res.writeHead(200, {
             'Content-Type': contentType,
-            'Cache-Control': forceRefresh ? 'no-cache' : 'public, max-age=86400',
+            'Cache-Control': forceRefresh ? 'no-cache' : 'public, max-age=31536000, immutable',
           });
           res.end(buf);
         } catch {

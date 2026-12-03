@@ -7,6 +7,7 @@
   const CONFIG_KEY = 'supabase_config';
   const SESSION_KEY = 'supabase_session';
   const PENDING_DELETES_KEY = 'pending_deletes';
+  const KNOWN_REMOTE_IDS_KEY = 'known_remote_reading_ids';
 
   const storageGet = async (key) => {
     if (isExtension) {
@@ -53,6 +54,8 @@
 
   const getPendingDeletes = async () => (await storageGet(PENDING_DELETES_KEY)) || [];
   const savePendingDeletes = async (ids) => storageSet(PENDING_DELETES_KEY, ids);
+  const getKnownRemoteIds = async () => new Set((await storageGet(KNOWN_REMOTE_IDS_KEY)) || []);
+  const saveKnownRemoteIds = async (idSet) => storageSet(KNOWN_REMOTE_IDS_KEY, Array.from(idSet));
 
   const addPendingDelete = async (id) => {
     const ids = await getPendingDeletes();
@@ -221,6 +224,7 @@
     related_ids: Array.isArray(item.relatedIds) ? item.relatedIds : [],
     latest_chapter: item.latestChapter || '',
     latest_chapter_url: item.latestChapterUrl || '',
+    deleted_at: Number(item.deletedAt) || 0,
     created_at: item.createdAt || Date.now(),
     updated_at: item.updatedAt || Date.now()
   });
@@ -248,6 +252,7 @@
     relatedIds: Array.isArray(row.related_ids) ? row.related_ids : [],
     latestChapter: row.latest_chapter || '',
     latestChapterUrl: row.latest_chapter_url || '',
+    deletedAt: Number(row.deleted_at) || 0,
     createdAt: Number(row.created_at) || Date.now(),
     updatedAt: Number(row.updated_at) || Date.now()
   });
@@ -309,20 +314,40 @@
     return true;
   };
 
+  const softDeleteRemote = async (ctx, id, now = Date.now()) => {
+    const res = await fetch(`${ctx.cfg.url}/rest/v1/readings?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: ctx.cfg.anonKey,
+        Authorization: `Bearer ${ctx.session.access_token}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify({ deleted_at: now, updated_at: now })
+    });
+    return res.ok;
+  };
+
+  const flushPendingDeletes = async (ctx) => {
+    const pendingDeletes = await getPendingDeletes();
+    if (pendingDeletes.length === 0) return;
+    const remaining = [];
+    const now = Date.now();
+    for (const id of pendingDeletes) {
+      const ok = await softDeleteRemote(ctx, id, now);
+      if (!ok) remaining.push(id);
+    }
+    await savePendingDeletes(remaining);
+  };
+
   const deleteReading = async (id) => {
     const ctx = await ensureValidSession();
     if (!ctx) {
       await addPendingDelete(id);
       return false;
     }
-    const res = await fetch(`${ctx.cfg.url}/rest/v1/readings?id=eq.${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: {
-        apikey: ctx.cfg.anonKey,
-        Authorization: `Bearer ${ctx.session.access_token}`
-      }
-    });
-    if (!res.ok) {
+    const ok = await softDeleteRemote(ctx, id);
+    if (!ok) {
       await addPendingDelete(id);
       return false;
     }
@@ -354,17 +379,6 @@
       }
     }
 
-    if (latestChapter) {
-      const latestNum = parseChapterNum(latestChapter);
-      if (
-        (!Number.isNaN(currentNum) && !Number.isNaN(latestNum) && currentNum >= latestNum) ||
-        String(winnerItem.chapter || '').trim() === String(latestChapter).trim()
-      ) {
-        latestChapter = '';
-        latestChapterUrl = '';
-      }
-    }
-
     return {
       ...winnerItem,
       latestChapter,
@@ -378,21 +392,7 @@
     if (!ctx) return { synced: false, readings: localReadings };
 
     // 1. Flush pending deletes
-    const pendingDeletes = await getPendingDeletes();
-    if (pendingDeletes.length > 0) {
-      const remaining = [];
-      for (const id of pendingDeletes) {
-        const res = await fetch(`${ctx.cfg.url}/rest/v1/readings?id=eq.${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-          headers: {
-            apikey: ctx.cfg.anonKey,
-            Authorization: `Bearer ${ctx.session.access_token}`
-          }
-        });
-        if (!res.ok) remaining.push(id);
-      }
-      await savePendingDeletes(remaining);
-    }
+    await flushPendingDeletes(ctx);
 
     // 2. Fetch remote
     const res = await fetch(`${ctx.cfg.url}/rest/v1/readings?select=*&order=updated_at.desc`, {
@@ -408,28 +408,41 @@
 
     // Se não houver nada na nuvem nem local, encerra sem trabalho extra
     if (safeRemoteRows.length === 0 && localReadings.length === 0) {
+      await saveKnownRemoteIds(new Set());
       return { synced: true, readings: [] };
     }
 
     const remoteMap = new Map(safeRemoteRows.map((r) => [r.id, fromDbRow(r)]));
+    const knownRemoteIds = await getKnownRemoteIds();
 
-    // 3. Merge local & remote by ID (newest updatedAt wins)
+    // 3. Merge local & remote by ID (newest updatedAt wins, respecting tombstones & remote deletes)
     const pendingDeleteSet = new Set(await getPendingDeletes());
     const mergedMap = new Map();
     const toPush = [];
 
     for (const [id, remoteItem] of remoteMap.entries()) {
-      if (!pendingDeleteSet.has(id)) {
-        mergedMap.set(id, remoteItem);
-      }
+      if (pendingDeleteSet.has(id)) continue;
+      if (remoteItem.deletedAt > 0) continue; // Tombstone: do not resurrect
+      mergedMap.set(id, remoteItem);
     }
 
     for (const localItem of localReadings) {
       if (pendingDeleteSet.has(localItem.id)) continue;
-      const remoteItem = mergedMap.get(localItem.id);
+      const remoteItem = remoteMap.get(localItem.id);
+
       if (!remoteItem) {
+        // If we previously knew this ID existed remotely and it's gone, treat as deleted on another device
+        if (knownRemoteIds.has(localItem.id)) continue;
         mergedMap.set(localItem.id, localItem);
         toPush.push(localItem);
+      } else if (remoteItem.deletedAt > 0) {
+        // Remote tombstone: only resurrect if local was explicitly updated after deletion
+        if (remoteItem.deletedAt >= (localItem.updatedAt || 0)) {
+          continue;
+        }
+        const restoredItem = { ...localItem, deletedAt: 0 };
+        mergedMap.set(localItem.id, restoredItem);
+        toPush.push(restoredItem);
       } else if ((localItem.updatedAt || 0) > (remoteItem.updatedAt || 0)) {
         const mergedItem = mergeLatestChapter(localItem, localItem, remoteItem);
         mergedMap.set(localItem.id, mergedItem);
@@ -443,11 +456,62 @@
       await upsertBatch(toPush);
     }
 
+    await saveKnownRemoteIds(new Set(mergedMap.keys()));
+
     const merged = Array.from(mergedMap.values()).sort(
       (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
     );
 
     return { synced: true, readings: merged };
+  };
+
+  const pushReadingsOnly = async (localReadings) => {
+    const ctx = await ensureValidSession();
+    if (!ctx) return { synced: false, pushed: 0 };
+
+    await flushPendingDeletes(ctx);
+
+    const itemsToPush = Array.isArray(localReadings)
+      ? localReadings.filter((it) => it && !(it.deletedAt > 0))
+      : [];
+
+    if (itemsToPush.length > 0) {
+      await upsertBatch(itemsToPush);
+    }
+
+    const knownIds = await getKnownRemoteIds();
+    for (const item of itemsToPush) {
+      knownIds.add(item.id);
+    }
+    await saveKnownRemoteIds(knownIds);
+
+    return { synced: true, pushed: itemsToPush.length };
+  };
+
+  const pullReadingsOnly = async () => {
+    const ctx = await ensureValidSession();
+    if (!ctx) return { synced: false, readings: [] };
+
+    const res = await fetch(`${ctx.cfg.url}/rest/v1/readings?select=*&order=updated_at.desc`, {
+      headers: {
+        apikey: ctx.cfg.anonKey,
+        Authorization: `Bearer ${ctx.session.access_token}`
+      }
+    });
+    if (!res.ok) throw await readApiError(res, 'supabase:pullReadingsOnly');
+
+    const remoteRows = res.status === 204 ? [] : await res.json();
+    const safeRemoteRows = Array.isArray(remoteRows) ? remoteRows : [];
+    const pendingDeleteSet = new Set(await getPendingDeletes());
+
+    const activeRemote = safeRemoteRows
+      .map((r) => fromDbRow(r))
+      .filter((item) => !pendingDeleteSet.has(item.id) && !(item.deletedAt > 0))
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+    await saveKnownRemoteIds(new Set(activeRemote.map((item) => item.id)));
+
+    return { synced: true, readings: activeRemote };
   };
 
   // Search Engines Sync
@@ -859,6 +923,8 @@
     upsertBatch,
     deleteReading,
     syncReadings,
+    pushReadingsOnly,
+    pullReadingsOnly,
     upsertSearchEngine,
     deleteSearchEngine,
     syncSearchEngines,

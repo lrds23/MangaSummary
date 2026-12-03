@@ -108,11 +108,13 @@ function ReadingCardComponent({
     const cachedStrategy = getCachedStrategy(normalizedCover);
 
     if (Platform.OS === 'web') {
-      const baseStrategies: CoverStrategy[] = canUsePcProxy ? ['direct', 'pcProxy'] : ['direct'];
-      const orderedStrategies =
-        cachedStrategy && baseStrategies.includes(cachedStrategy)
-          ? [cachedStrategy, ...baseStrategies.filter((s) => s !== cachedStrategy)]
-          : baseStrategies;
+      // On PC (Electron/local proxy), prefer /img-proxy first so every cover is cached to disk
+      // and browser CacheStorage instead of bypassing cache with cross-origin direct URLs.
+      const orderedStrategies: CoverStrategy[] = canUsePcProxy
+        ? ['pcProxy', 'direct']
+        : cachedStrategy && cachedStrategy === 'direct'
+          ? ['direct']
+          : ['direct'];
 
       const strategy = orderedStrategies[coverAttempt];
       if (!strategy) return null;
@@ -288,6 +290,7 @@ function ReadingCardComponent({
       ]}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: selected }}
+      accessibilityLabel={selected ? 'Desmarcar obra' : 'Selecionar obra'}
     >
       {selected ? (
         <AppIcon name="check" size={13} color={colors.accentText} />
@@ -372,6 +375,7 @@ function ReadingCardComponent({
     siteLabel ? (
       <TouchableOpacity
         onPress={() => onFilterBy('publisher', siteLabel)}
+        accessibilityLabel={`Filtrar por site: ${siteLabel}`}
         style={[
           styles.pill,
           { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -387,6 +391,7 @@ function ReadingCardComponent({
     item.type ? (
       <TouchableOpacity
         onPress={() => onFilterBy('type', item.type)}
+        accessibilityLabel={`Filtrar por tipo: ${item.type}`}
         style={[
           styles.pill,
           { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -400,6 +405,7 @@ function ReadingCardComponent({
     item.status ? (
       <TouchableOpacity
         onPress={() => onFilterBy('status', item.status)}
+        accessibilityLabel={`Filtrar por status: ${item.status}`}
         style={[
           styles.pill,
           { backgroundColor: colors.surfaceAlt, borderColor: statusColor },
@@ -413,6 +419,7 @@ function ReadingCardComponent({
     item.siteStatus ? (
       <TouchableOpacity
         onPress={() => onFilterBy('siteStatus', item.siteStatus)}
+        accessibilityLabel={`Filtrar por status no site: ${item.siteStatus}`}
         style={[
           styles.pill,
           { backgroundColor: colors.surfaceAlt, borderColor: siteStatusColor },
@@ -443,6 +450,7 @@ function ReadingCardComponent({
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={handlePrimaryPress}
+          accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
           style={[styles.showcaseCoverBox, { backgroundColor: colors.surfaceAlt }]}
         >
           {renderCoverImage(styles.showcaseCoverImage, 'showcase')}
@@ -450,6 +458,7 @@ function ReadingCardComponent({
           {item.status ? (
             <TouchableOpacity
               onPress={() => onFilterBy('status', item.status)}
+              accessibilityLabel={`Filtrar por status: ${item.status}`}
               style={[
                 styles.showcaseStatusBadge,
                 { backgroundColor: colors.surface, borderColor: statusColor },
@@ -464,6 +473,7 @@ function ReadingCardComponent({
           <View style={styles.showcaseTopRight}>
             <TouchableOpacity
               onPress={() => onToggleFavorite(item)}
+              accessibilityLabel={item.isFavorite ? 'Remover dos favoritos' : 'Favoritar obra'}
               style={[
                 styles.showcaseFavBtn,
                 { backgroundColor: colors.surface, borderColor: colors.border },
@@ -513,6 +523,7 @@ function ReadingCardComponent({
                 if (nextAvailableUrl) onOpenUrl(nextAvailableUrl);
               }}
               disabled={!nextAvailableUrl}
+              accessibilityLabel={`Abrir próximo capítulo (${nextChapterToRead})`}
               style={[
                 styles.showcaseNewBadge,
                 {
@@ -534,6 +545,7 @@ function ReadingCardComponent({
             activeOpacity={titleUrl ? 0.7 : 1}
             disabled={!titleUrl && !selectMode}
             onPress={handlePrimaryPress}
+            accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
           >
             <Text style={[styles.showcaseTitle, { color: colors.text }]} numberOfLines={2}>
               {item.title || 'Sem título'}
@@ -546,6 +558,7 @@ function ReadingCardComponent({
                 <TouchableOpacity
                   onPress={() => onFilterBy('author', item.author)}
                   activeOpacity={0.7}
+                  accessibilityLabel={`Filtrar por autor: ${authorName}`}
                 >
                   <Text
                     style={[styles.showcaseSubtext, styles.authorLink, { color: colors.textMuted }]}
@@ -574,6 +587,7 @@ function ReadingCardComponent({
               <TouchableOpacity
                 key={`genre-${genre}`}
                 onPress={() => onFilterBy('genre', genre)}
+                accessibilityLabel={`Filtrar por gênero: ${genre}`}
                 style={[
                   styles.pill,
                   styles.pillGenre,
@@ -630,6 +644,7 @@ function ReadingCardComponent({
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={handlePrimaryPress}
+            accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
             style={[
               styles.compactCoverBox,
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -643,6 +658,7 @@ function ReadingCardComponent({
               activeOpacity={titleUrl ? 0.7 : 1}
               disabled={!titleUrl && !selectMode}
               onPress={handlePrimaryPress}
+              accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
             >
               <Text style={[styles.compactTitle, { color: colors.text }]} numberOfLines={1}>
                 {item.title || 'Sem título'}
@@ -667,6 +683,7 @@ function ReadingCardComponent({
                       if (nextAvailableUrl) onOpenUrl(nextAvailableUrl);
                     }}
                     disabled={!nextAvailableUrl}
+                    accessibilityLabel={`Abrir próximo capítulo (${nextChapterToRead})`}
                     style={[styles.compactNewBtn, { backgroundColor: colors.success }]}
                   >
                     <AppIcon name="sparkles" size={12} color="#ffffff" />
@@ -678,6 +695,7 @@ function ReadingCardComponent({
               <View style={styles.compactIcons}>
                 <TouchableOpacity
                   onPress={() => onToggleFavorite(item)}
+                  accessibilityLabel={item.isFavorite ? 'Remover dos favoritos' : 'Favoritar obra'}
                   style={[
                     styles.compactIconBtn,
                     { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -692,6 +710,7 @@ function ReadingCardComponent({
 
                 <TouchableOpacity
                   onPress={() => onEdit(item)}
+                  accessibilityLabel="Editar obra"
                   style={[
                     styles.compactIconBtn,
                     { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -702,6 +721,7 @@ function ReadingCardComponent({
 
                 <TouchableOpacity
                   onPress={() => onDelete(item)}
+                  accessibilityLabel="Excluir obra"
                   style={[
                     styles.compactIconBtn,
                     { backgroundColor: colors.surfaceAlt, borderColor: colors.danger },
@@ -725,6 +745,7 @@ function ReadingCardComponent({
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={handlePrimaryPress}
+          accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
           style={[
             styles.coverBox,
             {
@@ -741,6 +762,7 @@ function ReadingCardComponent({
             activeOpacity={titleUrl ? 0.7 : 1}
             disabled={!titleUrl && !selectMode}
             onPress={handlePrimaryPress}
+            accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
           >
             <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
               {item.title || 'Sem título'}
@@ -753,6 +775,7 @@ function ReadingCardComponent({
                 <TouchableOpacity
                   onPress={() => onFilterBy('author', item.author)}
                   activeOpacity={0.7}
+                  accessibilityLabel={`Filtrar por autor: ${authorName}`}
                 >
                   <Text style={[styles.subtitle, styles.authorLink, { color: colors.textMuted }]} numberOfLines={1}>
                     {authorName}
@@ -804,6 +827,7 @@ function ReadingCardComponent({
               <TouchableOpacity
                 key={`genre-${genre}`}
                 onPress={() => onFilterBy('genre', genre)}
+                accessibilityLabel={`Filtrar por gênero: ${genre}`}
                 style={[
                   styles.pill,
                   styles.pillGenre,
@@ -818,6 +842,7 @@ function ReadingCardComponent({
               <TouchableOpacity
                 key={`tag-${tag}`}
                 onPress={() => onFilterBy('tag', tag)}
+                accessibilityLabel={`Filtrar por tag: ${tag}`}
                 style={[
                   styles.pill,
                   { backgroundColor: colors.surfaceAlt, borderColor: colors.accent },
@@ -832,6 +857,7 @@ function ReadingCardComponent({
                 onPress={() =>
                   onFilterBy(releaseToday ? 'today' : 'schedule', String(item.releaseDay || '').trim())
                 }
+                accessibilityLabel="Filtrar por agenda"
                 style={[
                   styles.pill,
                   {
@@ -854,6 +880,7 @@ function ReadingCardComponent({
             {stalled ? (
               <TouchableOpacity
                 onPress={() => onFilterBy('stalled', String(stalledDays))}
+                accessibilityLabel="Filtrar por obras paradas"
                 style={[
                   styles.pill,
                   { backgroundColor: colors.surfaceAlt, borderColor: colors.warning },
@@ -867,6 +894,7 @@ function ReadingCardComponent({
               <TouchableOpacity
                 key={`rel-${rel.id}`}
                 onPress={() => onJumpToRelated(rel.id)}
+                accessibilityLabel={`Ir para obra relacionada: ${rel.title}`}
                 style={[
                   styles.pill,
                   { backgroundColor: colors.surfaceAlt, borderColor: colors.accent },
@@ -895,6 +923,7 @@ function ReadingCardComponent({
                 if (nextAvailableUrl) onOpenUrl(nextAvailableUrl);
               }}
               disabled={!nextAvailableUrl}
+              accessibilityLabel={`Abrir próximo capítulo (${nextChapterToRead})`}
               style={[
                 styles.newChapterBtn,
                 {
@@ -914,6 +943,7 @@ function ReadingCardComponent({
         <View style={styles.iconActions}>
           <TouchableOpacity
             onPress={() => onToggleFavorite(item)}
+            accessibilityLabel={item.isFavorite ? 'Remover dos favoritos' : 'Favoritar obra'}
             style={[
               styles.iconBtn,
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -928,6 +958,7 @@ function ReadingCardComponent({
 
           <TouchableOpacity
             onPress={() => onOpenHistory(item)}
+            accessibilityLabel="Ver histórico de leitura"
             style={[
               styles.iconBtn,
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -938,6 +969,7 @@ function ReadingCardComponent({
 
           <TouchableOpacity
             onPress={() => onEdit(item)}
+            accessibilityLabel="Editar obra"
             style={[
               styles.iconBtn,
               { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
@@ -948,6 +980,7 @@ function ReadingCardComponent({
 
           <TouchableOpacity
             onPress={() => onDelete(item)}
+            accessibilityLabel="Excluir obra"
             style={[
               styles.iconBtn,
               { backgroundColor: colors.surfaceAlt, borderColor: colors.danger },

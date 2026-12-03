@@ -232,6 +232,8 @@
   const prefAutoSyncChange = $('prefAutoSyncChange');
   const prefSyncStartup = $('prefSyncStartup');
   const syncAllNowBtn = $('syncAllNowBtn');
+  const syncPushBtn = $('syncPushBtn');
+  const syncPullBtn = $('syncPullBtn');
   const backupsCount = $('backupsCount');
   const autoBackupsList = $('autoBackupsList');
   const scanDuplicatesBtn = $('scanDuplicatesBtn');
@@ -1568,6 +1570,69 @@
   });
 
   syncAllNowBtn.addEventListener('click', () => runCloudSync(false));
+
+  if (syncPushBtn) {
+    syncPushBtn.addEventListener('click', async () => {
+      const originalText = syncPushBtn.textContent;
+      syncPushBtn.disabled = true;
+      syncPushBtn.textContent = 'Enviando...';
+      try {
+        const ctx = await window.SupabaseSync.ensureValidSession();
+        if (!ctx) {
+          await updateSyncUI();
+          showToast('Entre com Google para enviar para a nuvem.');
+          return;
+        }
+        await updateSyncUI('syncing');
+        const res = await window.SupabaseSync.pushReadingsOnly(readings);
+        if (res.synced) {
+          showToast(`Enviado para a nuvem (${res.pushed} leituras)!`);
+        } else {
+          showToast('Não foi possível enviar para a nuvem.');
+        }
+      } catch (err) {
+        if (globalThis.AppLogger) await globalThis.AppLogger.logError('sync:push', err);
+        showToast(err.message || 'Erro ao enviar para a nuvem.');
+      } finally {
+        syncPushBtn.disabled = false;
+        syncPushBtn.textContent = originalText;
+        await updateSyncUI();
+      }
+    });
+  }
+
+  if (syncPullBtn) {
+    syncPullBtn.addEventListener('click', async () => {
+      const originalText = syncPullBtn.textContent;
+      syncPullBtn.disabled = true;
+      syncPullBtn.textContent = 'Recebendo...';
+      try {
+        const ctx = await window.SupabaseSync.ensureValidSession();
+        if (!ctx) {
+          await updateSyncUI();
+          showToast('Entre com Google para receber da nuvem.');
+          return;
+        }
+        await updateSyncUI('syncing');
+        const res = await window.SupabaseSync.pullReadingsOnly();
+        if (res.synced) {
+          readings = res.readings;
+          saveReadings();
+          renderList();
+          showToast(`Recebido da nuvem (${res.readings.length} leituras)!`);
+        } else {
+          showToast('Não foi possível receber da nuvem.');
+        }
+      } catch (err) {
+        if (globalThis.AppLogger) await globalThis.AppLogger.logError('sync:pull', err);
+        showToast(err.message || 'Erro ao receber da nuvem.');
+      } finally {
+        syncPullBtn.disabled = false;
+        syncPullBtn.textContent = originalText;
+        await updateSyncUI();
+      }
+    });
+  }
   copyRedirectBtn.addEventListener('click', async () => {
     await navigator.clipboard.writeText(redirectUrlInput.value);
     showToast('Redirect URL copiada!');
