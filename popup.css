@@ -754,9 +754,10 @@ textarea {
 .card-cover,
 .card-cover-wrap {
   position: relative;
-  width: 46px;
-  min-width: 46px;
-  height: 64px;
+  align-self: stretch;
+  width: 76px;
+  min-width: 76px;
+  min-height: 112px;
   border-radius: 6px;
   background: var(--surface-2);
   overflow: hidden;
@@ -982,8 +983,10 @@ textarea {
 }
 
 .card-btns {
-  display: flex;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 5px;
+  align-content: start;
 }
 
 .small-icon-btn {
@@ -2370,6 +2373,15 @@ textarea {
   min-width: 28px;
   padding: 5px 8px;
   font-weight: 700;
+}
+
+#clearFiltersBtn {
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Batch Capture Toolbar */

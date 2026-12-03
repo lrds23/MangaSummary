@@ -688,6 +688,17 @@
     });
   };
 
+  const applyAutoHiatusIfNeeded = () => {
+    if (siteStatusInput && siteStatusInput.value === 'Hiatus') {
+      if (releasePeriodicityInput) releasePeriodicityInput.value = 'hiatus';
+      setReleaseDaysInForm([], '');
+    }
+  };
+
+  if (siteStatusInput) {
+    siteStatusInput.addEventListener('change', applyAutoHiatusIfNeeded);
+  }
+
   const getUrlHost = (u) => {
     try {
       return new URL(u).hostname.replace(/^www\./i, '').toLowerCase();
@@ -1794,6 +1805,7 @@
     if (releasePeriodicityInput) {
       releasePeriodicityInput.value = item.releasePeriodicity ? String(item.releasePeriodicity) : '';
     }
+    applyAutoHiatusIfNeeded();
     if (siteRatingInput) {
       siteRatingInput.value = Number(item.siteRating) > 0 ? String(item.siteRating) : '';
     }
@@ -2198,6 +2210,7 @@
       ? existingHistory
       : [];
 
+    applyAutoHiatusIfNeeded();
     const releaseDays = getReleaseDaysFromForm();
     const releasePeriodicity = releasePeriodicityInput ? releasePeriodicityInput.value : '';
     const parsedSiteRating = siteRatingInput ? parseFloat(String(siteRatingInput.value).replace(',', '.')) : NaN;
@@ -3618,29 +3631,6 @@
       statsPanel.appendChild(chart);
     }
 
-    const bars = document.createElement('div');
-    bars.className = 'stat-bars';
-
-    const addGroup = (title, map) => {
-      const entries = Object.entries(map || {});
-      if (!entries.length) return;
-      const heading = document.createElement('div');
-      heading.className = 'stat-bar-section-title';
-      heading.textContent = title;
-      const pills = document.createElement('div');
-      pills.className = 'stat-pills';
-      for (const [k, count] of entries) {
-        const pill = document.createElement('span');
-        pill.className = 'stat-pill';
-        pill.textContent = `${k}: ${count}`;
-        pills.appendChild(pill);
-      }
-      bars.append(heading, pills);
-    };
-
-    addGroup('Por Status', stats.byStatus);
-    addGroup('Por Tipo', stats.byType);
-
     const byGenreMap = stats.byGenre && Object.keys(stats.byGenre).length
       ? stats.byGenre
       : (() => {
@@ -3764,17 +3754,14 @@
     };
 
     const statusPieItems = Object.entries(stats.byStatus || {});
-    const genrePieItems = genreEntries.map(([g, info]) => [
-      g,
-      typeof info === 'object' ? info.count : Number(info) || 0
-    ]);
+    const typePieItems = Object.entries(stats.byType || {});
 
-    if (statusPieItems.length || genrePieItems.length) {
+    if (statusPieItems.length || typePieItems.length) {
       const piesRow = document.createElement('div');
       piesRow.className = 'stats-pies-row';
       piesRow.append(
         buildPieChartCard('Por Status', statusPieItems),
-        buildPieChartCard('Por Gênero', genrePieItems)
+        buildPieChartCard('Por Tipo', typePieItems)
       );
       statsPanel.appendChild(piesRow);
     }
@@ -3856,8 +3843,6 @@
       genreChart.appendChild(barsWrap);
       statsPanel.appendChild(genreChart);
     }
-
-    statsPanel.appendChild(bars);
 
     if (globalThis.ReadingExtras?.generateSummaryCardDataUrl) {
       const exportWrap = document.createElement('div');

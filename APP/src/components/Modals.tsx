@@ -252,6 +252,13 @@ export function ReadingFormModal({
     setChapter((prev) => incrementChapterString(prev));
   };
 
+  const applySiteStatus = (nextStatus: string) => {
+    setSiteStatus(nextStatus);
+    if (nextStatus === 'Hiatus') {
+      setReleaseDay('hiatus');
+    }
+  };
+
   const handleFetchMetadata = async () => {
     const cleanTitle = title.trim();
     if (!cleanTitle) {
@@ -284,7 +291,7 @@ export function ReadingFormModal({
         filledCount++;
       }
       if (!siteStatus.trim() && meta.siteStatus) {
-        setSiteStatus(meta.siteStatus);
+        applySiteStatus(meta.siteStatus);
         filledCount++;
       }
       if (!siteRating.trim() && meta.siteRating && meta.siteRating > 0) {
@@ -505,7 +512,7 @@ export function ReadingFormModal({
             return (
               <TouchableOpacity
                 key={item}
-                onPress={() => setSiteStatus(active ? '' : item)}
+                onPress={() => applySiteStatus(active ? '' : item)}
                 style={[
                   styles.chip,
                   {
@@ -1177,7 +1184,7 @@ export function StatsModal({ visible, onClose, readings, colors, isWide }: Stats
   const [filterType, setFilterType] = useState('');
   const [filterGenre, setFilterGenre] = useState('');
   const [hoveredPieSlice, setHoveredPieSlice] = useState<{
-    chart: 'status' | 'genre';
+    chart: 'status' | 'type';
     label: string;
     pct: string;
     count: number;
@@ -1273,26 +1280,18 @@ export function StatsModal({ visible, onClose, readings, colors, isWide }: Stats
     [piePalette, statusEntries]
   );
 
-  const genrePieData = useMemo(() => {
-    if (genreEntries.length === 0) return [];
-    const top = genreEntries.slice(0, 5).map(([label, info], idx) => ({
-      label,
-      value: info.count,
-      color: piePalette[idx % piePalette.length],
-    }));
-    const restCount = genreEntries.slice(5).reduce((acc, [, info]) => acc + info.count, 0);
-    if (restCount > 0) {
-      top.push({
-        label: 'Outros',
-        value: restCount,
-        color: colors.textMuted,
-      });
-    }
-    return top;
-  }, [colors.textMuted, genreEntries, piePalette]);
+  const typePieData = useMemo(
+    () =>
+      typeEntries.map(([label, value], idx) => ({
+        label,
+        value,
+        color: piePalette[idx % piePalette.length],
+      })),
+    [piePalette, typeEntries]
+  );
 
   const renderPieCard = (
-    chartKey: 'status' | 'genre',
+    chartKey: 'status' | 'type',
     title: string,
     slices: Array<{ label: string; value: number; color: string }>
   ) => {
@@ -1549,65 +1548,7 @@ export function StatsModal({ visible, onClose, readings, colors, isWide }: Stats
 
         <View style={styles.pieRow}>
           {renderPieCard('status', 'Por Status', statusPieData)}
-          {renderPieCard('genre', 'Por Gênero', genrePieData)}
-        </View>
-
-        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Por Status</Text>
-          {statusEntries.length === 0 ? (
-            <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>Sem dados</Text>
-          ) : (
-            statusEntries.map(([name, count]) => {
-              const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
-              return (
-                <View key={name} style={styles.breakdownRow}>
-                  <View style={styles.breakdownHeader}>
-                    <Text style={[styles.breakdownName, { color: colors.text }]}>{name}</Text>
-                    <Text style={[styles.breakdownCount, { color: colors.textMuted }]}>
-                      {count} ({pct}%)
-                    </Text>
-                  </View>
-                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { width: `${pct}%`, backgroundColor: colors.accent },
-                      ]}
-                    />
-                  </View>
-                </View>
-              );
-            })
-          )}
-        </View>
-
-        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Por Tipo</Text>
-          {typeEntries.length === 0 ? (
-            <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>Sem dados</Text>
-          ) : (
-            typeEntries.map(([name, count]) => {
-              const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
-              return (
-                <View key={name} style={styles.breakdownRow}>
-                  <View style={styles.breakdownHeader}>
-                    <Text style={[styles.breakdownName, { color: colors.text }]}>{name}</Text>
-                    <Text style={[styles.breakdownCount, { color: colors.textMuted }]}>
-                      {count} ({pct}%)
-                    </Text>
-                  </View>
-                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { width: `${pct}%`, backgroundColor: colors.success },
-                      ]}
-                    />
-                  </View>
-                </View>
-              );
-            })
-          )}
+          {renderPieCard('type', 'Por Tipo', typePieData)}
         </View>
 
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>

@@ -940,6 +940,10 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
       updated.siteStatus = meta.siteStatus;
       changed = true;
     }
+    if (updated.siteStatus === 'Hiatus' && updated.releaseDay !== 'hiatus') {
+      updated.releaseDay = 'hiatus';
+      changed = true;
+    }
     if ((forceRefresh ? meta.siteRating > 0 : !updated.siteRating && meta.siteRating > 0) && meta.siteRating !== updated.siteRating) {
       updated.siteRating = meta.siteRating;
       changed = true;
@@ -971,6 +975,9 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
     if (forceRefresh ? meta.publisher : !merged.publisher && meta.publisher) merged.publisher = meta.publisher;
     if (forceRefresh ? meta.coverUrl : !merged.coverUrl && meta.coverUrl) merged.coverUrl = meta.coverUrl;
     if (forceRefresh ? meta.siteStatus : !merged.siteStatus && meta.siteStatus) merged.siteStatus = meta.siteStatus;
+    if (merged.siteStatus === 'Hiatus' && merged.releaseDay !== 'hiatus') {
+      merged.releaseDay = 'hiatus';
+    }
     if (forceRefresh ? meta.siteRating > 0 : !merged.siteRating && meta.siteRating > 0) merged.siteRating = meta.siteRating;
     if ((forceRefresh || merged.type === 'Mangá') && meta.type && (forceRefresh ? meta.type !== merged.type : meta.type !== 'Mangá')) {
       merged.type = meta.type;
@@ -1212,6 +1219,9 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
           : [],
         updatedAt: now
       };
+      if (savedItem.siteStatus === 'Hiatus' && savedItem.releaseDay !== 'hiatus') {
+        savedItem.releaseDay = 'hiatus';
+      }
       if (savedItem.latestChapter) {
         const latNum = parseFloat(String(savedItem.latestChapter).replace(',', '.'));
         if (!Number.isNaN(newNum) && !Number.isNaN(latNum) && newNum >= latNum) {
@@ -1822,6 +1832,9 @@ const upsertReadingFromData = async (d, tabId) => {
         : [],
       updatedAt: now
     };
+    if (savedItem.siteStatus === 'Hiatus' && savedItem.releaseDay !== 'hiatus') {
+      savedItem.releaseDay = 'hiatus';
+    }
     if (savedItem.latestChapter && nextChapter) {
       const newNum = parseFloat(String(nextChapter).replace(',', '.'));
       const latNum = parseFloat(String(savedItem.latestChapter).replace(',', '.'));
@@ -1854,7 +1867,7 @@ const upsertReadingFromData = async (d, tabId) => {
       genres: d.genres || '',
       coverUrl: d.coverUrl || '',
       notes: '',
-      releaseDay: '',
+      releaseDay: d.siteStatus === 'Hiatus' ? 'hiatus' : '',
       altUrls: [],
       rating: 0,
       siteRating: Number(d.siteRating) || 0,
@@ -1866,6 +1879,9 @@ const upsertReadingFromData = async (d, tabId) => {
       createdAt: now,
       updatedAt: now
     };
+    if (savedItem.siteStatus === 'Hiatus' && savedItem.releaseDay !== 'hiatus') {
+      savedItem.releaseDay = 'hiatus';
+    }
     readings.unshift(savedItem);
   }
 

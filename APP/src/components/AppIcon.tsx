@@ -29,7 +29,8 @@ export type AppIconName =
   | 'funnel'
   | 'palette'
   | 'bars3'
-  | 'grid';
+  | 'grid'
+  | 'arrowUp';
 
 interface AppIconProps {
   name: AppIconName;
@@ -288,6 +289,15 @@ const HEROICONS: Record<AppIconName, IconDef> = {
     paths: [
       {
         d: 'M3 6a3 3 0 0 1 3-3h2.25a3 3 0 0 1 3 3v2.25a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6Zm9.75 0a3 3 0 0 1 3-3H18a3 3 0 0 1 3 3v2.25a3 3 0 0 1-3 3h-2.25a3 3 0 0 1-3-3V6ZM3 15.75a3 3 0 0 1 3-3h2.25a3 3 0 0 1 3 3V18a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-2.25Zm9.75 0a3 3 0 0 1 3-3H18a3 3 0 0 1 3 3V18a3 3 0 0 1-3 3h-2.25a3 3 0 0 1-3-3v-2.25Z',
+        fillRule: 'evenodd',
+        clipRule: 'evenodd',
+      },
+    ],
+  },
+  arrowUp: {
+    paths: [
+      {
+        d: 'M11.47 2.47a.75.75 0 0 1 1.06 0l7.5 7.5a.75.75 0 1 1-1.06 1.06l-6.22-6.22V21a.75.75 0 0 1-1.5 0V4.81l-6.22 6.22a.75.75 0 1 1-1.06-1.06l7.5-7.5Z',
         fillRule: 'evenodd',
         clipRule: 'evenodd',
       },

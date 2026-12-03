@@ -479,6 +479,7 @@ input[type="text"],
 input[type="url"],
 input[type="search"],
 input[type="password"],
+input[type="number"],
 select,
 textarea {
   width: 100%;
@@ -508,10 +509,10 @@ textarea:focus {
   flex: 1;
 }
 
-@media (min-width: 1120px) {
+@media (min-width: 1024px) {
   .cards-list,
   .readings-list {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
@@ -766,6 +767,7 @@ textarea:focus {
   align-items: center;
   gap: 4px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .chap-badge {
@@ -2297,6 +2299,10 @@ textarea:focus {
 .stats-pie-svg {
   display: block;
   flex-shrink: 0;
+  width: 190px;
+  height: 190px;
+  max-width: 100%;
+  margin: 0 auto;
 }
 
 .stats-pie-svg path,
@@ -2741,16 +2747,20 @@ textarea:focus {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .searchable-select-option {
+  display: block;
+  flex-shrink: 0;
   width: 100%;
   text-align: left;
   background: transparent;
   border: none;
   border-radius: 6px;
-  padding: 6px 8px;
+  padding: 7px 10px;
+  line-height: 1.35;
+  margin-bottom: 2px;
   font-size: 12px;
   color: var(--text);
   cursor: pointer;

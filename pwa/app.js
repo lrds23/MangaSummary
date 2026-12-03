@@ -103,6 +103,7 @@
   const filterTag = $('filterTag');
   const genreFilter = $('genreFilter');
   const filterAuthorSelect = $('filterAuthor');
+  const siteFilter = $('siteFilter');
   const sortBy = $('sortBy');
   const sortDirBtn = $('sortDirBtn');
   const clearFiltersBtn = $('clearFiltersBtn');
@@ -967,6 +968,24 @@
     });
   }
 
+  const applyAutoHiatusIfNeeded = () => {
+    if (!editSiteStatusInput) return;
+    const val = editSiteStatusInput.value.trim().toLowerCase();
+    if (val === 'hiatus' || val === 'hiato') {
+      if (releasePeriodicityInput) releasePeriodicityInput.value = 'hiato';
+      if (releaseDaysChips) {
+        releaseDaysChips.querySelectorAll('.release-day-chip.active').forEach((btn) => {
+          btn.classList.remove('active');
+        });
+      }
+    }
+  };
+
+  if (editSiteStatusInput) {
+    editSiteStatusInput.addEventListener('input', applyAutoHiatusIfNeeded);
+    editSiteStatusInput.addEventListener('change', applyAutoHiatusIfNeeded);
+  }
+
   // Edit Modal
   const openEditModal = (item = null) => {
     if (altUrlsList) altUrlsList.innerHTML = '';
@@ -1157,6 +1176,7 @@
         if ((!typeInput.value || typeInput.value === 'Mangá') && meta.type) typeInput.value = meta.type;
         if (editSiteStatusInput && !editSiteStatusInput.value.trim() && meta.siteStatus) {
           editSiteStatusInput.value = meta.siteStatus;
+          applyAutoHiatusIfNeeded();
         }
         if (editSiteRatingInput && !editSiteRatingInput.value.trim() && Number(meta.siteRating) > 0) {
           editSiteRatingInput.value = String(meta.siteRating);
@@ -1181,6 +1201,8 @@
     const title = titleInput.value.trim();
     const url = urlInput.value.trim();
     if (!title || !url) return;
+
+    applyAutoHiatusIfNeeded();
 
     const now = Date.now();
     const existingId = entryIdInput.value.trim();
@@ -1651,44 +1673,10 @@
     }
     statsPanel.appendChild(grid);
 
-    const bars = document.createElement('div');
-    bars.className = 'stat-bars';
-    const maxCount = Math.max(1, stats.total);
-    for (const [status, count] of Object.entries(stats.byStatus)) {
-      const row = document.createElement('div');
-      row.className = 'stat-bar-row';
-      const lbl = document.createElement('span');
-      lbl.textContent = status;
-      const track = document.createElement('div');
-      track.className = 'stat-bar-track';
-      const fill = document.createElement('div');
-      fill.className = 'stat-bar-fill';
-      fill.style.width = `${Math.round((count / maxCount) * 100)}%`;
-      track.appendChild(fill);
-      const num = document.createElement('span');
-      num.textContent = String(count);
-      row.append(lbl, track, num);
-      bars.appendChild(row);
-    }
-
-    const typeEntries = Object.entries(stats.byType || {});
-    if (typeEntries.length) {
-      const typeHeading = document.createElement('div');
-      typeHeading.className = 'stat-bar-section-title';
-      typeHeading.textContent = 'Por Tipo';
-      const typePills = document.createElement('div');
-      typePills.className = 'stat-pills';
-      for (const [tp, count] of typeEntries) {
-        const pill = document.createElement('span');
-        pill.className = 'stat-pill';
-        pill.textContent = `${tp}: ${count}`;
-        typePills.appendChild(pill);
-      }
-      bars.append(typeHeading, typePills);
-    }
-
     const genreEntries = Object.entries(stats.byGenre || {}).sort((a, b) => b[1] - a[1]);
     if (genreEntries.length) {
+      const bars = document.createElement('div');
+      bars.className = 'stat-bars';
       const genreHeading = document.createElement('div');
       genreHeading.className = 'stat-bar-section-title';
       genreHeading.textContent = 'Por Gênero';
@@ -1711,8 +1699,8 @@
       }
       enableHorizontalDragScroll(genreChart);
       bars.append(genreHeading, genreChart);
+      statsPanel.appendChild(bars);
     }
-    statsPanel.appendChild(bars);
 
     const buildPieCard = (title, rawEntries, colorResolver) => {
       const card = document.createElement('div');
@@ -1727,8 +1715,8 @@
       const svgNS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(svgNS, 'svg');
       svg.setAttribute('viewBox', '0 0 100 100');
-      svg.setAttribute('width', '84');
-      svg.setAttribute('height', '84');
+      svg.setAttribute('width', '190');
+      svg.setAttribute('height', '190');
       svg.setAttribute('class', 'stats-pie-svg');
       svg.setAttribute('aria-label', title);
 
@@ -1818,15 +1806,13 @@
     };
     const piePalette = ['#7c5cff', '#38bdf8', '#22c55e', '#f59e0b', '#ec4899', '#a855f7', '#64748b'];
     const statusPieEntries = Object.entries(stats.byStatus || {});
-    const genreTop = genreEntries.slice(0, 6);
-    const genreRest = genreEntries.slice(6).reduce((acc, [, v]) => acc + v, 0);
-    const genrePieEntries = genreRest > 0 ? [...genreTop, ['Outros', genreRest]] : genreTop;
+    const typePieEntries = Object.entries(stats.byType || {}).sort((a, b) => b[1] - a[1]);
 
     const piesRow = document.createElement('div');
     piesRow.className = 'stats-pies-row';
     piesRow.append(
       buildPieCard('Por Status', statusPieEntries, (lbl, idx) => statusColors[lbl] || piePalette[idx % piePalette.length]),
-      buildPieCard('Por Gênero', genrePieEntries, (_lbl, idx) => piePalette[idx % piePalette.length])
+      buildPieCard('Por Tipo', typePieEntries, (_lbl, idx) => piePalette[idx % piePalette.length])
     );
     statsPanel.appendChild(piesRow);
 
@@ -2533,6 +2519,7 @@
 
   initSearchableSelect(genreFilter, { searchPlaceholder: 'Buscar gênero...' });
   initSearchableSelect(filterAuthorSelect, { searchPlaceholder: 'Buscar autor...' });
+  initSearchableSelect(siteFilter, { searchPlaceholder: 'Buscar site...' });
 
   const populateGenreFilter = () => {
     if (!genreFilter) return;
@@ -2584,6 +2571,27 @@
     syncSearchableSelect(filterAuthorSelect);
   };
 
+  const populateSiteFilter = () => {
+    if (!siteFilter) return;
+    const prev = siteFilter.value;
+    const siteMap = new Map();
+    for (const item of readings) {
+      const s = String(item.publisher || '').trim();
+      if (s && !siteMap.has(s.toLowerCase())) siteMap.set(s.toLowerCase(), s);
+    }
+    const sorted = Array.from(siteMap.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    siteFilter.innerHTML = '<option value="">Todos os sites</option>';
+    for (const s of sorted) {
+      const opt = document.createElement('option');
+      opt.value = s;
+      opt.textContent = s;
+      siteFilter.appendChild(opt);
+    }
+    const found = prev ? sorted.find((s) => s.toLowerCase() === prev.toLowerCase()) : '';
+    siteFilter.value = found || '';
+    syncSearchableSelect(siteFilter);
+  };
+
   const populateSiteStatusFilter = () => {
     if (!filterSiteStatus) return;
     const prev = filterSiteStatus.value;
@@ -2614,6 +2622,7 @@
     if (filterSiteStatus && filterSiteStatus.value) count++;
     if (filterTag && filterTag.value) count++;
     if (genreFilter && genreFilter.value) count++;
+    if (siteFilter && siteFilter.value) count++;
     if (filterFavOnly) count++;
     if (filterTodayOnly) count++;
     if (filterStalledOnly) count++;
@@ -2642,6 +2651,7 @@
       (filterSiteStatus && filterSiteStatus.value) ||
       (filterTag && filterTag.value) ||
       (genreFilter && genreFilter.value) ||
+      (siteFilter && siteFilter.value) ||
       filterFavOnly ||
       filterTodayOnly ||
       filterStalledOnly ||
@@ -2668,6 +2678,7 @@
       if (filterSiteStatus) filterSiteStatus.value = '';
       if (filterTag) filterTag.value = '';
       if (genreFilter) genreFilter.value = '';
+      if (siteFilter) siteFilter.value = '';
       filterFavOnly = false;
       filterTodayOnly = false;
       filterStalledOnly = false;
@@ -2702,6 +2713,7 @@
     populateTagFilter();
     populateGenreFilter();
     populateAuthorFilter();
+    populateSiteFilter();
     populateSiteStatusFilter();
     updateClearFiltersBtn();
     updateBulkBar();
@@ -2711,6 +2723,7 @@
     const fSiteStatus = filterSiteStatus ? filterSiteStatus.value : '';
     const fTag = filterTag ? filterTag.value : '';
     const fGenre = genreFilter ? genreFilter.value : '';
+    const fSite = siteFilter ? siteFilter.value : '';
     const sortMode = sortBy.value;
     const dirMul = sortDir === 'asc' ? -1 : 1;
 
@@ -2743,6 +2756,17 @@
         if (fGenre) {
           const itemGenres = parseTags(item.genres).map((g) => g.toLowerCase());
           if (!itemGenres.includes(fGenre.toLowerCase())) return false;
+        }
+        if (fSite) {
+          const normItemSite = normalizeText(item.publisher);
+          const normFilterSite = normalizeText(fSite);
+          if (
+            normFilterSite
+              ? normItemSite !== normFilterSite
+              : String(item.publisher || '').trim().toLowerCase() !== fSite.trim().toLowerCase()
+          ) {
+            return false;
+          }
         }
         if (filterAuthor) {
           const normItemAuthor = normalizeText(item.author);
@@ -3013,7 +3037,14 @@
         pubPill.className = 'pill pill-site';
         pubPill.textContent = item.publisher;
         makeFilterPill(pubPill, `Filtrar por site/publicadora: ${item.publisher}`, () => {
-          if (searchInput) {
+          if (siteFilter) {
+            const matchOpt = Array.from(siteFilter.options).find(
+              (o) => o.value.toLowerCase() === item.publisher.trim().toLowerCase()
+            );
+            const targetVal = matchOpt ? matchOpt.value : item.publisher.trim();
+            siteFilter.value = siteFilter.value.toLowerCase() === targetVal.toLowerCase() ? '' : targetVal;
+            renderList();
+          } else if (searchInput) {
             searchInput.value = searchInput.value.trim() === item.publisher ? '' : item.publisher;
             renderList();
           }
@@ -3125,8 +3156,8 @@
         metaDiv.appendChild(tagPill);
       }
 
-      const itemGenresList = parseTags(item.genres);
-      for (const genre of itemGenresList.slice(0, 3)) {
+      const allGenres = parseTags(item.genres);
+      for (const genre of allGenres) {
         const genrePill = document.createElement('span');
         genrePill.className = 'pill pill-genre';
         genrePill.textContent = genre;
@@ -3162,8 +3193,7 @@
       }
       bodyDiv.appendChild(metaDiv);
 
-      const remainingGenresList = itemGenresList.slice(3);
-      if (item.author || remainingGenresList.length) {
+      if (item.author) {
         const subDiv = document.createElement('div');
         subDiv.className = 'card-sub';
         subDiv.title = [item.author, item.genres].filter(Boolean).join(' • ');
@@ -3181,27 +3211,9 @@
           subDiv.appendChild(btn);
         };
 
-        if (item.author) {
-          appendSubFilterBtn(item.author, `Filtrar por autor: ${item.author}`, () => {
-            filterAuthor = normalizeText(filterAuthor) === normalizeText(item.author) ? '' : item.author;
-            renderList();
-          });
-        }
-        if (item.author && remainingGenresList.length) {
-          subDiv.appendChild(document.createTextNode(' • '));
-        }
-        remainingGenresList.forEach((g, idx) => {
-          if (idx > 0) subDiv.appendChild(document.createTextNode(', '));
-          appendSubFilterBtn(g, `Filtrar por gênero: ${g}`, () => {
-            if (genreFilter) {
-              const matchOpt = Array.from(genreFilter.options).find(
-                (o) => o.value.toLowerCase() === g.toLowerCase()
-              );
-              const targetVal = matchOpt ? matchOpt.value : g;
-              genreFilter.value = genreFilter.value.toLowerCase() === targetVal.toLowerCase() ? '' : targetVal;
-              renderList();
-            }
-          });
+        appendSubFilterBtn(item.author, `Filtrar por autor: ${item.author}`, () => {
+          filterAuthor = normalizeText(filterAuthor) === normalizeText(item.author) ? '' : item.author;
+          renderList();
         });
 
         bodyDiv.appendChild(subDiv);
@@ -3371,6 +3383,7 @@
   if (filterSiteStatus) filterSiteStatus.addEventListener('change', renderList);
   if (filterTag) filterTag.addEventListener('change', renderList);
   if (genreFilter) genreFilter.addEventListener('change', renderList);
+  if (siteFilter) siteFilter.addEventListener('change', renderList);
   if (filterAuthorSelect) {
     filterAuthorSelect.addEventListener('change', () => {
       filterAuthor = filterAuthorSelect.value;
@@ -3395,6 +3408,7 @@
       if (filterSiteStatus) filterSiteStatus.value = '';
       if (filterTag) filterTag.value = '';
       if (genreFilter) genreFilter.value = '';
+      if (siteFilter) siteFilter.value = '';
       filterFavOnly = false;
       filterTodayOnly = false;
       filterStalledOnly = false;

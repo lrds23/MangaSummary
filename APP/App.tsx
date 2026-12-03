@@ -139,6 +139,11 @@ function extractHost(rawUrl: string): string {
 
 function normalizeReading(raw: Partial<Reading> & { id: string; title: string; url: string }): Reading {
   const now = Date.now();
+  const normalizedSiteStatus = normalizeSiteStatus(raw.siteStatus);
+  const rawReleaseDay =
+    raw.releaseDay !== undefined && raw.releaseDay !== null ? String(raw.releaseDay) : '';
+  const releaseDay =
+    normalizedSiteStatus.toLowerCase() === 'hiatus' ? 'hiatus' : rawReleaseDay;
   return {
     id: raw.id,
     title: raw.title || 'Sem título',
@@ -147,7 +152,7 @@ function normalizeReading(raw: Partial<Reading> & { id: string; title: string; u
     url: raw.url || '',
     publisher: raw.publisher || '',
     status: raw.status || 'Lendo',
-    siteStatus: normalizeSiteStatus(raw.siteStatus),
+    siteStatus: normalizedSiteStatus,
     author: raw.author || '',
     genres: raw.genres || '',
     coverUrl: raw.coverUrl || '',
@@ -155,7 +160,7 @@ function normalizeReading(raw: Partial<Reading> & { id: string; title: string; u
     tags: raw.tags || '',
     rating: Number(raw.rating) || 0,
     siteRating: Number(raw.siteRating) || 0,
-    releaseDay: raw.releaseDay !== undefined && raw.releaseDay !== null ? String(raw.releaseDay) : '',
+    releaseDay,
     altUrls: Array.isArray(raw.altUrls)
       ? raw.altUrls.map((a) =>
           typeof a === 'string' ? { label: extractHost(a) || 'Link', url: a } : a
@@ -260,6 +265,7 @@ export default function App() {
 
   // Navigation & Filters (Tab 1)
   const [activeTab, setActiveTab] = useState<ActiveTab>('list');
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [filterContentHeight, setFilterContentHeight] = useState(320);
@@ -654,9 +660,15 @@ export default function App() {
           Number.isFinite(latestNum) &&
           (!Number.isFinite(curNum) || latestNum > curNum);
 
+        const nextSiteStatus = normalizeSiteStatus(data.siteStatus ?? editingReading.siteStatus);
+        const nextReleaseDay =
+          nextSiteStatus.toLowerCase() === 'hiatus' ? 'hiatus' : data.releaseDay;
+
         savedItem = {
           ...editingReading,
           ...data,
+          siteStatus: nextSiteStatus,
+          releaseDay: nextReleaseDay,
           history: nextHistory,
           latestChapter: keepLatest ? editingReading.latestChapter : '',
           latestChapterUrl: keepLatest ? editingReading.latestChapterUrl : '',
@@ -1753,14 +1765,14 @@ export default function App() {
                       opacity: filterAnim,
                       maxHeight: filterAnim.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [0, Math.max(180, filterContentHeight)],
+                        outputRange: [0, Math.max(240, filterContentHeight + 16)],
                       }),
                     }}
                   >
                     <View
                       onLayout={(e) => {
                         const h = Math.ceil(e.nativeEvent.layout.height);
-                        if (h > 40 && Math.abs(h - filterContentHeight) > 4) {
+                        if (h > 40 && Math.abs(h - filterContentHeight) > 1) {
                           setFilterContentHeight(h);
                         }
                       }}
@@ -2305,6 +2317,8 @@ export default function App() {
                 columnWrapperStyle={numCols > 1 ? { gap: 10 } : undefined}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContent}
+                onScroll={(e) => setShowScrollTop(e.nativeEvent.contentOffset.y > 260)}
+                scrollEventThrottle={16}
                 initialNumToRender={12}
                 maxToRenderPerBatch={12}
                 windowSize={7}
@@ -2695,6 +2709,21 @@ export default function App() {
 
           {!isWide && renderTabBar()}
         </View>
+      )}
+
+      {activeTab === 'list' && showScrollTop && (
+        <TouchableOpacity
+          onPress={() => flatListRef.current?.scrollToOffset({ offset: 0, animated: true })}
+          activeOpacity={0.85}
+          accessibilityLabel="Voltar ao topo"
+          style={[
+            styles.scrollTopBtn,
+            !isWide && styles.scrollTopBtnMobile,
+            { backgroundColor: colors.accent },
+          ]}
+        >
+          <AppIcon name="arrowUp" size={18} color={colors.accentText} />
+        </TouchableOpacity>
       )}
 
       {/* Toast Feedback Banner */}
@@ -3196,10 +3225,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minWidth: 0,
   },
   drawerSearchInput: {
     flex: 1,
-    maxWidth: 200,
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '55%',
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 8,
@@ -3429,5 +3461,25 @@ const styles = StyleSheet.create({
   mobileMenuItemText: {
     fontSize: 13,
     fontWeight: '600',
+  },
+  scrollTopBtn: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 50,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+  },
+  scrollTopBtnMobile: {
+    bottom: 72,
+    right: 16,
   },
 });
