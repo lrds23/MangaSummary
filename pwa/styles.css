@@ -564,7 +564,6 @@ textarea:focus {
   height: 100%;
   object-fit: cover;
   display: block;
-  transform: translateZ(0);
   filter: blur(1px);
   transition: filter 0.2s ease;
 }
