@@ -1,3 +1,5 @@
+import { RELEASE_DAYS, RELEASE_SPECIAL_SCHEDULES } from './config';
+
 export interface HistoryEntry {
   chapter: string;
   url: string;
@@ -18,6 +20,9 @@ export interface ReadingItem {
   type?: string;
   status?: string;
   siteStatus?: string;
+  publisher?: string;
+  genres?: string;
+  siteRating?: number;
   isFavorite?: boolean;
   history?: HistoryEntry[];
   relatedIds?: string[];
@@ -54,6 +59,7 @@ export interface LibraryStats {
   dailyActivity: DailyActivityPoint[];
   byStatus: Record<string, number>;
   byType: Record<string, number>;
+  byGenre: Record<string, { count: number; chapters: number }>;
 }
 
 export interface MetadataResult {
@@ -65,6 +71,7 @@ export interface MetadataResult {
   publisher: string;
   sourceUrl: string;
   siteStatus?: string;
+  siteRating?: number;
 }
 
 export interface MangaDexChapterResult {
@@ -432,10 +439,82 @@ function toLocalDateKey(ts: number): string {
   return `${y}-${m}-${day}`;
 }
 
-export function computeStats(readings: ReadingItem[] | null | undefined): LibraryStats {
-  const list = Array.isArray(readings) ? readings : [];
+export function parseReleaseSchedule(raw?: string | null): { days: string[]; special: string } {
+  const clean = String(raw ?? '').trim();
+  if (!clean) return { days: [], special: '' };
+
+  if (RELEASE_SPECIAL_SCHEDULES.some((s) => s.value === clean)) {
+    return { days: [], special: clean };
+  }
+
+  const days = Array.from(
+    new Set(
+      clean
+        .split(',')
+        .map((d) => d.trim())
+        .filter((d) => /^[0-6]$/.test(d))
+    )
+  );
+  return { days, special: '' };
+}
+
+export function formatReleaseSchedule(raw?: string | null): string {
+  const { days, special } = parseReleaseSchedule(raw);
+  if (special) {
+    const found = RELEASE_SPECIAL_SCHEDULES.find((s) => s.value === special);
+    return found ? found.label : '';
+  }
+  if (!days.length) return '';
+  return days
+    .map((d) => RELEASE_DAYS.find((rd) => rd.value === d)?.short || '')
+    .filter(Boolean)
+    .join(', ');
+}
+
+export function isReleaseToday(raw?: string | null): boolean {
+  const { days } = parseReleaseSchedule(raw);
+  if (!days.length) return false;
+  return days.includes(String(new Date().getDay()));
+}
+
+export function computeStats(
+  readings: ReadingItem[] | null | undefined,
+  filters?: { site?: string; type?: string; genre?: string }
+): LibraryStats {
+  let list = Array.isArray(readings) ? readings : [];
+
+  const siteFilter = String(filters?.site || '').trim().toLowerCase();
+  if (siteFilter) {
+    list = list.filter((item) => {
+      const pub = String(item.publisher || '').trim().toLowerCase();
+      if (pub && pub === siteFilter) return true;
+      if (item.url) {
+        try {
+          const host = new URL(item.url).hostname.replace(/^www\./i, '').toLowerCase();
+          if (host === siteFilter) return true;
+        } catch {
+          // Ignore invalid URL
+        }
+      }
+      return false;
+    });
+  }
+
+  const typeFilter = String(filters?.type || '').trim();
+  if (typeFilter) {
+    list = list.filter((item) => (item.type || 'Mangá') === typeFilter);
+  }
+
+  const genreFilter = String(filters?.genre || '').trim().toLowerCase();
+  if (genreFilter) {
+    list = list.filter((item) =>
+      parseTags(item.genres).some((g) => g.toLowerCase() === genreFilter)
+    );
+  }
+
   const byStatus: Record<string, number> = {};
   const byType: Record<string, number> = {};
+  const byGenre: Record<string, { count: number; chapters: number }> = {};
   let totalChapters = 0;
   let favorites = 0;
   const now = Date.now();
@@ -453,8 +532,15 @@ export function computeStats(readings: ReadingItem[] | null | undefined): Librar
     if (item.isFavorite) favorites++;
 
     const chapNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
-    if (!Number.isNaN(chapNum) && chapNum > 0) {
-      totalChapters += chapNum;
+    const wholeChapters = !Number.isNaN(chapNum) && chapNum > 0 ? Math.ceil(chapNum) : 0;
+    totalChapters += wholeChapters;
+
+    for (const genre of parseTags(item.genres)) {
+      if (!byGenre[genre]) {
+        byGenre[genre] = { count: 0, chapters: 0 };
+      }
+      byGenre[genre].count += 1;
+      byGenre[genre].chapters += wholeChapters;
     }
 
     const history = Array.isArray(item.history) ? item.history : [];
@@ -494,14 +580,15 @@ export function computeStats(readings: ReadingItem[] | null | undefined): Librar
 
   return {
     total: list.length,
-    totalChapters: Math.round(totalChapters * 100) / 100,
+    totalChapters,
     favorites,
     streakDays,
     chaptersThisWeek,
     chaptersThisMonth,
     dailyActivity,
     byStatus,
-    byType
+    byType,
+    byGenre
   };
 }
 
@@ -510,6 +597,7 @@ interface AniListMedia {
   format?: string;
   status?: string;
   countryOfOrigin?: string;
+  averageScore?: number;
   genres?: string[];
   title?: { english?: string; romaji?: string; native?: string };
   coverImage?: { large?: string; medium?: string };
@@ -549,6 +637,7 @@ async function fetchAniListMetadata(cleanTitle: string): Promise<MetadataResult 
           format
           status
           countryOfOrigin
+          averageScore
           genres
           title { english romaji native }
           coverImage { large medium }
@@ -580,7 +669,8 @@ async function fetchAniListMetadata(cleanTitle: string): Promise<MetadataResult 
       coverUrl: m.coverImage?.large || m.coverImage?.medium || '',
       publisher: 'AniList',
       sourceUrl: m.siteUrl || '',
-      siteStatus: normalizeSiteStatus(m.status)
+      siteStatus: normalizeSiteStatus(m.status),
+      siteRating: m.averageScore && m.averageScore > 0 ? Number((m.averageScore / 20).toFixed(1)) : 0
     };
   } catch {
     return null;
@@ -668,7 +758,8 @@ async function fetchMangaDexMetadata(cleanTitle: string): Promise<MetadataResult
         : '',
       publisher: 'MangaDex',
       sourceUrl: `https://mangadex.org/title/${best.id}`,
-      siteStatus: normalizeSiteStatus(attrs.status)
+      siteStatus: normalizeSiteStatus(attrs.status),
+      siteRating: 0
     };
   } catch {
     return null;

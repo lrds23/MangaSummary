@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { RELEASE_DAYS } from '../config';
+import { ActivityIndicator, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   ensureChapterUrl,
+  formatReleaseSchedule,
   getDaysSinceUpdate,
   getFallbackChapterUrl,
   getRelatedReadings,
+  isReleaseToday,
   isStalledReading,
   normalizeCoverUrl,
   parseChapterNum,
@@ -26,6 +27,7 @@ export type FilterKind =
   | 'status'
   | 'siteStatus'
   | 'publisher'
+  | 'author'
   | 'tag'
   | 'genre'
   | 'today'
@@ -38,6 +40,7 @@ export interface ReadingCardProps {
   allReadings: Reading[];
   layoutPreset?: LayoutPreset;
   numCols?: number;
+  isWide?: boolean;
   selectMode: boolean;
   selected: boolean;
   onToggleSelect: (id: string) => void;
@@ -62,6 +65,7 @@ function ReadingCardComponent({
   allReadings,
   layoutPreset = 'modern',
   numCols = 1,
+  isWide = false,
   selectMode,
   selected,
   onToggleSelect,
@@ -76,13 +80,14 @@ function ReadingCardComponent({
   coverRetryNonce,
   onRecoverCover,
 }: ReadingCardProps) {
+  const normalizedCover = normalizeCoverUrl(item.coverUrl);
   const [coverAttempt, setCoverAttempt] = useState(0);
+  const [coverLoading, setCoverLoading] = useState(Boolean(normalizedCover));
 
   useEffect(() => {
     setCoverAttempt(0);
+    setCoverLoading(Boolean(normalizeCoverUrl(item.coverUrl)));
   }, [item.coverUrl, coverRetryNonce]);
-
-  const normalizedCover = normalizeCoverUrl(item.coverUrl);
   const canUsePcProxy =
     Platform.OS === 'web' &&
     typeof window !== 'undefined' &&
@@ -191,18 +196,32 @@ function ReadingCardComponent({
   const coverResolution = getCoverResolution();
   const coverSource = coverResolution ? coverResolution.source : null;
 
+  useEffect(() => {
+    setCoverLoading(Boolean(normalizedCover && coverSource));
+  }, [normalizedCover, coverAttempt, coverRetryNonce, Boolean(coverSource)]);
+
   const fallbackChapterUrl = getFallbackChapterUrl(item);
   const titleUrl = item.url ? ensureChapterUrl(item.url, item.chapter, null, fallbackChapterUrl) : '';
   const tags = parseTags(item.tags);
   const allGenres = parseTags(item.genres);
-  const topGenres = allGenres.slice(0, 3);
-  const remainingGenres = allGenres.slice(3);
+  const visibleGenres = isWide ? allGenres : allGenres.slice(0, 2);
+  const remainingGenres = isWide ? [] : allGenres.slice(2);
 
-  const releaseDayStr = item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay).trim() : '';
-  const releaseDayInfo = releaseDayStr
-    ? RELEASE_DAYS.find((d) => d.value === releaseDayStr)
-    : undefined;
-  const isReleaseToday = releaseDayStr !== '' && String(new Date().getDay()) === releaseDayStr;
+  const scheduleLabel = formatReleaseSchedule(item.releaseDay);
+  const releaseToday = isReleaseToday(item.releaseDay);
+
+  const siteLabel = (() => {
+    const pub = String(item.publisher || '').trim();
+    if (pub) return pub;
+    if (item.url) {
+      try {
+        return new URL(item.url).hostname.replace(/^www\./i, '');
+      } catch {
+        return '';
+      }
+    }
+    return '';
+  })();
 
   const stalled = isStalledReading(item);
   const stalledDays = stalled ? getDaysSinceUpdate(item) : 0;
@@ -219,11 +238,8 @@ function ReadingCardComponent({
     item.latestChapterUrl ||
     (item.url ? ensureChapterUrl(item.url, item.latestChapter, null, fallbackChapterUrl) : '');
 
-  const subtitleParts = [
-    item.author?.trim(),
-    remainingGenres.length > 0 ? remainingGenres.join(', ') : '',
-  ].filter(Boolean);
-  const subtitle = subtitleParts.join(' • ');
+  const authorName = String(item.author || '').trim();
+  const remainingGenresText = remainingGenres.length > 0 ? remainingGenres.join(', ') : '';
 
   const statusColor =
     item.status === 'Completo'
@@ -275,17 +291,28 @@ function ReadingCardComponent({
     variant: 'showcase' | 'compact' | 'default' = 'default'
   ) =>
     coverSource && coverResolution ? (
-      <Image
-        key={`${coverAttempt}-${coverSource.uri}`}
-        source={coverSource}
-        style={imageStyle}
-        resizeMode="cover"
-        onLoad={() => {
-          recordSuccessfulStrategy(normalizedCover, coverResolution.strategy);
-          void cacheImageInBackground(coverResolution.requestUrl, coverSource.headers);
-        }}
-        onError={() => setCoverAttempt((prev) => prev + 1)}
-      />
+      <>
+        <Image
+          key={`${coverAttempt}-${coverSource.uri}`}
+          source={coverSource}
+          style={imageStyle}
+          resizeMode="cover"
+          onLoad={() => {
+            setCoverLoading(false);
+            recordSuccessfulStrategy(normalizedCover, coverResolution.strategy);
+            void cacheImageInBackground(coverResolution.requestUrl, coverSource.headers);
+          }}
+          onError={() => {
+            setCoverLoading(false);
+            setCoverAttempt((prev) => prev + 1);
+          }}
+        />
+        {coverLoading && coverSource ? (
+          <View style={styles.coverLoadingOverlay} pointerEvents="none">
+            <ActivityIndicator size="small" color={colors.accent} />
+          </View>
+        ) : null}
+      </>
     ) : (
       <>
         <AppIcon
@@ -331,6 +358,21 @@ function ReadingCardComponent({
         ) : null}
       </>
     );
+
+  const renderSitePill = () =>
+    siteLabel ? (
+      <TouchableOpacity
+        onPress={() => onFilterBy('publisher', siteLabel)}
+        style={[
+          styles.pill,
+          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+        ]}
+      >
+        <Text style={[styles.pillText, { color: colors.textMuted }]} numberOfLines={1}>
+          {siteLabel}
+        </Text>
+      </TouchableOpacity>
+    ) : null;
 
   const renderTypePill = () =>
     item.type ? (
@@ -458,6 +500,7 @@ function ReadingCardComponent({
           </TouchableOpacity>
 
           <View style={styles.showcaseMetaRow}>
+            {renderSitePill()}
             {renderTypePill()}
             {renderSiteStatusPill()}
           </View>
@@ -533,6 +576,7 @@ function ReadingCardComponent({
             </TouchableOpacity>
 
             <View style={styles.compactPillsRow}>
+              {renderSitePill()}
               {renderTypePill()}
               {renderStatusPill()}
               {renderSiteStatusPill()}
@@ -635,27 +679,46 @@ function ReadingCardComponent({
             </Text>
           </TouchableOpacity>
 
-          {subtitle ? (
-            <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={2}>
-              {subtitle}
-            </Text>
+          {authorName || remainingGenresText ? (
+            <View style={styles.subtitleRow}>
+              {authorName ? (
+                <TouchableOpacity
+                  onPress={() => onFilterBy('author', item.author)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.subtitle, styles.authorLink, { color: colors.textMuted }]} numberOfLines={1}>
+                    {authorName}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+              {authorName && remainingGenresText ? (
+                <Text style={[styles.subtitle, { color: colors.textMuted }]}> • </Text>
+              ) : null}
+              {remainingGenresText ? (
+                <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
+                  {remainingGenresText}
+                </Text>
+              ) : null}
+            </View>
           ) : null}
 
           <View style={styles.pillsWrap}>
+            {renderSitePill()}
             {renderTypePill()}
             {renderStatusPill()}
             {renderSiteStatusPill()}
 
-            {item.publisher ? (
-              <TouchableOpacity
-                onPress={() => onFilterBy('publisher', item.publisher)}
+            {item.siteRating > 0 ? (
+              <View
                 style={[
                   styles.pill,
                   { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
                 ]}
               >
-                <Text style={[styles.pillText, { color: colors.textMuted }]}>{item.publisher}</Text>
-              </TouchableOpacity>
+                <Text style={[styles.pillText, { color: colors.textMuted }]}>
+                  {`Avaliação do site: ${item.siteRating.toFixed(1).replace(/\.0$/, '')} ★`}
+                </Text>
+              </View>
             ) : null}
 
             {item.rating > 0 ? (
@@ -669,7 +732,7 @@ function ReadingCardComponent({
               </View>
             ) : null}
 
-            {topGenres.map((genre) => (
+            {visibleGenres.map((genre) => (
               <TouchableOpacity
                 key={`genre-${genre}`}
                 onPress={() => onFilterBy('genre', genre)}
@@ -696,26 +759,26 @@ function ReadingCardComponent({
               </TouchableOpacity>
             ))}
 
-            {releaseDayInfo ? (
+            {scheduleLabel ? (
               <TouchableOpacity
                 onPress={() =>
-                  onFilterBy(isReleaseToday ? 'today' : 'schedule', releaseDayInfo.value)
+                  onFilterBy(releaseToday ? 'today' : 'schedule', String(item.releaseDay || '').trim())
                 }
                 style={[
                   styles.pill,
                   {
                     backgroundColor: colors.surfaceAlt,
-                    borderColor: isReleaseToday ? colors.success : colors.border,
+                    borderColor: releaseToday ? colors.success : colors.border,
                   },
                 ]}
               >
                 <Text
                   style={[
                     styles.pillText,
-                    { color: isReleaseToday ? colors.success : colors.textMuted },
+                    { color: releaseToday ? colors.success : colors.textMuted },
                   ]}
                 >
-                  📅 {releaseDayInfo.short}
+                  📅 {scheduleLabel}
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -880,6 +943,15 @@ const styles = StyleSheet.create({
     width: 64,
     height: 92,
   },
+  coverLoadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   coverFallback: {
     fontSize: 24,
   },
@@ -893,9 +965,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     lineHeight: 20,
   },
+  subtitleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+  },
   subtitle: {
     fontSize: 12,
     lineHeight: 16,
+  },
+  authorLink: {
+    textDecorationLine: 'underline',
   },
   pillsWrap: {
     flexDirection: 'row',

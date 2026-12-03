@@ -64,6 +64,7 @@ export interface ReadingItem {
   notes?: string;
   tags?: string;
   rating?: number;
+  siteRating?: number;
   releaseDay?: string | number;
   altUrls?: string[];
   isFavorite?: boolean;
@@ -91,6 +92,7 @@ export interface ReadingDbRow {
   notes: string;
   tags: string;
   rating: number;
+  site_rating: number;
   release_day: string;
   alt_urls: string[];
   is_favorite: boolean;
@@ -603,6 +605,7 @@ export function toDbRow(item: ReadingItem, userId: string): ReadingDbRow {
     notes: item.notes || '',
     tags: item.tags || '',
     rating: Number(item.rating) || 0,
+    site_rating: Number(item.siteRating) || 0,
     release_day:
       item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '',
     alt_urls: Array.isArray(item.altUrls) ? item.altUrls : [],
@@ -632,6 +635,7 @@ export function fromDbRow(row: ReadingDbRow): ReadingItem {
     notes: row.notes || '',
     tags: row.tags || '',
     rating: Number(row.rating) || 0,
+    siteRating: Number(row.site_rating) || 0,
     releaseDay:
       row.release_day !== undefined && row.release_day !== null ? String(row.release_day) : '',
     altUrls: Array.isArray(row.alt_urls) ? row.alt_urls : [],

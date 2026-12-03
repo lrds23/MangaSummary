@@ -7,6 +7,11 @@
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
+  <div id="extLoadingOverlay" class="ext-loading-overlay" role="status" aria-live="polite">
+    <div class="ext-loading-spinner" aria-hidden="true"></div>
+    <p class="ext-loading-text">Carregando leituras...</p>
+  </div>
+
   <div class="app">
     <div class="sticky-top">
       <header class="header">
@@ -38,6 +43,9 @@
               </button>
               <button id="reExtractBtn" class="header-menu-item" role="menuitem" title="Re-extrair dados da aba atual" type="button">
                 <span class="menu-ico"><svg class="hi-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0 1 12.548-3.364l1.903 1.903h-3.183a.75.75 0 1 0 0 1.5h4.992a.75.75 0 0 0 .75-.75V4.356a.75.75 0 0 0-1.5 0v3.18l-1.9-1.9A9 9 0 0 0 3.306 9.67a.75.75 0 1 0 1.45.388Zm15.408 3.352a.75.75 0 0 0-.919.53 7.5 7.5 0 0 1-12.548 3.364l-1.902-1.903h3.183a.75.75 0 0 0 0-1.5H2.984a.75.75 0 0 0-.75.75v4.992a.75.75 0 0 0 1.5 0v-3.18l1.9 1.9a9 9 0 0 0 15.059-4.035.75.75 0 0 0-.53-.918Z" clip-rule="evenodd" /></svg></span><span class="menu-label">Re-extrair aba atual</span>
+              </button>
+              <button id="refreshAllCoversBtn" class="header-menu-item" role="menuitem" title="Limpar cache e recarregar todas as capas" type="button">
+                <span class="menu-ico"><svg class="hi-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1.5 6a2.25 2.25 0 0 1 2.25-2.25h16.5A2.25 2.25 0 0 1 22.5 6v12a2.25 2.25 0 0 1-2.25 2.25H3.75A2.25 2.25 0 0 1 1.5 18V6ZM3 16.06V18c0 .414.336.75.75.75h16.5A.75.75 0 0 0 21 18v-1.94l-2.69-2.689a1.5 1.5 0 0 0-2.12 0l-.88.879.97.97a.75.75 0 1 1-1.06 1.06l-5.16-5.159a1.5 1.5 0 0 0-2.12 0L3 16.061Zm10.125-7.81a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Z" clip-rule="evenodd" /></svg></span><span class="menu-label">Atualizar todas as capas</span>
               </button>
               <button id="batchCaptureBtn" class="header-menu-item" role="menuitem" title="Capturar abas abertas" type="button">
                 <span class="menu-ico"><svg class="hi-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.502 6h7.128A3.375 3.375 0 0 1 18 9.375v9.375a3 3 0 0 0 3-3V6.108c0-1.505-1.125-2.811-2.664-2.94a48.972 48.972 0 0 0-.673-.05A3 3 0 0 0 15 1.5h-1.5a3 3 0 0 0-2.663 1.618c-.225.015-.45.032-.673.05C8.662 3.295 7.554 4.542 7.502 6ZM13.5 3A1.5 1.5 0 0 0 12 4.5h4.5A1.5 1.5 0 0 0 15 3h-1.5Z" clip-rule="evenodd" /><path fill-rule="evenodd" d="M3 9.375C3 8.339 3.84 7.5 4.875 7.5h9.75c1.036 0 1.875.84 1.875 1.875v11.25c0 1.035-.84 1.875-1.875 1.875h-9.75A1.875 1.875 0 0 1 3 20.625V9.375Zm9.586 4.594a.75.75 0 0 0-1.172-.938l-2.476 3.096-.908-.907a.75.75 0 0 0-1.06 1.06l1.5 1.5a.75.75 0 0 0 1.116-.062l3-3.75Z" clip-rule="evenodd" /></svg></span><span class="menu-label">Capturar abas abertas</span>
@@ -194,7 +202,13 @@
             </div>
             <div class="field">
               <label for="coverUrlInput">URL da Capa</label>
-              <input id="coverUrlInput" type="url" placeholder="https://..." />
+              <div class="cover-url-row">
+                <img id="coverUrlThumbImg" class="cover-url-thumb hidden" alt="Miniatura da capa" />
+                <input id="coverUrlInput" type="url" placeholder="https://..." />
+                <button type="button" id="refreshCoverBtn" class="mini-btn cover-refresh-btn" title="Atualizar capa" aria-label="Atualizar capa">
+                  <svg class="hi-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0 1 12.548-3.364l1.903 1.903h-3.183a.75.75 0 1 0 0 1.5h4.992a.75.75 0 0 0 .75-.75V4.356a.75.75 0 0 0-1.5 0v3.18l-1.9-1.9A9 9 0 0 0 3.306 9.67a.75.75 0 1 0 1.45.388Zm15.408 3.352a.75.75 0 0 0-.919.53 7.5 7.5 0 0 1-12.548 3.364l-1.902-1.903h3.183a.75.75 0 0 0 0-1.5H2.984a.75.75 0 0 0-.75.75v4.992a.75.75 0 0 0 1.5 0v-3.18l1.9 1.9a9 9 0 0 0 15.059-4.035.75.75 0 0 0-.53-.918Z" clip-rule="evenodd" /></svg>
+                </button>
+              </div>
             </div>
             <div class="field">
               <label for="notesInput">Notas</label>
@@ -214,17 +228,26 @@
                 </select>
               </div>
               <div class="field">
-                <label for="releaseDayInput">Dia de Lançamento</label>
-                <select id="releaseDayInput">
-                  <option value="">Nenhum</option>
-                  <option value="0">Domingo</option>
-                  <option value="1">Segunda-feira</option>
-                  <option value="2">Terça-feira</option>
-                  <option value="3">Quarta-feira</option>
-                  <option value="4">Quinta-feira</option>
-                  <option value="5">Sexta-feira</option>
-                  <option value="6">Sábado</option>
+                <label for="releasePeriodicityInput">Periodicidade</label>
+                <select id="releasePeriodicityInput">
+                  <option value="">Sem periodicidade</option>
+                  <option value="weekly">Semanal</option>
+                  <option value="biweekly">Quinzenal</option>
+                  <option value="monthly">Mensal</option>
+                  <option value="hiatus">Hiato</option>
                 </select>
+              </div>
+            </div>
+            <div class="field">
+              <label>Dias de Lançamento</label>
+              <div id="releaseDaysGroup" class="release-days-chips" role="group" aria-label="Dias de lançamento">
+                <label class="day-chip"><input type="checkbox" value="0" /><span>Dom</span></label>
+                <label class="day-chip"><input type="checkbox" value="1" /><span>Seg</span></label>
+                <label class="day-chip"><input type="checkbox" value="2" /><span>Ter</span></label>
+                <label class="day-chip"><input type="checkbox" value="3" /><span>Qua</span></label>
+                <label class="day-chip"><input type="checkbox" value="4" /><span>Qui</span></label>
+                <label class="day-chip"><input type="checkbox" value="5" /><span>Sex</span></label>
+                <label class="day-chip"><input type="checkbox" value="6" /><span>Sáb</span></label>
               </div>
             </div>
             <div class="field" id="altUrlsSection">
@@ -233,7 +256,8 @@
               <button type="button" id="addAltUrlBtn" class="mini-btn alt-add-btn">+ Adicionar fonte</button>
             </div>
             <div class="field hidden" id="relatedReadingsSection">
-              <label for="relatedSelectInput">Sequências / Spin-offs</label>
+              <label for="relatedSelectInput">Leituras relacionadas</label>
+              <span class="field-sub-label">Vincule sequências, prequels ou spin-offs para navegar rápido entre eles.</span>
               <div class="input-with-btn">
                 <select id="relatedSelectInput">
                   <option value="">Selecionar obra...</option>
@@ -242,14 +266,20 @@
               </div>
               <div id="relatedChipsList" class="related-chips-list"></div>
             </div>
-            <div class="field">
-              <label>Avaliação</label>
-              <div id="ratingPicker" class="rating-picker" role="group" aria-label="Avaliação de 1 a 5 estrelas">
-                <button type="button" class="star-btn" data-value="1" title="1 estrela">★</button>
-                <button type="button" class="star-btn" data-value="2" title="2 estrelas">★</button>
-                <button type="button" class="star-btn" data-value="3" title="3 estrelas">★</button>
-                <button type="button" class="star-btn" data-value="4" title="4 estrelas">★</button>
-                <button type="button" class="star-btn" data-value="5" title="5 estrelas">★</button>
+            <div class="row-2">
+              <div class="field">
+                <label>Avaliação</label>
+                <div id="ratingPicker" class="rating-picker" role="group" aria-label="Avaliação de 1 a 5 estrelas">
+                  <button type="button" class="star-btn" data-value="1" title="1 estrela">★</button>
+                  <button type="button" class="star-btn" data-value="2" title="2 estrelas">★</button>
+                  <button type="button" class="star-btn" data-value="3" title="3 estrelas">★</button>
+                  <button type="button" class="star-btn" data-value="4" title="4 estrelas">★</button>
+                  <button type="button" class="star-btn" data-value="5" title="5 estrelas">★</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="siteRatingInput">Avaliação do site</label>
+                <input id="siteRatingInput" type="number" min="0" max="10" step="0.1" placeholder="Ex: 8.5" />
               </div>
             </div>
           </div>
@@ -696,6 +726,30 @@
       <div id="notificationsList" class="notifications-list"></div>
       <div id="notificationsEmpty" class="empty-state hidden">
         <p>Nenhuma notificação por enquanto.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Recuperar Capa -->
+  <div id="coverRecoveryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="coverRecoveryModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="coverRecoveryModalTitle">Recuperar Capa</h2>
+        <button id="closeCoverRecoveryModalBtn" class="icon-btn" type="button" aria-label="Fechar"><svg class="hi-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.47 5.47a.75.75 0 0 1 1.06 0L12 10.94l5.47-5.47a.75.75 0 1 1 1.06 1.06L13.06 12l5.47 5.47a.75.75 0 1 1-1.06 1.06L12 13.06l-5.47 5.47a.75.75 0 0 1-1.06-1.06L10.94 12 5.47 6.53a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" /></svg></button>
+      </div>
+      <p id="coverRecoveryTitle" class="cover-recovery-work-title"></p>
+      <div class="cover-recovery-actions">
+        <button type="button" id="coverRecoveryRetryBtn" class="btn btn-secondary">
+          <svg class="hi-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0 1 12.548-3.364l1.903 1.903h-3.183a.75.75 0 1 0 0 1.5h4.992a.75.75 0 0 0 .75-.75V4.356a.75.75 0 0 0-1.5 0v3.18l-1.9-1.9A9 9 0 0 0 3.306 9.67a.75.75 0 1 0 1.45.388Zm15.408 3.352a.75.75 0 0 0-.919.53 7.5 7.5 0 0 1-12.548 3.364l-1.902-1.903h3.183a.75.75 0 0 0 0-1.5H2.984a.75.75 0 0 0-.75.75v4.992a.75.75 0 0 0 1.5 0v-3.18l1.9 1.9a9 9 0 0 0 15.059-4.035.75.75 0 0 0-.53-.918Z" clip-rule="evenodd" /></svg>
+          Tentar recarregar imagem
+        </button>
+      </div>
+      <div class="field">
+        <label for="coverRecoveryUrlInput">Nova URL de imagem alternativa</label>
+        <input id="coverRecoveryUrlInput" type="url" placeholder="https://..." />
+      </div>
+      <div class="form-actions">
+        <button type="button" id="coverRecoverySaveBtn" class="btn btn-primary">Salvar nova capa</button>
       </div>
     </div>
   </div>

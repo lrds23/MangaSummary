@@ -28,10 +28,42 @@
     return list.slice(0, MAX_HISTORY);
   };
 
-  const computeStats = (readings) => {
-    const list = Array.isArray(readings) ? readings : [];
+  const computeStats = (readings, filters = {}) => {
+    const rawList = Array.isArray(readings) ? readings : [];
+    const { site = '', type = '', genre = '' } = filters || {};
+    const normSite = String(site || '').trim().toLowerCase();
+    const normType = String(type || '').trim().toLowerCase();
+    const normGenre = String(genre || '').trim().toLowerCase();
+
+    const list = rawList.filter((item) => {
+      if (normType && String(item.type || 'Mangá').trim().toLowerCase() !== normType) {
+        return false;
+      }
+      if (normSite) {
+        const pub = String(item.publisher || '').trim().toLowerCase();
+        let host = '';
+        try {
+          if (item.url) host = new URL(item.url).hostname.replace(/^www\./i, '').toLowerCase();
+        } catch {
+          host = '';
+        }
+        if (pub !== normSite && !pub.includes(normSite) && !host.includes(normSite)) {
+          return false;
+        }
+      }
+      if (normGenre) {
+        const itemGenres = Array.isArray(item.genres)
+          ? item.genres
+          : String(item.genres || '').split(',');
+        const hasGenre = itemGenres.some((g) => String(g || '').trim().toLowerCase() === normGenre);
+        if (!hasGenre) return false;
+      }
+      return true;
+    });
+
     const byStatus = {};
     const byType = {};
+    const byGenre = {};
     let totalChapters = 0;
     let favorites = 0;
     const now = Date.now();
@@ -48,8 +80,24 @@
       byType[tp] = (byType[tp] || 0) + 1;
       if (item.isFavorite) favorites++;
       const chapNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
-      if (!Number.isNaN(chapNum) && chapNum > 0) {
-        totalChapters += chapNum;
+      const wholeChaps = !Number.isNaN(chapNum) && chapNum > 0 ? Math.ceil(chapNum) : 0;
+      if (wholeChaps > 0) {
+        totalChapters += wholeChaps;
+      }
+
+      const itemGenres = Array.isArray(item.genres)
+        ? item.genres
+        : String(item.genres || '')
+            .split(',')
+            .map((g) => g.trim())
+            .filter(Boolean);
+      const seenGenres = new Set();
+      for (const g of itemGenres) {
+        if (!g || seenGenres.has(g)) continue;
+        seenGenres.add(g);
+        if (!byGenre[g]) byGenre[g] = { count: 0, chapters: 0 };
+        byGenre[g].count += 1;
+        byGenre[g].chapters += wholeChaps;
       }
 
       const history = Array.isArray(item.history) ? item.history : [];
@@ -93,6 +141,7 @@
       favorites,
       byStatus,
       byType,
+      byGenre,
       streakDays,
       chaptersThisWeek,
       chaptersThisMonth,
@@ -344,6 +393,8 @@
 
     const existingRating = Number(existing.rating) || 0;
     const incomingRating = Number(incoming.rating) || 0;
+    const existingSiteRating = Number(existing.siteRating) || 0;
+    const incomingSiteRating = Number(incoming.siteRating) || 0;
 
     return {
       ...existing,
@@ -358,6 +409,7 @@
       coverUrl: existing.coverUrl || incoming.coverUrl || '',
       notes: existing.notes || incoming.notes || '',
       rating: existingRating > 0 ? existingRating : incomingRating,
+      siteRating: existingSiteRating > 0 ? existingSiteRating : incomingSiteRating,
       history,
       updatedAt: Date.now()
     };
@@ -371,6 +423,7 @@
             siteUrl
             format
             status
+            averageScore
             countryOfOrigin
             genres
             title { english romaji native }
@@ -403,6 +456,7 @@
         coverUrl: m.coverImage?.large || m.coverImage?.medium || '',
         publisher: 'AniList',
         siteStatus: normalizeSiteStatus(m.status),
+        siteRating: m.averageScore ? Number((m.averageScore / 20).toFixed(1)) : 0,
         sourceUrl: m.siteUrl || ''
       };
     } catch {
@@ -662,6 +716,135 @@
     { value: '5', label: 'Sexta-feira', short: 'Sex' },
     { value: '6', label: 'Sábado', short: 'Sáb' }
   ];
+
+  const parseReleaseSchedule = (raw) => {
+    const empty = { mode: 'none', days: [], intervalDays: null, dayOfMonth: null, raw: '' };
+    if (raw === null || raw === undefined || raw === '') return empty;
+
+    if (typeof raw === 'object' && !Array.isArray(raw)) {
+      const mode = String(raw.mode || 'none');
+      const days = Array.isArray(raw.days)
+        ? raw.days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+        : [];
+      const intervalDays = Number(raw.intervalDays) > 0 ? Math.floor(Number(raw.intervalDays)) : null;
+      const dayOfMonth =
+        Number(raw.dayOfMonth) >= 1 && Number(raw.dayOfMonth) <= 31 ? Math.floor(Number(raw.dayOfMonth)) : null;
+      return { mode, days, intervalDays, dayOfMonth, raw: JSON.stringify(raw) };
+    }
+
+    const str = String(raw).trim();
+    if (!str) return empty;
+
+    if (str.startsWith('{') || str.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(str);
+        if (Array.isArray(parsed)) {
+          const days = Array.from(
+            new Set(parsed.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))
+          ).sort((a, b) => a - b);
+          return days.length ? { mode: 'weekly', days, intervalDays: null, dayOfMonth: null, raw: str } : empty;
+        }
+        if (parsed && typeof parsed === 'object') {
+          return parseReleaseSchedule(parsed);
+        }
+      } catch {
+        // Fall through to string parsing
+      }
+    }
+
+    const lower = str.toLowerCase();
+    if (/^(?:daily|di[áa]rio|every_day|1d)$/.test(lower)) {
+      return { mode: 'daily', days: [0, 1, 2, 3, 4, 5, 6], intervalDays: 1, dayOfMonth: null, raw: str };
+    }
+    if (/^(?:biweekly|quinzenal)$/.test(lower)) {
+      return { mode: 'interval', days: [], intervalDays: 14, dayOfMonth: null, raw: str };
+    }
+
+    const intervalMatch = lower.match(/^(?:interval:|every:|a cada )?(\d+)\s*d(?:ays?|ias?)?$/);
+    if (intervalMatch || lower.startsWith('interval:') || lower.startsWith('every:')) {
+      const numMatch = lower.match(/(\d+)/);
+      const intervalDays = numMatch ? Math.max(1, parseInt(numMatch[1], 10)) : 7;
+      if (intervalDays === 1) {
+        return { mode: 'daily', days: [0, 1, 2, 3, 4, 5, 6], intervalDays: 1, dayOfMonth: null, raw: str };
+      }
+      return { mode: 'interval', days: [], intervalDays, dayOfMonth: null, raw: str };
+    }
+
+    if (lower.startsWith('monthly') || lower.startsWith('mensal') || lower.startsWith('day:')) {
+      const domMatch = lower.match(/(\d+)/);
+      const dayOfMonth = domMatch ? Math.min(31, Math.max(1, parseInt(domMatch[1], 10))) : 1;
+      return { mode: 'monthly', days: [], intervalDays: null, dayOfMonth, raw: str };
+    }
+
+    const dayTokens = str
+      .split(/[,;\s]+/)
+      .map((s) => s.trim())
+      .filter((s) => s !== '' && /^[0-6]$/.test(s))
+      .map((s) => Number(s));
+    if (dayTokens.length > 0) {
+      const days = Array.from(new Set(dayTokens)).sort((a, b) => a - b);
+      if (days.length === 7) {
+        return { mode: 'daily', days, intervalDays: 1, dayOfMonth: null, raw: str };
+      }
+      return { mode: 'weekly', days, intervalDays: null, dayOfMonth: null, raw: str };
+    }
+
+    return empty;
+  };
+
+  const formatReleaseSchedule = (raw, options = {}) => {
+    const sched = parseReleaseSchedule(raw);
+    if (sched.mode === 'none') return '';
+    if (sched.mode === 'daily') return 'Diário';
+    if (sched.mode === 'weekly') {
+      if (sched.days.length === 1 && !options.short) {
+        const found = RELEASE_DAYS.find((d) => Number(d.value) === sched.days[0]);
+        return found ? found.label : '';
+      }
+      return sched.days
+        .map((dayIdx) => {
+          const found = RELEASE_DAYS.find((d) => Number(d.value) === dayIdx);
+          return found ? (options.long ? found.label : found.short) : '';
+        })
+        .filter(Boolean)
+        .join(', ');
+    }
+    if (sched.mode === 'interval') {
+      if (sched.intervalDays === 14 && !options.exact) return 'Quinzenal (14d)';
+      return `A cada ${sched.intervalDays} dias`;
+    }
+    if (sched.mode === 'monthly') {
+      return sched.dayOfMonth ? `Mensal (dia ${sched.dayOfMonth})` : 'Mensal';
+    }
+    return '';
+  };
+
+  const isReleaseToday = (raw, refDateOrItem = new Date(), maybeItem = null) => {
+    const sched = parseReleaseSchedule(raw);
+    if (sched.mode === 'none') return false;
+
+    const date = refDateOrItem instanceof Date ? refDateOrItem : new Date();
+    const item = refDateOrItem instanceof Date ? maybeItem : refDateOrItem;
+
+    if (sched.mode === 'daily') return true;
+    if (sched.mode === 'weekly') {
+      return sched.days.includes(date.getDay());
+    }
+    if (sched.mode === 'monthly') {
+      const targetDom = sched.dayOfMonth || 1;
+      return date.getDate() === targetDom;
+    }
+    if (sched.mode === 'interval' && sched.intervalDays) {
+      const anchorTs = Number(item?.updatedAt || item?.createdAt || 0);
+      if (!anchorTs) return false;
+      const anchor = new Date(anchorTs);
+      const anchorMidnight = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate()).getTime();
+      const todayMidnight = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+      const diffDays = Math.round((todayMidnight - anchorMidnight) / DAY_MS);
+      return diffDays >= 0 && diffDays % sched.intervalDays === 0;
+    }
+    return false;
+  };
 
   const normForDup = (str) =>
     String(str || '')
@@ -1184,6 +1367,9 @@
 
   globalThis.ReadingExtras = {
     RELEASE_DAYS,
+    parseReleaseSchedule,
+    formatReleaseSchedule,
+    isReleaseToday,
     recordHistory,
     computeStats,
     parseMalXml,

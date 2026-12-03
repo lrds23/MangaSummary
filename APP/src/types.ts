@@ -24,6 +24,7 @@ export interface Reading {
   notes: string;
   tags: string;
   rating: number;
+  siteRating: number;
   releaseDay: string;
   altUrls: AltUrl[];
   isFavorite: boolean;
@@ -116,6 +117,7 @@ export interface LibraryStats {
   favorites: number;
   byStatus: Record<string, number>;
   byType: Record<string, number>;
+  byGenre: Record<string, { count: number; chapters: number }>;
   streakDays: number;
   chaptersThisWeek: number;
   chaptersThisMonth: number;

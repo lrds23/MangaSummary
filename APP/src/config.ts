@@ -70,6 +70,13 @@ export const RELEASE_DAYS = [
   { value: '6', label: 'Sábado', short: 'Sáb' },
 ] as const;
 
+export const RELEASE_SPECIAL_SCHEDULES = [
+  { value: 'biweekly', label: 'Quinzenal' },
+  { value: 'monthly', label: 'Mensal' },
+  { value: 'hiatus', label: 'Hiato' },
+  { value: 'none', label: 'Sem periodicidade' },
+] as const;
+
 export const PALETTES: Record<PaletteKey, ThemePalette> = {
   default: {
     id: 'default',

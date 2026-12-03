@@ -714,6 +714,69 @@
 
   const siteStatus = extractSiteStatus();
 
+  // 9. Extract Site Rating (numeric score on source site, 0 if none)
+  const parseSiteRating = (raw) => {
+    if (raw === null || raw === undefined || raw === '') return 0;
+    if (typeof raw === 'number') {
+      return Number.isFinite(raw) && raw > 0 && raw <= 10 ? Number(raw.toFixed(1)) : 0;
+    }
+    const str = cleanText(String(raw));
+    if (!str) return 0;
+    const match = str.match(/(\d+(?:[.,]\d+)?)/);
+    if (!match) return 0;
+    const num = parseFloat(match[1].replace(',', '.'));
+    if (!Number.isFinite(num) || num <= 0 || num > 10) return 0;
+    return Number(num.toFixed(1));
+  };
+
+  const extractSiteRating = () => {
+    // 1. JSON-LD aggregateRating.ratingValue
+    for (const ld of jsonLdItems) {
+      const ldRating = parseSiteRating(ld?.aggregateRating?.ratingValue);
+      if (ldRating > 0) return ldRating;
+    }
+
+    // 2. Meta tags
+    const metaRating = getMeta([
+      'meta[itemprop="ratingValue"]',
+      'meta[property="og:rating"]',
+      'meta[name="rating"]'
+    ]);
+    const fromMeta = parseSiteRating(metaRating);
+    if (fromMeta > 0) return fromMeta;
+
+    // 3. Common DOM rating elements
+    const ratingSelectors = [
+      '.post-total-rating .score',
+      '[itemprop="ratingValue"]',
+      '.rating .num',
+      '.rating .score',
+      '.rating',
+      '.score',
+      '.num'
+    ];
+    for (const sel of ratingSelectors) {
+      const els = document.querySelectorAll(sel);
+      for (const el of els) {
+        if (
+          el.closest &&
+          el.closest(
+            'aside, nav, footer, [class*="sidebar" i], [class*="popular" i], [class*="trending" i], [class*="related" i], [class*="recommend" i], [class*="carousel" i], [class*="slider" i]'
+          )
+        ) {
+          continue;
+        }
+        const raw = el.getAttribute('content') || el.getAttribute('value') || el.textContent;
+        const parsed = parseSiteRating(raw);
+        if (parsed > 0) return parsed;
+      }
+    }
+
+    return 0;
+  };
+
+  const siteRating = extractSiteRating();
+
   return {
     url,
     title,
@@ -723,6 +786,7 @@
     author,
     genres,
     coverUrl,
-    siteStatus
+    siteStatus,
+    siteRating
   };
 })();

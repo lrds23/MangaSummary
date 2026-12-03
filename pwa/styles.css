@@ -512,6 +512,7 @@ textarea:focus {
 }
 
 .card-cover {
+  position: relative;
   width: 50px;
   min-width: 50px;
   height: 70px;
@@ -2554,4 +2555,212 @@ textarea:focus {
 .notif-delete-btn:hover {
   border-color: var(--danger, #ef4444);
   color: var(--danger, #ef4444);
+}
+
+/* Cover Preview, Refresh & Recovery */
+.cover-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cover-url-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.edit-cover-preview {
+  width: 34px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+
+.cover-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cover-recover-btn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: rgba(15, 18, 28, 0.8);
+  color: #fff;
+  border: 1px dashed rgba(124, 92, 255, 0.7);
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.1;
+  cursor: pointer;
+  padding: 2px;
+  text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cover-recover-btn:hover {
+  background: rgba(124, 92, 255, 0.35);
+  border-color: var(--accent);
+}
+
+.cover-recovery-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cover-recovery-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cover-recovery-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Tab Counter */
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Cover Loading Spinner */
+.cover-loading-spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: cover-spin 0.75s linear infinite;
+  z-index: 2;
+  pointer-events: none;
+}
+
+@keyframes cover-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Site & Site Rating Pills */
+.pill-site {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.pill-site-rating {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+}
+
+/* Clickable Author & Genre Sub-links */
+.card-sub-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.card-sub-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* Flexible Release Schedule Chips */
+.release-days-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.release-day-chip {
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.release-day-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.release-day-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* Form Field Sub-label */
+.field-sublabel {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: -2px;
+  margin-bottom: 4px;
+  line-height: 1.35;
+}
+
+/* Stats Panel Filters */
+.stats-filters-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.stats-filter-select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+@media (max-width: 520px) {
+  .stats-filters-bar {
+    grid-template-columns: 1fr;
+  }
 }

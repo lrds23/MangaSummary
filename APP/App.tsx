@@ -44,6 +44,7 @@ import {
   ensureChapterUrl,
   getFallbackChapterUrl,
   incrementChapterString,
+  isReleaseToday,
   isStalledReading,
   normalizeCoverUrl,
   normalizeSiteStatus,
@@ -153,6 +154,7 @@ function normalizeReading(raw: Partial<Reading> & { id: string; title: string; u
     notes: raw.notes || '',
     tags: raw.tags || '',
     rating: Number(raw.rating) || 0,
+    siteRating: Number(raw.siteRating) || 0,
     releaseDay: raw.releaseDay !== undefined && raw.releaseDay !== null ? String(raw.releaseDay) : '',
     altUrls: Array.isArray(raw.altUrls)
       ? raw.altUrls.map((a) =>
@@ -270,6 +272,7 @@ export default function App() {
   const [filterSiteStatus, setFilterSiteStatus] = useState<string>('');
   const [filterTag, setFilterTag] = useState<string>('');
   const [filterGenre, setFilterGenre] = useState<string>('');
+  const [filterAuthor, setFilterAuthor] = useState<string>('');
   const [filterFavorites, setFilterFavorites] = useState(false);
   const [filterToday, setFilterToday] = useState(false);
   const [filterStalled, setFilterStalled] = useState(false);
@@ -292,6 +295,8 @@ export default function App() {
   const [editingReading, setEditingReading] = useState<Reading | null>(null);
   const [recoveringReading, setRecoveringReading] = useState<Reading | null>(null);
   const [coverRetryNonces, setCoverRetryNonces] = useState<Record<string, number>>({});
+  const [refreshingCovers, setRefreshingCovers] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
   const [scheduleVisible, setScheduleVisible] = useState(false);
   const [statsVisible, setStatsVisible] = useState(false);
@@ -750,6 +755,40 @@ export default function App() {
     [persistReadings, readings, session, showToast]
   );
 
+  const handleRefreshAllCovers = useCallback(async () => {
+    if (refreshingCovers) return;
+    const withCover = readings.filter((r) => Boolean(r.coverUrl?.trim()));
+    if (withCover.length === 0) {
+      showToast('Nenhuma obra possui capa configurada.', 'info');
+      return;
+    }
+    setRefreshingCovers(true);
+    try {
+      const isPcProxy =
+        Platform.OS === 'web' &&
+        typeof window !== 'undefined' &&
+        (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+        window.location.port === '48723';
+      await Promise.all(
+        withCover.map((item) =>
+          invalidateCoverCache(normalizeCoverUrl(item.coverUrl), item.url, isPcProxy).catch(() => {})
+        )
+      );
+      setCoverRetryNonces((prev) => {
+        const next = { ...prev };
+        readings.forEach((r) => {
+          next[r.id] = (next[r.id] || 0) + 1;
+        });
+        return next;
+      });
+      const msg = `Cache de ${withCover.length} ${withCover.length === 1 ? 'capa' : 'capas'} limpo. Recarregando imagens...`;
+      showToast(msg, 'success');
+      await addSystemNotification('Capas atualizadas', msg, 'info');
+    } finally {
+      setRefreshingCovers(false);
+    }
+  }, [addSystemNotification, readings, refreshingCovers, showToast]);
+
   const handlePlusOne = useCallback(
     async (item: Reading) => {
       const nextChap = incrementChapterString(item.chapter);
@@ -961,11 +1000,13 @@ export default function App() {
     if (filterSiteStatus) count++;
     if (filterTag) count++;
     if (filterGenre) count++;
+    if (filterAuthor) count++;
     if (filterFavorites) count++;
     if (filterToday) count++;
     if (filterStalled) count++;
     return count;
   }, [
+    filterAuthor,
     filterFavorites,
     filterGenre,
     filterLetter,
@@ -984,6 +1025,7 @@ export default function App() {
     setFilterSiteStatus('');
     setFilterTag('');
     setFilterGenre('');
+    setFilterAuthor('');
     setFilterFavorites(false);
     setFilterToday(false);
     setFilterStalled(false);
@@ -991,7 +1033,6 @@ export default function App() {
 
   const filteredReadings = useMemo(() => {
     const q = normalizeText(searchQuery);
-    const todayStr = String(new Date().getDay());
 
     const list = readings.filter((item) => {
       if (q) {
@@ -1013,8 +1054,14 @@ export default function App() {
       if (filterSiteStatus && item.siteStatus !== filterSiteStatus) return false;
       if (filterTag && !parseTags(item.tags).includes(filterTag)) return false;
       if (filterGenre && !parseTags(item.genres).includes(filterGenre)) return false;
+      if (
+        filterAuthor &&
+        (item.author || '').trim().toLowerCase() !== filterAuthor.trim().toLowerCase()
+      ) {
+        return false;
+      }
       if (filterFavorites && !item.isFavorite) return false;
-      if (filterToday && String(item.releaseDay ?? '') !== todayStr) return false;
+      if (filterToday && !isReleaseToday(item.releaseDay)) return false;
       if (filterStalled && !isStalledReading(item)) return false;
       return true;
     });
@@ -1041,6 +1088,7 @@ export default function App() {
       }
     });
   }, [
+    filterAuthor,
     filterFavorites,
     filterGenre,
     filterLetter,
@@ -1072,6 +1120,11 @@ export default function App() {
         break;
       case 'genre':
         setFilterGenre((prev) => (prev === value ? '' : value));
+        break;
+      case 'author':
+        setFilterAuthor((prev) =>
+          prev.trim().toLowerCase() === value.trim().toLowerCase() ? '' : value
+        );
         break;
       case 'publisher':
         setSearchQuery(value);
@@ -1513,6 +1566,20 @@ export default function App() {
               {checkingUpdates ? 'Verificando...' : 'Verificar novos'}
             </Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleRefreshAllCovers}
+            disabled={refreshingCovers}
+            style={[styles.sidebarNavItem, refreshingCovers && { opacity: 0.6 }]}
+          >
+            {refreshingCovers ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <AppIcon name="refresh" size={15} color={colors.textMuted} />
+            )}
+            <Text style={[styles.sidebarNavLabel, { color: colors.text }]}>
+              {refreshingCovers ? 'Atualizando capas...' : 'Atualizar capas'}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -1913,6 +1980,29 @@ export default function App() {
                         </>
                       )}
 
+                      {/* Author Filter */}
+                      {filterAuthor ? (
+                        <>
+                          <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Autor</Text>
+                          {renderChipGroup(
+                            <TouchableOpacity
+                              onPress={() => setFilterAuthor('')}
+                              style={[
+                                styles.chip,
+                                {
+                                  backgroundColor: colors.accent,
+                                  borderColor: colors.accent,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.chipText, { color: colors.accentText }]}>
+                                {filterAuthor} ✕
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                        </>
+                      ) : null}
+
                       {/* Sort + Direction */}
                       <View style={styles.sortRow}>
                         <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Ordenar</Text>
@@ -2155,6 +2245,7 @@ export default function App() {
                     allReadings={readings}
                     layoutPreset={layoutPreset}
                     numCols={numCols}
+                    isWide={isWide}
                     selectMode={selectMode}
                     selected={selectedIds.includes(item.id)}
                     coverRetryNonce={coverRetryNonces[item.id] || 0}
@@ -2434,8 +2525,84 @@ export default function App() {
                 <Text style={[styles.newBtnText, { color: colors.accentText }]}>+ Nova</Text>
               </TouchableOpacity>
               {renderHeaderActionIcons()}
+              <TouchableOpacity
+                onPress={() => setMobileMenuOpen((v) => !v)}
+                style={[
+                  styles.iconBtn,
+                  {
+                    backgroundColor: mobileMenuOpen ? colors.accent : colors.surfaceAlt,
+                    borderColor: mobileMenuOpen ? colors.accent : colors.border,
+                  },
+                ]}
+              >
+                <AppIcon
+                  name="bars3"
+                  size={16}
+                  color={mobileMenuOpen ? colors.accentText : colors.text}
+                />
+              </TouchableOpacity>
             </View>
           </View>
+
+          {mobileMenuOpen && (
+            <View
+              style={[
+                styles.mobileMenuDropdown,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <TouchableOpacity
+                onPress={() => {
+                  setMobileMenuOpen(false);
+                  handleRefreshAllCovers();
+                }}
+                disabled={refreshingCovers}
+                style={[styles.mobileMenuItem, refreshingCovers && { opacity: 0.6 }]}
+              >
+                {refreshingCovers ? (
+                  <ActivityIndicator size="small" color={colors.accent} />
+                ) : (
+                  <AppIcon name="refresh" size={15} color={colors.text} />
+                )}
+                <Text style={[styles.mobileMenuItemText, { color: colors.text }]}>
+                  {refreshingCovers ? 'Atualizando capas...' : 'Atualizar capas'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setMobileMenuOpen(false);
+                  handleCheckUpdates();
+                }}
+                disabled={checkingUpdates}
+                style={[styles.mobileMenuItem, checkingUpdates && { opacity: 0.6 }]}
+              >
+                <AppIcon name="sparkles" size={15} color={colors.text} />
+                <Text style={[styles.mobileMenuItemText, { color: colors.text }]}>
+                  {checkingUpdates ? 'Verificando...' : 'Verificar novos'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setMobileMenuOpen(false);
+                  setScheduleVisible(true);
+                }}
+                style={styles.mobileMenuItem}
+              >
+                <AppIcon name="calendar" size={15} color={colors.text} />
+                <Text style={[styles.mobileMenuItemText, { color: colors.text }]}>Agenda</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setMobileMenuOpen(false);
+                  setStatsVisible(true);
+                }}
+                style={styles.mobileMenuItem}
+              >
+                <AppIcon name="chart" size={15} color={colors.text} />
+                <Text style={[styles.mobileMenuItemText, { color: colors.text }]}>Estatísticas</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           {/* Compact Sync Strip */}
           <View
@@ -2498,6 +2665,7 @@ export default function App() {
         editing={editingReading}
         allReadings={readings}
         colors={colors}
+        isWide={isWide}
       />
 
       <CoverRecoveryModal
@@ -3150,5 +3318,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
+  },
+  mobileMenuDropdown: {
+    position: 'absolute',
+    top: 56,
+    right: 12,
+    minWidth: 190,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    gap: 2,
+    zIndex: 80,
+    elevation: 6,
+  },
+  mobileMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 8,
+  },
+  mobileMenuItemText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

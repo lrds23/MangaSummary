@@ -1,11 +1,15 @@
 (() => {
   const STORAGE_KEY = 'readings';
   const NOTIFICATIONS_KEY = 'app_notifications';
+  const EXT_COVER_CACHE = 'leituras-hq-ext-covers-v1';
 
   // State
   let readings = [];
   let notifications = [];
   let siteRulesCache = {};
+  const coverBlobUrlMap = new Map();
+  const coverRetryNonces = new Map();
+  let activeCoverRecoveryId = null;
   let appIcons = { series: '🏠', chapter: '📖', edit: '✏️', delete: '🗑️', search: '🔍' };
   let syncPrefs = {
     syncReadings: true,
@@ -83,6 +87,8 @@
   const listCountBadge = $('listCountBadge');
 
   const reExtractBtn = $('reExtractBtn');
+  const refreshAllCoversBtn = $('refreshAllCoversBtn');
+  const extLoadingOverlay = $('extLoadingOverlay');
   const batchCaptureBtn = $('batchCaptureBtn');
   const openFullTabBtn = $('openFullTabBtn');
   const globalHistoryBtn = $('globalHistoryBtn');
@@ -124,7 +130,9 @@
   const tagsInput = $('tagsInput');
   const coverUrlInput = $('coverUrlInput');
   const notesInput = $('notesInput');
-  const releaseDayInput = $('releaseDayInput');
+  const releaseDaysGroup = $('releaseDaysGroup');
+  const releasePeriodicityInput = $('releasePeriodicityInput');
+  const siteRatingInput = $('siteRatingInput');
   const altUrlsList = $('altUrlsList');
   const addAltUrlBtn = $('addAltUrlBtn');
   const relatedReadingsSection = $('relatedReadingsSection');
@@ -136,6 +144,8 @@
 
   const coverPreviewImg = $('coverPreviewImg');
   const coverPlaceholder = $('coverPlaceholder');
+  const coverUrlThumbImg = $('coverUrlThumbImg');
+  const refreshCoverBtn = $('refreshCoverBtn');
 
   const decChapterBtn = $('decChapterBtn');
   const incChapterBtn = $('incChapterBtn');
@@ -202,6 +212,12 @@
   const markAllNotifsReadBtn = $('markAllNotifsReadBtn');
   const notificationsList = $('notificationsList');
   const notificationsEmpty = $('notificationsEmpty');
+  const coverRecoveryModal = $('coverRecoveryModal');
+  const closeCoverRecoveryModalBtn = $('closeCoverRecoveryModalBtn');
+  const coverRecoveryTitle = $('coverRecoveryTitle');
+  const coverRecoveryRetryBtn = $('coverRecoveryRetryBtn');
+  const coverRecoveryUrlInput = $('coverRecoveryUrlInput');
+  const coverRecoverySaveBtn = $('coverRecoverySaveBtn');
   const letterFilterBar = $('letterFilterBar');
   const letterScrollRightBtn = $('letterScrollRightBtn');
   let batchCandidates = [];
@@ -209,10 +225,14 @@
   let filterTodayOnly = false;
   let filterStalledOnly = false;
   let filterLetter = '';
+  let filterAuthor = '';
   let sortDirection = 'desc';
   let bulkSelectMode = false;
   const selectedReadingIds = new Set();
   let statsVisible = false;
+  let statsFilterSite = '';
+  let statsFilterType = '';
+  let statsFilterGenre = '';
   const toastEl = $('toast');
   const toastText = $('toastText');
   const toastUndoBtn = $('toastUndoBtn');
@@ -516,18 +536,229 @@
       ? crypto.randomUUID()
       : 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
 
-  const updateCoverPreview = (url) => {
-    if (url && /^https?:\/\//i.test(url)) {
-      coverPreviewImg.src = url;
-      coverPreviewImg.classList.remove('hidden');
+  const appendCoverRetryNonce = (rawUrl, nonce) => {
+    if (!rawUrl || !nonce) return rawUrl;
+    const sep = rawUrl.includes('?') ? '&' : '?';
+    return `${rawUrl}${sep}_r=${nonce}`;
+  };
+
+  const resolveCachedExtCover = async (rawUrl, forceRefresh = false) => {
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return rawUrl;
+    if (!forceRefresh && coverBlobUrlMap.has(rawUrl)) {
+      return coverBlobUrlMap.get(rawUrl);
+    }
+    if (typeof caches !== 'undefined') {
+      try {
+        const cache = await caches.open(EXT_COVER_CACHE);
+        const match = await cache.match(rawUrl);
+        if (match) {
+          const blob = await match.blob();
+          if (blob && blob.size > 0) {
+            const prev = coverBlobUrlMap.get(rawUrl);
+            if (prev) URL.revokeObjectURL(prev);
+            const objUrl = URL.createObjectURL(blob);
+            coverBlobUrlMap.set(rawUrl, objUrl);
+            return objUrl;
+          }
+        }
+      } catch {
+        // Ignore CacheStorage errors
+      }
+    }
+    return rawUrl;
+  };
+
+  const warmExtCoverCache = async (rawUrl, forceRefresh = false) => {
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return null;
+    try {
+      const res = await fetch(rawUrl, {
+        cache: forceRefresh ? 'reload' : 'default',
+        referrerPolicy: 'no-referrer'
+      });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) return null;
+      if (typeof caches !== 'undefined') {
+        try {
+          const cache = await caches.open(EXT_COVER_CACHE);
+          await cache.put(
+            rawUrl,
+            new Response(blob, {
+              status: 200,
+              headers: { 'Content-Type': blob.type || 'image/jpeg' }
+            })
+          );
+        } catch {
+          // Ignore CacheStorage put errors
+        }
+      }
+      const prev = coverBlobUrlMap.get(rawUrl);
+      if (prev) URL.revokeObjectURL(prev);
+      const objUrl = URL.createObjectURL(blob);
+      coverBlobUrlMap.set(rawUrl, objUrl);
+      return objUrl;
+    } catch {
+      return null;
+    }
+  };
+
+  const invalidateExtCoverCache = async (rawUrl) => {
+    if (!rawUrl) return;
+    const prev = coverBlobUrlMap.get(rawUrl);
+    if (prev) {
+      URL.revokeObjectURL(prev);
+      coverBlobUrlMap.delete(rawUrl);
+    }
+    if (typeof caches !== 'undefined') {
+      try {
+        const cache = await caches.open(EXT_COVER_CACHE);
+        await cache.delete(rawUrl);
+      } catch {
+        // Ignore CacheStorage delete errors
+      }
+    }
+  };
+
+  const hideExtLoadingOverlay = () => {
+    if (!extLoadingOverlay || extLoadingOverlay.classList.contains('hidden')) return;
+    extLoadingOverlay.classList.add('is-hiding');
+    setTimeout(() => {
+      extLoadingOverlay.classList.add('hidden');
+    }, 230);
+  };
+
+  const getReleaseDaysFromForm = () => {
+    if (!releaseDaysGroup) return [];
+    return Array.from(releaseDaysGroup.querySelectorAll('input[type="checkbox"]:checked'))
+      .map((cb) => String(cb.value))
+      .filter((v) => v !== '');
+  };
+
+  const setReleaseDaysInForm = (days, legacyDay = '') => {
+    if (!releaseDaysGroup) return;
+    const normalized = new Set(
+      Array.isArray(days) && days.length
+        ? days.map((d) => String(d))
+        : legacyDay !== undefined && legacyDay !== null && String(legacyDay).trim() !== ''
+        ? [String(legacyDay).trim()]
+        : []
+    );
+    releaseDaysGroup.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      cb.checked = normalized.has(String(cb.value));
+    });
+  };
+
+  const getUrlHost = (u) => {
+    try {
+      return new URL(u).hostname.replace(/^www\./i, '').toLowerCase();
+    } catch {
+      return '';
+    }
+  };
+
+  const getReadingSiteLabel = (item) => {
+    const pub = String(item?.publisher || '').trim();
+    if (pub) return pub;
+    return getUrlHost(item?.url || '');
+  };
+
+  const PERIODICITY_LABELS = {
+    weekly: 'Semanal',
+    biweekly: 'Quinzenal',
+    monthly: 'Mensal',
+    hiatus: 'Hiato'
+  };
+
+  const WEEKDAY_SHORTS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+  const formatReleaseScheduleSafe = (item) => {
+    if (globalThis.ReadingExtras?.formatReleaseSchedule) {
+      return globalThis.ReadingExtras.formatReleaseSchedule(item);
+    }
+    const days = Array.isArray(item?.releaseDays) && item.releaseDays.length
+      ? item.releaseDays.map((d) => String(d))
+      : item?.releaseDay !== undefined && item?.releaseDay !== null && String(item.releaseDay).trim() !== ''
+      ? [String(item.releaseDay).trim()]
+      : [];
+    const dayLabels = days
+      .map((d) => WEEKDAY_SHORTS[Number(d)])
+      .filter(Boolean);
+    const period = PERIODICITY_LABELS[item?.releasePeriodicity || ''] || '';
+    if (dayLabels.length && period && item?.releasePeriodicity !== 'weekly') {
+      return `${dayLabels.join('/')} (${period})`;
+    }
+    if (dayLabels.length) return dayLabels.join('/');
+    return period;
+  };
+
+  const isReleaseTodaySafe = (item) => {
+    if (globalThis.ReadingExtras?.isReleaseToday) {
+      return Boolean(globalThis.ReadingExtras.isReleaseToday(item));
+    }
+    const todayStr = String(new Date().getDay());
+    const days = Array.isArray(item?.releaseDays) && item.releaseDays.length
+      ? item.releaseDays.map((d) => String(d))
+      : item?.releaseDay !== undefined && item?.releaseDay !== null && String(item.releaseDay).trim() !== ''
+      ? [String(item.releaseDay).trim()]
+      : [];
+    return days.includes(todayStr);
+  };
+
+  let coverPreviewSeq = 0;
+  const updateCoverPreview = (url, forceRefresh = false) => {
+    const seq = ++coverPreviewSeq;
+    const applyPreviewSrc = (srcUrl, rawUrl) => {
+      if (seq !== coverPreviewSeq) return;
+      const showImg = (imgEl) => {
+        if (!imgEl) return;
+        imgEl.referrerPolicy = 'no-referrer';
+        imgEl.src = srcUrl;
+        imgEl.classList.remove('hidden');
+      };
+      showImg(coverPreviewImg);
+      showImg(coverUrlThumbImg);
       coverPlaceholder.classList.add('hidden');
+      coverPreviewImg.onload = () => {
+        if (srcUrl && !srcUrl.startsWith('blob:')) {
+          warmExtCoverCache(rawUrl, false);
+        }
+      };
       coverPreviewImg.onerror = () => {
+        if (seq !== coverPreviewSeq) return;
         coverPreviewImg.classList.add('hidden');
+        if (coverUrlThumbImg) coverUrlThumbImg.classList.add('hidden');
         coverPlaceholder.classList.remove('hidden');
       };
+      if (coverUrlThumbImg) {
+        coverUrlThumbImg.onerror = () => {
+          coverUrlThumbImg.classList.add('hidden');
+        };
+      }
+    };
+
+    if (url && /^https?:\/\//i.test(url)) {
+      if (!forceRefresh && coverBlobUrlMap.has(url)) {
+        applyPreviewSrc(coverBlobUrlMap.get(url), url);
+        return;
+      }
+      if (forceRefresh) {
+        (async () => {
+          await invalidateExtCoverCache(url);
+          const refreshed = await warmExtCoverCache(url, true);
+          applyPreviewSrc(refreshed || appendCoverRetryNonce(url, Date.now()), url);
+        })();
+        return;
+      }
+      resolveCachedExtCover(url, false).then((resolved) => {
+        applyPreviewSrc(resolved, url);
+      });
     } else {
       coverPreviewImg.src = '';
       coverPreviewImg.classList.add('hidden');
+      if (coverUrlThumbImg) {
+        coverUrlThumbImg.src = '';
+        coverUrlThumbImg.classList.add('hidden');
+      }
       coverPlaceholder.classList.remove('hidden');
     }
   };
@@ -1462,7 +1693,9 @@
     if (tagsInput) tagsInput.value = '';
     coverUrlInput.value = '';
     notesInput.value = '';
-    if (releaseDayInput) releaseDayInput.value = '';
+    setReleaseDaysInForm([], '');
+    if (releasePeriodicityInput) releasePeriodicityInput.value = '';
+    if (siteRatingInput) siteRatingInput.value = '';
     renderAltUrlsEditor([]);
     renderRelatedEditor('');
     setRatingUI(0);
@@ -1495,9 +1728,12 @@
     if (tagsInput) tagsInput.value = item.tags || '';
     coverUrlInput.value = item.coverUrl || '';
     notesInput.value = item.notes || '';
-    if (releaseDayInput) {
-      releaseDayInput.value =
-        item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '';
+    setReleaseDaysInForm(item.releaseDays, item.releaseDay);
+    if (releasePeriodicityInput) {
+      releasePeriodicityInput.value = item.releasePeriodicity ? String(item.releasePeriodicity) : '';
+    }
+    if (siteRatingInput) {
+      siteRatingInput.value = Number(item.siteRating) > 0 ? String(item.siteRating) : '';
     }
     renderAltUrlsEditor(Array.isArray(item.altUrls) ? item.altUrls : []);
     renderRelatedEditor(item.id || '');
@@ -1748,6 +1984,25 @@
     updateCoverPreview(coverUrlInput.value.trim());
   });
 
+  if (refreshCoverBtn) {
+    refreshCoverBtn.addEventListener('click', async () => {
+      const url = coverUrlInput.value.trim();
+      if (!url || !/^https?:\/\//i.test(url)) {
+        showToast('Informe uma URL de capa válida para atualizar.');
+        return;
+      }
+      refreshCoverBtn.disabled = true;
+      try {
+        await invalidateExtCoverCache(url);
+        const refreshed = await warmExtCoverCache(url, true);
+        updateCoverPreview(url, !refreshed);
+        showToast(refreshed ? 'Capa atualizada!' : 'Tentando recarregar capa...');
+      } finally {
+        refreshCoverBtn.disabled = false;
+      }
+    });
+  }
+
   copyUrlBtn.addEventListener('click', async () => {
     const val = urlInput.value.trim();
     if (!val) return;
@@ -1796,6 +2051,44 @@
     extractFromActiveTab();
   });
 
+  if (refreshAllCoversBtn) {
+    refreshAllCoversBtn.addEventListener('click', async () => {
+      if (headerMenuDropdown && !headerMenuDropdown.classList.contains('hidden')) {
+        headerMenuDropdown.classList.add('hidden');
+        if (headerMenuBtn) headerMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+      const itemsWithCover = readings.filter((r) => r.coverUrl && /^https?:\/\//i.test(r.coverUrl));
+      for (const objUrl of coverBlobUrlMap.values()) {
+        try {
+          URL.revokeObjectURL(objUrl);
+        } catch {
+          // Ignore revoke errors
+        }
+      }
+      coverBlobUrlMap.clear();
+      if (typeof caches !== 'undefined') {
+        try {
+          await caches.delete(EXT_COVER_CACHE);
+        } catch {
+          // Ignore CacheStorage delete errors
+        }
+      }
+      const nonce = Date.now();
+      for (const item of itemsWithCover) {
+        if (item.id) coverRetryNonces.set(item.id, nonce);
+      }
+      renderList();
+      if (coverUrlInput && coverUrlInput.value.trim()) {
+        updateCoverPreview(coverUrlInput.value.trim(), true);
+      }
+      showToast(
+        itemsWithCover.length
+          ? `Cache limpo! Recarregando ${itemsWithCover.length} capa(s)...`
+          : 'Cache de capas limpo!'
+      );
+    });
+  }
+
   openFullTabBtn.addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?full=1') });
   });
@@ -1843,6 +2136,16 @@
       ? existingHistory
       : [];
 
+    const releaseDays = getReleaseDaysFromForm();
+    const releasePeriodicity = releasePeriodicityInput ? releasePeriodicityInput.value : '';
+    const parsedSiteRating = siteRatingInput ? parseFloat(String(siteRatingInput.value).replace(',', '.')) : NaN;
+    const siteRating =
+      Number.isFinite(parsedSiteRating) && parsedSiteRating > 0
+        ? Math.round(Math.min(10, Math.max(0, parsedSiteRating)) * 10) / 10
+        : Number(matchedExisting?.siteRating) > 0 && !siteRatingInput
+        ? Number(matchedExisting.siteRating)
+        : 0;
+
     const entryData = {
       id: existingId || generateId(),
       title,
@@ -1857,7 +2160,10 @@
       tags: tagsInput ? tagsInput.value.trim() : '',
       coverUrl: coverUrlInput.value.trim(),
       notes: notesInput.value.trim(),
-      releaseDay: releaseDayInput ? releaseDayInput.value : '',
+      releaseDay: releaseDays.length ? releaseDays[0] : '',
+      releaseDays,
+      releasePeriodicity,
+      siteRating,
       altUrls: getAltUrlsFromEditor(),
       rating: currentRating,
       isFavorite: Boolean(matchedExisting?.isFavorite),
@@ -2068,6 +2374,7 @@
     if (filterTodayOnly) count++;
     if (filterStalledOnly) count++;
     if (filterLetter) count++;
+    if (filterAuthor) count++;
     badge.textContent = String(count);
     badge.classList.toggle('hidden', count === 0);
   };
@@ -2094,11 +2401,11 @@
     const fGenre = genreFilter ? genreFilter.value : '';
     const sortMode = sortBy.value;
 
-    const todayStr = String(new Date().getDay());
     let filtered = readings.filter((item) => {
       if (filterFavoritesOnly && !item.isFavorite) return false;
-      if (filterTodayOnly && String(item.releaseDay ?? '') !== todayStr) return false;
+      if (filterTodayOnly && !isReleaseTodaySafe(item)) return false;
       if (filterStalledOnly && !globalThis.ReadingExtras?.isStalledReading?.(item, 30)) return false;
+      if (filterAuthor && normalizeText(item.author) !== normalizeText(filterAuthor)) return false;
       if (fType && item.type !== fType) return false;
       if (fStatus && item.status !== fStatus) return false;
       if (fSiteStatus && (item.siteStatus || '') !== fSiteStatus) return false;
@@ -2188,16 +2495,56 @@
 
       // Cover
       const coverDiv = document.createElement('div');
-      coverDiv.className = 'card-cover';
+      coverDiv.className = 'card-cover card-cover-wrap';
       if (item.coverUrl && /^https?:\/\//i.test(item.coverUrl)) {
+        const spinner = document.createElement('div');
+        spinner.className = 'cover-loading-spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        coverDiv.appendChild(spinner);
+
         const img = document.createElement('img');
         img.referrerPolicy = 'no-referrer';
-        img.src = item.coverUrl;
         img.alt = '';
         img.loading = 'lazy';
-        img.onerror = () => {
-          coverDiv.innerHTML = heroIcon('book', 24);
+        const removeSpinner = () => {
+          if (spinner.parentNode) spinner.remove();
         };
+        const showCoverRecoverFallback = () => {
+          removeSpinner();
+          coverDiv.innerHTML = heroIcon('book', 24);
+          const recoverBtn = document.createElement('button');
+          recoverBtn.type = 'button';
+          recoverBtn.className = 'cover-recover-btn';
+          recoverBtn.title = 'Recuperar capa';
+          recoverBtn.setAttribute('aria-label', `Recuperar capa de ${item.title || 'obra'}`);
+          recoverBtn.innerHTML = `${heroIcon('refresh', 13)}<span>Recuperar</span>`;
+          recoverBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openCoverRecoveryModal(item);
+          });
+          coverDiv.appendChild(recoverBtn);
+        };
+        img.onerror = showCoverRecoverFallback;
+        img.onload = () => {
+          removeSpinner();
+          if (img.src && !img.src.startsWith('blob:')) {
+            warmExtCoverCache(item.coverUrl, false);
+          }
+        };
+        const retryNonce = coverRetryNonces.get(item.id) || 0;
+        if (!retryNonce && coverBlobUrlMap.has(item.coverUrl)) {
+          img.src = coverBlobUrlMap.get(item.coverUrl);
+        } else {
+          resolveCachedExtCover(item.coverUrl, retryNonce > 0).then((resolved) => {
+            if (!coverDiv.contains(img)) return;
+            const finalSrc =
+              resolved && resolved.startsWith('blob:')
+                ? resolved
+                : appendCoverRetryNonce(item.coverUrl, retryNonce);
+            img.src = finalSrc;
+          });
+        }
         coverDiv.appendChild(img);
       } else {
         coverDiv.innerHTML = heroIcon('book', 24);
@@ -2252,6 +2599,20 @@
         });
       };
 
+      const siteLabel = getReadingSiteLabel(item);
+      if (siteLabel) {
+        const pubPill = document.createElement('span');
+        pubPill.className = 'pill pill-site';
+        pubPill.textContent = siteLabel;
+        makeFilterPill(pubPill, `Filtrar por site: ${siteLabel}`, () => {
+          if (searchInput) {
+            searchInput.value = searchInput.value.trim() === siteLabel ? '' : siteLabel;
+            renderList();
+          }
+        });
+        metaDiv.appendChild(pubPill);
+      }
+
       const typeVal = item.type || 'Mangá';
       const typePill = document.createElement('span');
       typePill.className = 'pill pill-type';
@@ -2296,27 +2657,6 @@
         metaDiv.appendChild(siteStatusPill);
       }
 
-      if (item.publisher) {
-        const pubPill = document.createElement('span');
-        pubPill.className = 'pill';
-        pubPill.textContent = item.publisher;
-        makeFilterPill(pubPill, `Filtrar por publicadora: ${item.publisher}`, () => {
-          if (searchInput) {
-            searchInput.value = searchInput.value.trim() === item.publisher ? '' : item.publisher;
-            renderList();
-          }
-        });
-        metaDiv.appendChild(pubPill);
-      }
-
-      if (item.rating > 0) {
-        const ratingPill = document.createElement('span');
-        ratingPill.className = 'pill pill-rating';
-        ratingPill.innerHTML = heroIcon('star', 11);
-        ratingPill.appendChild(document.createTextNode(` ${item.rating}`));
-        metaDiv.appendChild(ratingPill);
-      }
-
       for (const tag of parseTags(item.tags)) {
         const tagPill = document.createElement('span');
         tagPill.className = 'pill pill-tag';
@@ -2348,31 +2688,28 @@
         metaDiv.appendChild(genrePill);
       }
 
-      const dayStr = item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '';
-      if (dayStr !== '') {
-        const dayInfo = globalThis.ReadingExtras?.RELEASE_DAYS?.find((d) => d.value === dayStr);
-        if (dayInfo) {
-          const dayPill = document.createElement('span');
-          dayPill.className = 'pill pill-day';
-          dayPill.innerHTML = heroIcon('calendar', 11);
-          dayPill.appendChild(document.createTextNode(` ${dayInfo.short}`));
-          const isToday = dayStr === String(new Date().getDay());
-          makeFilterPill(
-            dayPill,
-            isToday ? `Lança: ${dayInfo.label} (clique para filtrar Hoje)` : `Lança: ${dayInfo.label} (clique para abrir Agenda)`,
-            () => {
-              if (isToday && filterTodayBtn) {
-                filterTodayOnly = !filterTodayOnly;
-                filterTodayBtn.classList.toggle('active', filterTodayOnly);
-                filterTodayBtn.setAttribute('aria-pressed', String(filterTodayOnly));
-                renderList();
-              } else if (typeof openScheduleModal === 'function') {
-                openScheduleModal();
-              }
+      const scheduleLabel = formatReleaseScheduleSafe(item);
+      if (scheduleLabel) {
+        const dayPill = document.createElement('span');
+        dayPill.className = 'pill pill-day';
+        dayPill.innerHTML = heroIcon('calendar', 11);
+        dayPill.appendChild(document.createTextNode(` ${scheduleLabel}`));
+        const isToday = isReleaseTodaySafe(item);
+        makeFilterPill(
+          dayPill,
+          isToday ? `Lança hoje: ${scheduleLabel} (clique para filtrar Hoje)` : `Lançamento: ${scheduleLabel} (clique para abrir Agenda)`,
+          () => {
+            if (isToday && filterTodayBtn) {
+              filterTodayOnly = !filterTodayOnly;
+              filterTodayBtn.classList.toggle('active', filterTodayOnly);
+              filterTodayBtn.setAttribute('aria-pressed', String(filterTodayOnly));
+              renderList();
+            } else if (typeof openScheduleModal === 'function') {
+              openScheduleModal();
             }
-          );
-          metaDiv.appendChild(dayPill);
-        }
+          }
+        );
+        metaDiv.appendChild(dayPill);
       }
 
       if (Array.isArray(item.altUrls) && item.altUrls.length > 0) {
@@ -2426,12 +2763,77 @@
       }
       bodyDiv.appendChild(metaDiv);
 
-      const remainingGenres = itemGenresList.slice(3).join(', ');
-      if (item.author || remainingGenres) {
+      const siteRatingVal = Number(item.siteRating);
+      const hasSiteRating = Number.isFinite(siteRatingVal) && siteRatingVal > 0;
+      const hasPersonalRating = Number(item.rating) > 0;
+      if (hasSiteRating || hasPersonalRating) {
+        const ratingsRow = document.createElement('div');
+        ratingsRow.className = 'card-ratings';
+        if (hasSiteRating) {
+          const siteRatingSpan = document.createElement('span');
+          siteRatingSpan.className = 'card-site-rating';
+          const formattedSiteRating = Number.isInteger(siteRatingVal)
+            ? String(siteRatingVal)
+            : siteRatingVal.toFixed(1).replace(/\.0$/, '');
+          siteRatingSpan.textContent = `Avaliação do site: ${formattedSiteRating} ★`;
+          ratingsRow.appendChild(siteRatingSpan);
+        }
+        if (hasPersonalRating) {
+          const ratingPill = document.createElement('span');
+          ratingPill.className = 'pill pill-rating';
+          ratingPill.innerHTML = heroIcon('star', 11);
+          ratingPill.appendChild(document.createTextNode(` ${item.rating}`));
+          ratingsRow.appendChild(ratingPill);
+        }
+        bodyDiv.appendChild(ratingsRow);
+      }
+
+      const remainingGenresList = itemGenresList.slice(3);
+      if (item.author || remainingGenresList.length > 0) {
         const subDiv = document.createElement('div');
         subDiv.className = 'card-sub';
-        subDiv.textContent = [item.author, remainingGenres].filter(Boolean).join(' • ');
         subDiv.title = [item.author, item.genres].filter(Boolean).join(' • ');
+
+        if (item.author) {
+          const authorBtn = document.createElement('button');
+          authorBtn.type = 'button';
+          authorBtn.className = `card-sub-link${normalizeText(filterAuthor) === normalizeText(item.author) ? ' is-active' : ''}`;
+          authorBtn.textContent = item.author;
+          authorBtn.title = `Filtrar por autor: ${item.author}`;
+          authorBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            filterAuthor = normalizeText(filterAuthor) === normalizeText(item.author) ? '' : item.author;
+            renderList();
+          });
+          subDiv.appendChild(authorBtn);
+        }
+
+        if (item.author && remainingGenresList.length > 0) {
+          subDiv.appendChild(document.createTextNode(' • '));
+        }
+
+        remainingGenresList.forEach((genre, idx) => {
+          if (idx > 0) subDiv.appendChild(document.createTextNode(', '));
+          const genreBtn = document.createElement('button');
+          genreBtn.type = 'button';
+          const isGenreActive = genreFilter && genreFilter.value.toLowerCase() === genre.toLowerCase();
+          genreBtn.className = `card-sub-link${isGenreActive ? ' is-active' : ''}`;
+          genreBtn.textContent = genre;
+          genreBtn.title = `Filtrar por gênero: ${genre}`;
+          genreBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (genreFilter) {
+              const matchOpt = Array.from(genreFilter.options).find(
+                (o) => o.value.toLowerCase() === genre.toLowerCase()
+              );
+              const targetVal = matchOpt ? matchOpt.value : genre;
+              genreFilter.value = genreFilter.value.toLowerCase() === targetVal.toLowerCase() ? '' : targetVal;
+              renderList();
+            }
+          });
+          subDiv.appendChild(genreBtn);
+        });
+
         bodyDiv.appendChild(subDiv);
       }
 
@@ -2699,6 +3101,7 @@
         filterStalledBtn.setAttribute('aria-pressed', 'false');
       }
       filterLetter = '';
+      filterAuthor = '';
       updateLetterFilterBar();
       renderList();
     });
@@ -2910,8 +3313,73 @@
 
   const renderStatsPanel = () => {
     if (!statsPanel || !globalThis.ReadingExtras?.computeStats) return;
-    const stats = globalThis.ReadingExtras.computeStats(readings);
+
+    const siteOptions = Array.from(
+      new Set(readings.map((r) => getReadingSiteLabel(r)).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const typeOptions = Array.from(
+      new Set(readings.map((r) => String(r.type || 'Mangá').trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const genreOptions = Array.from(
+      new Set(readings.flatMap((r) => parseTags(r.genres)))
+    ).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    if (statsFilterSite && !siteOptions.includes(statsFilterSite)) statsFilterSite = '';
+    if (statsFilterType && !typeOptions.includes(statsFilterType)) statsFilterType = '';
+    if (statsFilterGenre && !genreOptions.some((g) => g.toLowerCase() === statsFilterGenre.toLowerCase())) {
+      statsFilterGenre = '';
+    }
+
+    const filteredReadings = readings.filter((item) => {
+      if (statsFilterSite && getReadingSiteLabel(item) !== statsFilterSite) return false;
+      if (statsFilterType && (item.type || 'Mangá') !== statsFilterType) return false;
+      if (statsFilterGenre) {
+        const itemGenres = parseTags(item.genres).map((g) => g.toLowerCase());
+        if (!itemGenres.includes(statsFilterGenre.toLowerCase())) return false;
+      }
+      return true;
+    });
+
+    const stats = globalThis.ReadingExtras.computeStats(filteredReadings);
     statsPanel.innerHTML = '';
+
+    const filtersRow = document.createElement('div');
+    filtersRow.className = 'stats-filters';
+
+    const buildStatsSelect = (id, ariaLabel, allLabel, options, currentVal, onChange) => {
+      const sel = document.createElement('select');
+      sel.id = id;
+      sel.setAttribute('aria-label', ariaLabel);
+      const defOpt = document.createElement('option');
+      defOpt.value = '';
+      defOpt.textContent = allLabel;
+      sel.appendChild(defOpt);
+      for (const optVal of options) {
+        const opt = document.createElement('option');
+        opt.value = optVal;
+        opt.textContent = optVal;
+        sel.appendChild(opt);
+      }
+      sel.value = currentVal;
+      sel.addEventListener('change', () => {
+        onChange(sel.value);
+        renderStatsPanel();
+      });
+      return sel;
+    };
+
+    filtersRow.append(
+      buildStatsSelect('statsSiteFilter', 'Filtrar resumo por site', 'Todos os sites', siteOptions, statsFilterSite, (v) => {
+        statsFilterSite = v;
+      }),
+      buildStatsSelect('statsTypeFilter', 'Filtrar resumo por tipo', 'Todos os tipos', typeOptions, statsFilterType, (v) => {
+        statsFilterType = v;
+      }),
+      buildStatsSelect('statsGenreFilter', 'Filtrar resumo por gênero', 'Todos os gêneros', genreOptions, statsFilterGenre, (v) => {
+        statsFilterGenre = v;
+      })
+    );
+    statsPanel.appendChild(filtersRow);
 
     const grid = document.createElement('div');
     grid.className = 'stats-grid';
@@ -3017,6 +3485,45 @@
 
     addGroup('Por Status', stats.byStatus);
     addGroup('Por Tipo', stats.byType);
+
+    const byGenreMap = stats.byGenre && Object.keys(stats.byGenre).length
+      ? stats.byGenre
+      : (() => {
+          const map = {};
+          for (const item of filteredReadings) {
+            const chapRaw = parseFloat(String(item.chapter || '0').replace(',', '.'));
+            const chapCount = !Number.isNaN(chapRaw) && chapRaw > 0 ? Math.ceil(chapRaw) : 0;
+            for (const g of parseTags(item.genres)) {
+              if (!map[g]) map[g] = { count: 0, chapters: 0 };
+              map[g].count += 1;
+              map[g].chapters += chapCount;
+            }
+          }
+          return map;
+        })();
+
+    const genreEntries = Object.entries(byGenreMap).sort((a, b) => {
+      const ca = typeof a[1] === 'object' ? a[1].count : Number(a[1]) || 0;
+      const cb = typeof b[1] === 'object' ? b[1].count : Number(b[1]) || 0;
+      return cb - ca || a[0].localeCompare(b[0], 'pt-BR');
+    });
+    if (genreEntries.length) {
+      const heading = document.createElement('div');
+      heading.className = 'stat-bar-section-title';
+      heading.textContent = 'Por Gênero';
+      const pills = document.createElement('div');
+      pills.className = 'stat-pills';
+      for (const [genreName, info] of genreEntries) {
+        const count = typeof info === 'object' ? info.count : Number(info) || 0;
+        const chapters = typeof info === 'object' ? info.chapters : 0;
+        const pill = document.createElement('span');
+        pill.className = 'stat-pill stats-pill-genre';
+        pill.textContent = `${genreName}: ${count} ${count === 1 ? 'obra' : 'obras'} (${chapters} caps)`;
+        pills.appendChild(pill);
+      }
+      bars.append(heading, pills);
+    }
+
     statsPanel.appendChild(bars);
 
     if (globalThis.ReadingExtras?.generateSummaryCardDataUrl) {
@@ -3628,9 +4135,15 @@
 
     const grouped = new Map(days.map((d) => [String(d.value), []]));
     for (const item of readings) {
-      const dayKey = item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay).trim() : '';
-      if (grouped.has(dayKey)) {
-        grouped.get(dayKey).push(item);
+      const itemDays = Array.isArray(item.releaseDays) && item.releaseDays.length
+        ? item.releaseDays.map((d) => String(d).trim())
+        : item.releaseDay !== undefined && item.releaseDay !== null && String(item.releaseDay).trim() !== ''
+        ? [String(item.releaseDay).trim()]
+        : [];
+      for (const dayKey of itemDays) {
+        if (grouped.has(dayKey)) {
+          grouped.get(dayKey).push(item);
+        }
       }
     }
 
@@ -3689,7 +4202,8 @@
           const meta = document.createElement('span');
           meta.className = 'schedule-item-meta';
           const chapText = item.chapter ? `Cap. ${item.chapter}` : 'Cap. —';
-          meta.textContent = `${chapText} • ${item.status || 'Lendo'}`;
+          const schedExtra = formatReleaseScheduleSafe(item);
+          meta.textContent = [chapText, item.status || 'Lendo', schedExtra].filter(Boolean).join(' • ');
 
           if (item.latestChapter) {
             const newBadge = document.createElement('span');
@@ -3938,6 +4452,80 @@
   if (notificationsModal) {
     notificationsModal.addEventListener('click', (e) => {
       if (e.target === notificationsModal) closeNotificationsModal();
+    });
+  }
+
+  // Cover Recovery Modal
+  const openCoverRecoveryModal = (item) => {
+    if (!coverRecoveryModal || !item) return;
+    activeCoverRecoveryId = item.id;
+    if (coverRecoveryTitle) coverRecoveryTitle.textContent = item.title || 'Obra sem título';
+    if (coverRecoveryUrlInput) coverRecoveryUrlInput.value = item.coverUrl || '';
+    coverRecoveryModal.classList.remove('hidden');
+  };
+
+  const closeCoverRecoveryModal = () => {
+    if (coverRecoveryModal) coverRecoveryModal.classList.add('hidden');
+    activeCoverRecoveryId = null;
+  };
+
+  if (closeCoverRecoveryModalBtn) {
+    closeCoverRecoveryModalBtn.addEventListener('click', closeCoverRecoveryModal);
+  }
+  if (coverRecoveryModal) {
+    coverRecoveryModal.addEventListener('click', (e) => {
+      if (e.target === coverRecoveryModal) closeCoverRecoveryModal();
+    });
+  }
+  if (coverRecoveryRetryBtn) {
+    coverRecoveryRetryBtn.addEventListener('click', async () => {
+      const item = readings.find((r) => r.id === activeCoverRecoveryId);
+      if (!item) {
+        closeCoverRecoveryModal();
+        return;
+      }
+      if (item.coverUrl) {
+        await invalidateExtCoverCache(item.coverUrl);
+      }
+      coverRetryNonces.set(item.id, (coverRetryNonces.get(item.id) || 0) + 1);
+      closeCoverRecoveryModal();
+      renderList();
+      showToast('Recarregando imagem da capa...');
+    });
+  }
+  if (coverRecoverySaveBtn) {
+    coverRecoverySaveBtn.addEventListener('click', async () => {
+      const item = readings.find((r) => r.id === activeCoverRecoveryId);
+      if (!item) {
+        closeCoverRecoveryModal();
+        return;
+      }
+      const newUrl = coverRecoveryUrlInput ? coverRecoveryUrlInput.value.trim() : '';
+      if (!newUrl || !/^https?:\/\//i.test(newUrl)) {
+        showToast('Informe uma URL de imagem válida (http/https).');
+        return;
+      }
+      if (item.coverUrl) {
+        await invalidateExtCoverCache(item.coverUrl);
+      }
+      await invalidateExtCoverCache(newUrl);
+      item.coverUrl = newUrl;
+      item.updatedAt = Date.now();
+      coverRetryNonces.delete(item.id);
+      await saveReadings();
+      syncCloudAction(
+        () => window.SupabaseSync.upsertReading(item),
+        'popup:coverRecovery',
+        'readings',
+        { type: 'upsert', id: item.id, item }
+      );
+      if (entryIdInput && entryIdInput.value === item.id && coverUrlInput) {
+        coverUrlInput.value = newUrl;
+        updateCoverPreview(newUrl);
+      }
+      closeCoverRecoveryModal();
+      renderList();
+      showToast('Nova capa salva!');
     });
   }
   if (markAllNotifsReadBtn) {
@@ -4436,6 +5024,9 @@
         notes: String(item.notes || ''),
         releaseDay:
           item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '',
+        releaseDays: Array.isArray(item.releaseDays) ? item.releaseDays.map((d) => String(d)) : [],
+        releasePeriodicity: String(item.releasePeriodicity || ''),
+        siteRating: Number(item.siteRating) > 0 ? Number(item.siteRating) : 0,
         altUrls: Array.isArray(item.altUrls) ? item.altUrls : [],
         rating: Math.max(0, Math.min(5, Number(item.rating) || 0)),
         isFavorite: existing ? Boolean(existing.isFavorite) : Boolean(item.isFavorite),
@@ -4675,44 +5266,55 @@
 
   // Init
   const init = async () => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('full') === '1') {
-      document.body.classList.add('full-page');
-      openFullTabBtn.classList.add('hidden');
-      switchTab('list');
-    }
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('full') === '1') {
+        document.body.classList.add('full-page');
+        openFullTabBtn.classList.add('hidden');
+        switchTab('list');
+      }
 
-    await initTheme();
+      await initTheme();
 
-    let isLockedOnStartup = false;
-    if (globalThis.SecuritySync?.getPinConfig) {
-      const pinCfg = await globalThis.SecuritySync.getPinConfig();
-      if (pinCfg.enabled) {
-        if (lockNowBtn) lockNowBtn.classList.remove('hidden');
-        if (!globalThis.SecuritySync.isSessionUnlocked()) {
-          isLockedOnStartup = true;
-          showPinOverlay();
+      let isLockedOnStartup = false;
+      if (globalThis.SecuritySync?.getPinConfig) {
+        const pinCfg = await globalThis.SecuritySync.getPinConfig();
+        if (pinCfg.enabled) {
+          if (lockNowBtn) lockNowBtn.classList.remove('hidden');
+          if (!globalThis.SecuritySync.isSessionUnlocked()) {
+            isLockedOnStartup = true;
+            showPinOverlay();
+          }
         }
       }
-    }
 
-    await loadReadings();
-    await loadNotifications();
-    if (globalThis.ReadingExtras?.maybeDailyBackup) {
-      globalThis.ReadingExtras.maybeDailyBackup(readings);
-    }
-    await renderEngines();
-    await renderSearchHistory();
-    await updateSyncUI();
-    await refreshOfflineQueueBadge();
-    if (!isLockedOnStartup) {
-      flushOfflineQueue(false);
-    }
-    if (syncPrefs.syncOnStartup) {
-      runCloudSync(true);
-    }
-    if (params.get('full') !== '1') {
-      await extractFromActiveTab();
+      await loadReadings();
+      await loadNotifications();
+      if (globalThis.ReadingExtras?.maybeDailyBackup) {
+        globalThis.ReadingExtras.maybeDailyBackup(readings);
+      }
+      await Promise.all(
+        readings
+          .slice(0, 12)
+          .filter((r) => r.coverUrl && /^https?:\/\//i.test(r.coverUrl))
+          .map((r) => resolveCachedExtCover(r.coverUrl, false))
+      );
+      renderList();
+      await renderEngines();
+      await renderSearchHistory();
+      await updateSyncUI();
+      await refreshOfflineQueueBadge();
+      if (!isLockedOnStartup) {
+        flushOfflineQueue(false);
+      }
+      if (syncPrefs.syncOnStartup) {
+        runCloudSync(true);
+      }
+      if (params.get('full') !== '1') {
+        await extractFromActiveTab();
+      }
+    } finally {
+      hideExtLoadingOverlay();
     }
   };
 
@@ -4755,6 +5357,10 @@
       }
       if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
         closeNotificationsModal();
+        return;
+      }
+      if (coverRecoveryModal && !coverRecoveryModal.classList.contains('hidden')) {
+        closeCoverRecoveryModal();
         return;
       }
       const settingsPanel = $('tab-settings');

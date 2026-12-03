@@ -1,4 +1,5 @@
-const CACHE_NAME = 'leituras-hq-pwa-v43';
+const CACHE_NAME = 'leituras-hq-pwa-v45';
+const IMAGE_CACHE_NAME = 'leituras-hq-pwa-images-v1';
 const ASSETS = [
   './',
   './index.html',
@@ -27,7 +28,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((k) => k !== CACHE_NAME && k !== IMAGE_CACHE_NAME)
+          .map((k) => caches.delete(k))
+      )
     )
   );
   self.clients.claim();
@@ -36,7 +41,44 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+
+  const isImageRequest =
+    event.request.destination === 'image' ||
+    /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(url.pathname + url.search) ||
+    url.hostname === 'wsrv.nl' ||
+    url.hostname.endsWith('.wsrv.nl');
+
+  if (url.origin !== self.location.origin) {
+    if (!isImageRequest) return;
+    const bypassCache = url.searchParams.has('_r') || url.searchParams.get('refresh') === '1';
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(IMAGE_CACHE_NAME);
+        if (!bypassCache) {
+          const cached = await cache.match(event.request);
+          if (cached) return cached;
+        }
+        try {
+          const res = await fetch(event.request);
+          if (res && (res.ok || res.type === 'opaque')) {
+            cache.put(event.request, res.clone());
+            if (bypassCache) {
+              const cleanUrl = new URL(event.request.url);
+              cleanUrl.searchParams.delete('_r');
+              cleanUrl.searchParams.delete('refresh');
+              cache.put(cleanUrl.toString(), res.clone());
+            }
+          }
+          return res;
+        } catch (err) {
+          const fallback = await cache.match(event.request);
+          if (fallback) return fallback;
+          throw err;
+        }
+      })()
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(event.request)

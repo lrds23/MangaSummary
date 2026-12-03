@@ -15,17 +15,28 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { LAYOUT_PRESETS, PALETTES, READING_STATUSES, READING_TYPES, RELEASE_DAYS, SITE_STATUSES } from '../config';
+import {
+  LAYOUT_PRESETS,
+  PALETTES,
+  READING_STATUSES,
+  READING_TYPES,
+  RELEASE_DAYS,
+  RELEASE_SPECIAL_SCHEDULES,
+  SITE_STATUSES,
+} from '../config';
 import { invalidateCoverCache } from '../imageCache';
 import { clearAppLogs, getAppLogsText, loadAppLogs } from '../logger';
 import { getOAuthRedirectUri } from '../supabase';
 import {
   computeStats,
   fetchMetadataByTitle,
+  formatReleaseSchedule,
   incrementChapterString,
   normalizeCoverUrl,
   normalizeText,
   parseChapterNum,
+  parseReleaseSchedule,
+  parseTags,
 } from '../helpers';
 import type {
   AppNotification,
@@ -130,6 +141,7 @@ export interface ReadingFormData {
   coverUrl: string;
   releaseDay: string;
   rating: number;
+  siteRating: number;
   notes: string;
   relatedIds: string[];
 }
@@ -141,6 +153,7 @@ export interface ReadingFormModalProps {
   editing?: Reading | null;
   allReadings: Reading[];
   colors: ThemeColors;
+  isWide?: boolean;
 }
 
 export function ReadingFormModal({
@@ -150,6 +163,7 @@ export function ReadingFormModal({
   editing,
   allReadings,
   colors,
+  isWide = false,
 }: ReadingFormModalProps) {
   const [title, setTitle] = useState('');
   const [chapter, setChapter] = useState('0');
@@ -167,6 +181,7 @@ export function ReadingFormModal({
   const [isRefreshingCover, setIsRefreshingCover] = useState(false);
   const [releaseDay, setReleaseDay] = useState('');
   const [rating, setRating] = useState(0);
+  const [siteRating, setSiteRating] = useState('');
   const [notes, setNotes] = useState('');
   const [relatedIds, setRelatedIds] = useState<string[]>([]);
   const [relatedQuery, setRelatedQuery] = useState('');
@@ -191,6 +206,7 @@ export function ReadingFormModal({
       setCoverUrl(editing.coverUrl || '');
       setReleaseDay(editing.releaseDay ?? '');
       setRating(Number(editing.rating) || 0);
+      setSiteRating(editing.siteRating > 0 ? String(editing.siteRating) : '');
       setNotes(editing.notes || '');
       setRelatedIds(Array.isArray(editing.relatedIds) ? editing.relatedIds : []);
     } else {
@@ -208,6 +224,7 @@ export function ReadingFormModal({
       setCoverUrl('');
       setReleaseDay('');
       setRating(0);
+      setSiteRating('');
       setNotes('');
       setRelatedIds([]);
     }
@@ -268,6 +285,10 @@ export function ReadingFormModal({
         setSiteStatus(meta.siteStatus);
         filledCount++;
       }
+      if (!siteRating.trim() && meta.siteRating && meta.siteRating > 0) {
+        setSiteRating(String(meta.siteRating));
+        filledCount++;
+      }
       setMetaMessage(
         filledCount > 0
           ? `Preenchido(s) ${filledCount} campo(s) vazio(s) via ${meta.publisher || 'busca'}.`
@@ -298,6 +319,7 @@ export function ReadingFormModal({
       setError('O título é obrigatório.');
       return;
     }
+    const parsedSiteRating = parseFloat(siteRating.replace(',', '.'));
     onSave({
       title: title.trim(),
       chapter: chapter.trim() || '0',
@@ -312,6 +334,7 @@ export function ReadingFormModal({
       coverUrl: coverUrl.trim(),
       releaseDay,
       rating,
+      siteRating: Number.isFinite(parsedSiteRating) && parsedSiteRating > 0 ? parsedSiteRating : 0,
       notes: notes.trim(),
       relatedIds,
     });
@@ -515,6 +538,14 @@ export function ReadingFormModal({
 
         <Text style={[styles.label, { color: colors.textMuted }]}>URL da Capa</Text>
         <View style={styles.coverRow}>
+          {isWide && coverUrl.trim() ? (
+            <Image
+              key={`cover-preview-left-${coverPreviewNonce}`}
+              source={{ uri: normalizeCoverUrl(coverUrl) || coverUrl.trim() }}
+              style={[styles.coverPreview, { borderColor: colors.border }]}
+              resizeMode="cover"
+            />
+          ) : null}
           <TextInput
             value={coverUrl}
             onChangeText={setCoverUrl}
@@ -524,7 +555,7 @@ export function ReadingFormModal({
             keyboardType="url"
             style={[...inputStyle, styles.flex1, styles.coverInput]}
           />
-          {coverUrl.trim() ? (
+          {!isWide && coverUrl.trim() ? (
             <Image
               key={`cover-preview-${coverPreviewNonce}`}
               source={{ uri: normalizeCoverUrl(coverUrl) || coverUrl.trim() }}
@@ -534,6 +565,7 @@ export function ReadingFormModal({
           ) : null}
           <TouchableOpacity
             disabled={!coverUrl.trim() || isRefreshingCover}
+            accessibilityLabel="Atualizar capa"
             onPress={async () => {
               const normalized = normalizeCoverUrl(coverUrl);
               if (!normalized || isRefreshingCover) return;
@@ -552,6 +584,7 @@ export function ReadingFormModal({
             }}
             style={[
               styles.coverRefreshBtn,
+              !isWide && styles.coverRefreshBtnIconOnly,
               {
                 borderColor: colors.border,
                 backgroundColor: colors.surfaceAlt,
@@ -564,7 +597,9 @@ export function ReadingFormModal({
             ) : (
               <AppIcon name="refresh" size={14} color={colors.accent} />
             )}
-            <Text style={[styles.coverRefreshText, { color: colors.text }]}>Atualizar capa</Text>
+            {isWide ? (
+              <Text style={[styles.coverRefreshText, { color: colors.text }]}>Atualizar capa</Text>
+            ) : null}
           </TouchableOpacity>
         </View>
 
@@ -610,52 +645,98 @@ export function ReadingFormModal({
         />
 
         <Text style={[styles.label, { color: colors.textMuted }]}>Dia de Lançamento</Text>
-        <View style={styles.chipsWrap}>
-          <TouchableOpacity
-            onPress={() => setReleaseDay('')}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: releaseDay === '' ? colors.accent : colors.surfaceAlt,
-                borderColor: releaseDay === '' ? colors.accent : colors.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.chipText,
-                { color: releaseDay === '' ? colors.accentText : colors.text },
-              ]}
-            >
-              Nenhum
-            </Text>
-          </TouchableOpacity>
-          {RELEASE_DAYS.map((d) => {
-            const active = releaseDay === d.value;
-            return (
+        {(() => {
+          const { days: selectedDays, special: selectedSpecial } = parseReleaseSchedule(releaseDay);
+          const hasSelection = selectedDays.length > 0 || Boolean(selectedSpecial);
+          return (
+            <View style={styles.chipsWrap}>
               <TouchableOpacity
-                key={d.value}
-                onPress={() => setReleaseDay(d.value)}
+                onPress={() => setReleaseDay('')}
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                    borderColor: active ? colors.accent : colors.border,
+                    backgroundColor: !hasSelection ? colors.accent : colors.surfaceAlt,
+                    borderColor: !hasSelection ? colors.accent : colors.border,
                   },
                 ]}
               >
                 <Text
                   style={[
                     styles.chipText,
-                    { color: active ? colors.accentText : colors.text },
+                    { color: !hasSelection ? colors.accentText : colors.text },
                   ]}
                 >
-                  {d.short}
+                  Nenhum
                 </Text>
               </TouchableOpacity>
-            );
-          })}
-        </View>
+              {RELEASE_DAYS.map((d) => {
+                const active = selectedDays.includes(d.value);
+                return (
+                  <TouchableOpacity
+                    key={d.value}
+                    onPress={() => {
+                      const nextDays = active
+                        ? selectedDays.filter((item) => item !== d.value)
+                        : [...selectedDays, d.value].sort((a, b) => Number(a) - Number(b));
+                      setReleaseDay(nextDays.join(','));
+                    }}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                        borderColor: active ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.accentText : colors.text },
+                      ]}
+                    >
+                      {d.short}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+              {RELEASE_SPECIAL_SCHEDULES.map((sched) => {
+                const active = selectedSpecial === sched.value;
+                return (
+                  <TouchableOpacity
+                    key={sched.value}
+                    onPress={() => setReleaseDay(active ? '' : sched.value)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                        borderColor: active ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.accentText : colors.text },
+                      ]}
+                    >
+                      {sched.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          );
+        })()}
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Avaliação do site</Text>
+        <TextInput
+          value={siteRating}
+          onChangeText={setSiteRating}
+          placeholder="Ex: 8.5 (0 a 10)"
+          placeholderTextColor={colors.textMuted}
+          keyboardType="decimal-pad"
+          style={inputStyle}
+        />
 
         <Text style={[styles.label, { color: colors.textMuted }]}>Avaliação</Text>
         <View style={styles.starsRow}>
@@ -697,6 +778,9 @@ export function ReadingFormModal({
           <>
             <Text style={[styles.label, { color: colors.textMuted }]}>
               Leituras Relacionadas ({relatedIds.length})
+            </Text>
+            <Text style={[styles.helperText, { color: colors.textMuted, marginBottom: 6 }]}>
+              Vincule continuações, prequels ou spin-offs para navegar entre obras relacionadas diretamente pelo card.
             </Text>
             <TextInput
               value={relatedQuery}
@@ -941,14 +1025,21 @@ export function ScheduleModal({
 }: ScheduleModalProps) {
   const todayValue = String(new Date().getDay());
 
-  const grouped = useMemo(() => {
-    const map: Record<string, Reading[]> = {};
-    for (const d of RELEASE_DAYS) map[d.value] = [];
+  const { groupedDays, groupedSpecial } = useMemo(() => {
+    const daysMap: Record<string, Reading[]> = {};
+    const specialMap: Record<string, Reading[]> = {};
+    for (const d of RELEASE_DAYS) daysMap[d.value] = [];
+    for (const s of RELEASE_SPECIAL_SCHEDULES) specialMap[s.value] = [];
     for (const r of readings) {
-      const day = String(r.releaseDay ?? '');
-      if (map[day]) map[day].push(r);
+      const { days, special } = parseReleaseSchedule(r.releaseDay);
+      for (const d of days) {
+        if (daysMap[d]) daysMap[d].push(r);
+      }
+      if (special && specialMap[special]) {
+        specialMap[special].push(r);
+      }
     }
-    return map;
+    return { groupedDays: daysMap, groupedSpecial: specialMap };
   }, [readings]);
 
   return (
@@ -956,7 +1047,7 @@ export function ScheduleModal({
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
         {RELEASE_DAYS.map((day) => {
           const isToday = day.value === todayValue;
-          const items = grouped[day.value] || [];
+          const items = groupedDays[day.value] || [];
           return (
             <View
               key={day.value}
@@ -988,24 +1079,72 @@ export function ScheduleModal({
                   Sem lançamentos agendados
                 </Text>
               ) : (
-                items.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    onPress={() => onSelectReading(item)}
-                    style={[
-                      styles.scheduleItem,
-                      { backgroundColor: colors.surface, borderColor: colors.border },
-                    ]}
-                  >
-                    <Text style={[styles.scheduleTitle, { color: colors.text }]} numberOfLines={1}>
-                      {item.title}
-                    </Text>
-                    <Text style={[styles.scheduleMeta, { color: colors.textMuted }]}>
-                      Cap. {item.chapter || '0'} · {item.status || 'Lendo'}
-                    </Text>
-                  </TouchableOpacity>
-                ))
+                items.map((item) => {
+                  const schedLabel = formatReleaseSchedule(item.releaseDay);
+                  return (
+                    <TouchableOpacity
+                      key={`${day.value}-${item.id}`}
+                      onPress={() => onSelectReading(item)}
+                      style={[
+                        styles.scheduleItem,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <Text style={[styles.scheduleTitle, { color: colors.text }]} numberOfLines={1}>
+                        {item.title}
+                      </Text>
+                      <Text style={[styles.scheduleMeta, { color: colors.textMuted }]}>
+                        Cap. {item.chapter || '0'} · {item.status || 'Lendo'}
+                        {schedLabel ? ` · ${schedLabel}` : ''}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
               )}
+            </View>
+          );
+        })}
+
+        {RELEASE_SPECIAL_SCHEDULES.map((sched) => {
+          const items = groupedSpecial[sched.value] || [];
+          if (items.length === 0) return null;
+          return (
+            <View
+              key={sched.value}
+              style={[
+                styles.daySection,
+                {
+                  backgroundColor: colors.surfaceAlt,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View style={styles.dayHeader}>
+                <Text style={[styles.dayTitle, { color: colors.text }]}>
+                  {sched.label}
+                </Text>
+                <Text style={[styles.dayCount, { color: colors.textMuted }]}>
+                  {items.length}
+                </Text>
+              </View>
+
+              {items.map((item) => (
+                <TouchableOpacity
+                  key={`${sched.value}-${item.id}`}
+                  onPress={() => onSelectReading(item)}
+                  style={[
+                    styles.scheduleItem,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={[styles.scheduleTitle, { color: colors.text }]} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.scheduleMeta, { color: colors.textMuted }]}>
+                    Cap. {item.chapter || '0'} · {item.status || 'Lendo'} · {formatReleaseSchedule(item.releaseDay)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
           );
         })}
@@ -1026,7 +1165,54 @@ export interface StatsModalProps {
 }
 
 export function StatsModal({ visible, onClose, readings, colors }: StatsModalProps) {
-  const stats = useMemo(() => computeStats(readings), [readings]);
+  const [filterSite, setFilterSite] = useState('');
+  const [filterType, setFilterType] = useState('');
+  const [filterGenre, setFilterGenre] = useState('');
+
+  const { availableSites, availableTypes, availableGenres } = useMemo(() => {
+    const sitesMap = new Map<string, string>();
+    const typesSet = new Set<string>();
+    const genresMap = new Map<string, string>();
+
+    for (const r of readings) {
+      const pub = String(r.publisher || '').trim();
+      let siteName = pub;
+      if (!siteName && r.url) {
+        try {
+          siteName = new URL(r.url).hostname.replace(/^www\./i, '');
+        } catch {
+          siteName = '';
+        }
+      }
+      if (siteName && !sitesMap.has(siteName.toLowerCase())) {
+        sitesMap.set(siteName.toLowerCase(), siteName);
+      }
+
+      typesSet.add(r.type || 'Mangá');
+
+      for (const g of parseTags(r.genres)) {
+        if (!genresMap.has(g.toLowerCase())) {
+          genresMap.set(g.toLowerCase(), g);
+        }
+      }
+    }
+
+    return {
+      availableSites: Array.from(sitesMap.values()).sort((a, b) => a.localeCompare(b)),
+      availableTypes: Array.from(typesSet).sort((a, b) => a.localeCompare(b)),
+      availableGenres: Array.from(genresMap.values()).sort((a, b) => a.localeCompare(b)),
+    };
+  }, [readings]);
+
+  const stats = useMemo(
+    () =>
+      computeStats(readings, {
+        site: filterSite || undefined,
+        type: filterType || undefined,
+        genre: filterGenre || undefined,
+      }),
+    [readings, filterSite, filterType, filterGenre]
+  );
   const maxDaily = useMemo(
     () => Math.max(1, ...stats.dailyActivity.map((d) => d.count)),
     [stats.dailyActivity]
@@ -1034,10 +1220,85 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
 
   const statusEntries = Object.entries(stats.byStatus).sort((a, b) => b[1] - a[1]);
   const typeEntries = Object.entries(stats.byType).sort((a, b) => b[1] - a[1]);
+  const genreEntries = Object.entries(stats.byGenre || {}).sort(
+    (a, b) => b[1].count - a[1].count || b[1].chapters - a[1].chapters
+  );
+
+  const renderFilterRow = (
+    label: string,
+    options: string[],
+    selectedValue: string,
+    onSelect: (val: string) => void
+  ) => {
+    if (options.length === 0) return null;
+    return (
+      <View style={styles.statsFilterGroup}>
+        <Text style={[styles.statsFilterLabel, { color: colors.textMuted }]}>{label}</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.statsFilterChips}
+        >
+          <TouchableOpacity
+            onPress={() => onSelect('')}
+            style={[
+              styles.chip,
+              {
+                backgroundColor: selectedValue === '' ? colors.accent : colors.surfaceAlt,
+                borderColor: selectedValue === '' ? colors.accent : colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.chipText,
+                { color: selectedValue === '' ? colors.accentText : colors.text },
+              ]}
+            >
+              Todos
+            </Text>
+          </TouchableOpacity>
+          {options.map((opt) => {
+            const active = selectedValue.toLowerCase() === opt.toLowerCase();
+            return (
+              <TouchableOpacity
+                key={opt}
+                onPress={() => onSelect(active ? '' : opt)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                    borderColor: active ? colors.accent : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: active ? colors.accentText : colors.text },
+                  ]}
+                >
+                  {opt}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+    );
+  };
 
   return (
     <ModalShell visible={visible} onClose={onClose} title="Estatísticas" colors={colors}>
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        {(availableSites.length > 0 || availableTypes.length > 0 || availableGenres.length > 0) ? (
+          <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+            {renderFilterRow('Site', availableSites, filterSite, setFilterSite)}
+            {renderFilterRow('Tipo', availableTypes, filterType, setFilterType)}
+            {renderFilterRow('Gênero', availableGenres, filterGenre, setFilterGenre)}
+          </View>
+        ) : null}
+
         <View style={styles.kpiGrid}>
           <View style={[styles.kpiCard, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
             <Text style={[styles.kpiValue, { color: colors.accent }]}>{stats.total}</Text>
@@ -1146,6 +1407,35 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
                       style={[
                         styles.progressFill,
                         { width: `${pct}%`, backgroundColor: colors.success },
+                      ]}
+                    />
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Por Gênero</Text>
+          {genreEntries.length === 0 ? (
+            <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>Sem dados</Text>
+          ) : (
+            genreEntries.map(([name, info]) => {
+              const pct = stats.total > 0 ? Math.min(100, Math.round((info.count / stats.total) * 100)) : 0;
+              return (
+                <View key={name} style={styles.breakdownRow}>
+                  <View style={styles.breakdownHeader}>
+                    <Text style={[styles.breakdownName, { color: colors.text }]}>{name}</Text>
+                    <Text style={[styles.breakdownCount, { color: colors.textMuted }]}>
+                      {info.count} obras • {info.chapters} caps
+                    </Text>
+                  </View>
+                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${pct}%`, backgroundColor: colors.warning },
                       ]}
                     />
                   </View>
@@ -1926,6 +2216,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
   },
+  coverRefreshBtnIconOnly: {
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
   coverRefreshText: {
     fontSize: 12,
     fontWeight: '600',
@@ -2079,6 +2373,20 @@ const styles = StyleSheet.create({
   kpiLabel: {
     fontSize: 11,
     marginTop: 2,
+  },
+  statsFilterGroup: {
+    gap: 6,
+  },
+  statsFilterLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  statsFilterChips: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   sectionBox: {
     padding: 12,

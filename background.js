@@ -273,6 +273,7 @@ const pushItemToSupabase = async (item) => {
       notes: item.notes || '',
       tags: item.tags || '',
       rating: Number(item.rating) || 0,
+      site_rating: Number(item.siteRating) || 0,
       release_day: item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '',
       alt_urls: Array.isArray(item.altUrls) ? item.altUrls : [],
       is_favorite: Boolean(item.isFavorite),
@@ -434,8 +435,22 @@ const deriveTitleFromSlug = (rawUrl) => {
   }
 };
 
+const parseSiteRating = (raw) => {
+  if (raw === null || raw === undefined || raw === '') return 0;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 && raw <= 10 ? Number(raw.toFixed(1)) : 0;
+  }
+  const str = String(raw).replace(/\s+/g, ' ').trim();
+  if (!str) return 0;
+  const match = str.match(/(\d+(?:[.,]\d+)?)/);
+  if (!match) return 0;
+  const num = parseFloat(match[1].replace(',', '.'));
+  if (!Number.isFinite(num) || num <= 0 || num > 10) return 0;
+  return Number(num.toFixed(1));
+};
+
 const extractSeriesMetadataFromHtml = (html, baseUrl) => {
-  const result = { title: '', type: '', author: '', genres: '', publisher: '', coverUrl: '', siteStatus: '' };
+  const result = { title: '', type: '', author: '', genres: '', publisher: '', coverUrl: '', siteStatus: '', siteRating: 0 };
   if (!html) return result;
 
   const siteNameMatch = html.match(
@@ -482,6 +497,10 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
             : item.creativeWorkStatus?.name || '';
         const normStatus = normalizeSiteStatus(rawStatus);
         if (normStatus) result.siteStatus = normStatus;
+      }
+      if (!result.siteRating && item.aggregateRating?.ratingValue !== undefined) {
+        const parsedRating = parseSiteRating(item.aggregateRating.ratingValue);
+        if (parsedRating > 0) result.siteRating = parsedRating;
       }
     } catch {
       // Ignore malformed JSON-LD
@@ -608,6 +627,34 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
     }
   }
 
+  // 5. Site Rating (meta tags or common rating elements)
+  if (!result.siteRating) {
+    const metaRatingMatch = html.match(
+      /<meta[^>]+(?:itemprop=["']ratingValue["']|property=["']og:rating["']|name=["']rating["'])[^>]+content=["']([^"']+)["']|<meta[^>]+content=["']([^"']+)["'][^>]+(?:itemprop=["']ratingValue["']|property=["']og:rating["']|name=["']rating["'])/i
+    );
+    if (metaRatingMatch) {
+      const parsed = parseSiteRating(metaRatingMatch[1] || metaRatingMatch[2]);
+      if (parsed > 0) result.siteRating = parsed;
+    }
+  }
+  if (!result.siteRating) {
+    const ratingRegexes = [
+      /<[^>]+class=["'][^"']*post-total-rating[^"']*["'][^>]*>[\s\S]{0,300}?<[^>]+class=["'][^"']*score[^"']*["'][^>]*>([^<]{1,24})<\//i,
+      /<[^>]+itemprop=["']ratingValue["'][^>]*>([^<]{1,24})<\//i,
+      /<[^>]+class=["'][^"']*\b(?:rating|score|num)\b[^"']*["'][^>]*>([^<]{1,24})<\//i
+    ];
+    for (const re of ratingRegexes) {
+      const rm = html.match(re);
+      if (rm && rm[1]) {
+        const parsed = parseSiteRating(decodeHtmlEntities(rm[1]));
+        if (parsed > 0) {
+          result.siteRating = parsed;
+          break;
+        }
+      }
+    }
+  }
+
   return result;
 };
 
@@ -701,7 +748,7 @@ const fetchMangaDexMetadata = async (rawUrl) => {
 };
 
 const fetchAniListMetadata = async (title) => {
-  const result = { type: '', author: '', genres: '', coverUrl: '', siteStatus: '' };
+  const result = { type: '', author: '', genres: '', coverUrl: '', siteStatus: '', siteRating: 0 };
   if (!title) return result;
   try {
     const query = `
@@ -709,6 +756,7 @@ const fetchAniListMetadata = async (title) => {
         Media(search: $search, type: MANGA) {
           countryOfOrigin
           status
+          averageScore
           genres
           coverImage { large medium }
           staff(perPage: 4, sort: RELEVANCE) {
@@ -748,6 +796,7 @@ const fetchAniListMetadata = async (title) => {
       const normStatus = normalizeSiteStatus(media.status);
       if (normStatus) result.siteStatus = normStatus;
     }
+    result.siteRating = media.averageScore ? Number((media.averageScore / 20).toFixed(1)) : 0;
   } catch {
     // Ignore AniList API errors
   }
@@ -782,6 +831,7 @@ const mergeMetaFields = (target, source) => {
   if (!target.publisher && source.publisher) target.publisher = source.publisher;
   if (!target.coverUrl && source.coverUrl) target.coverUrl = source.coverUrl;
   if (!target.siteStatus && source.siteStatus) target.siteStatus = source.siteStatus;
+  if (!target.siteRating && source.siteRating) target.siteRating = Number(source.siteRating) || 0;
   if ((!target.type || target.type === 'Mangá') && source.type) target.type = source.type;
   return target;
 };
@@ -798,7 +848,7 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
     const needsEnrich = !item.genres || !item.author || !item.coverUrl || !item.siteStatus;
     if (!forceRefresh && !needsEnrich) return false;
 
-    let meta = { title: '', type: '', author: '', genres: '', publisher: '', coverUrl: '', siteStatus: '' };
+    let meta = { title: '', type: '', author: '', genres: '', publisher: '', coverUrl: '', siteStatus: '', siteRating: 0 };
     const altMangaDexUrl = Array.isArray(item.altUrls)
       ? item.altUrls.find((u) => /mangadex\.org/i.test(u))
       : '';
@@ -890,6 +940,10 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
       updated.siteStatus = meta.siteStatus;
       changed = true;
     }
+    if ((forceRefresh ? meta.siteRating > 0 : !updated.siteRating && meta.siteRating > 0) && meta.siteRating !== updated.siteRating) {
+      updated.siteRating = meta.siteRating;
+      changed = true;
+    }
     if ((forceRefresh || updated.type === 'Mangá') && meta.type && (forceRefresh ? meta.type !== updated.type : meta.type !== 'Mangá')) {
       updated.type = meta.type;
       changed = true;
@@ -917,6 +971,7 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
     if (forceRefresh ? meta.publisher : !merged.publisher && meta.publisher) merged.publisher = meta.publisher;
     if (forceRefresh ? meta.coverUrl : !merged.coverUrl && meta.coverUrl) merged.coverUrl = meta.coverUrl;
     if (forceRefresh ? meta.siteStatus : !merged.siteStatus && meta.siteStatus) merged.siteStatus = meta.siteStatus;
+    if (forceRefresh ? meta.siteRating > 0 : !merged.siteRating && meta.siteRating > 0) merged.siteRating = meta.siteRating;
     if ((forceRefresh || merged.type === 'Mangá') && meta.type && (forceRefresh ? meta.type !== merged.type : meta.type !== 'Mangá')) {
       merged.type = meta.type;
     }
@@ -1148,6 +1203,7 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
         genres: existing.genres || data.genres,
         coverUrl: existing.coverUrl || data.coverUrl,
         siteStatus: existing.siteStatus || data.siteStatus || '',
+        siteRating: Number(existing.siteRating) || Number(data.siteRating) || 0,
         isFavorite: Boolean(existing.isFavorite),
         history: globalThis.ReadingExtras?.recordHistory
           ? globalThis.ReadingExtras.recordHistory(existing.history, nextChapter, nextUrl)
@@ -1757,6 +1813,7 @@ const upsertReadingFromData = async (d, tabId) => {
       genres: matched.genres || d.genres || '',
       coverUrl: matched.coverUrl || d.coverUrl || '',
       siteStatus: matched.siteStatus || d.siteStatus || '',
+      siteRating: Number(matched.siteRating) || Number(d.siteRating) || 0,
       isFavorite: Boolean(matched.isFavorite),
       history: globalThis.ReadingExtras?.recordHistory
         ? globalThis.ReadingExtras.recordHistory(matched.history, nextChapter, nextUrl)
@@ -1800,6 +1857,7 @@ const upsertReadingFromData = async (d, tabId) => {
       releaseDay: '',
       altUrls: [],
       rating: 0,
+      siteRating: Number(d.siteRating) || 0,
       isFavorite: false,
       history:
         d.chapter && globalThis.ReadingExtras?.recordHistory
