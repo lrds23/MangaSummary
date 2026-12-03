@@ -219,18 +219,32 @@ export default function App() {
   const [layoutPreset, setLayoutPreset] = useState<LayoutPreset>('modern');
   const colors = PALETTES[paletteKey]?.[themeMode] ?? PALETTES.default.dark;
   const isDesktopSidebar = isWide && (layoutPreset === 'modern' || layoutPreset === 'showcase');
+  const showcaseCols =
+    width >= 2200
+      ? 8
+      : width >= 1800
+        ? 6
+        : width >= 1400
+          ? 5
+          : width >= 1000
+            ? 4
+            : isWide
+              ? 3
+              : 2;
   const numCols =
     layoutPreset === 'showcase'
-      ? isWide
-        ? 4
-        : 2
+      ? showcaseCols
       : layoutPreset === 'modern'
-        ? isWide
-          ? 2
-          : 1
-        : width >= 1100
-          ? 2
-          : 1;
+        ? width >= 1600
+          ? 3
+          : isWide
+            ? 2
+            : 1
+        : width >= 1700
+          ? 3
+          : width >= 1100
+            ? 2
+            : 1;
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -2877,13 +2891,11 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   shellWide: {
-    maxWidth: 1060,
+    width: '100%',
   },
   desktopShell: {
     flexDirection: 'row',
     flex: 1,
-    maxWidth: 1240,
-    alignSelf: 'center',
     width: '100%',
   },
   sidebar: {

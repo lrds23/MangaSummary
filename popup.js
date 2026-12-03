@@ -608,37 +608,128 @@
     return rawUrl;
   };
 
+  const inflightCoverWarmMap = new Map();
+
+  const compressCoverBlob = async (blob) => {
+    if (!blob || blob.size <= 55 * 1024) return blob;
+    if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') {
+      return blob;
+    }
+    try {
+      const bmp = await createImageBitmap(blob);
+      const maxW = 240;
+      const scale = bmp.width > maxW ? maxW / bmp.width : 1;
+      const w = Math.max(1, Math.round(bmp.width * scale));
+      const h = Math.max(1, Math.round(bmp.height * scale));
+      const canvas = new OffscreenCanvas(w, h);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        bmp.close?.();
+        return blob;
+      }
+      ctx.drawImage(bmp, 0, 0, w, h);
+      bmp.close?.();
+      const out = await canvas.convertToBlob({ type: 'image/webp', quality: 0.82 });
+      return out && out.size > 0 && out.size < blob.size ? out : blob;
+    } catch {
+      return blob;
+    }
+  };
+
   const warmExtCoverCache = async (rawUrl, forceRefresh = false) => {
     if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return null;
-    try {
-      const res = await fetch(rawUrl, {
-        cache: forceRefresh ? 'reload' : 'default',
-        referrerPolicy: 'no-referrer'
-      });
-      if (!res.ok) return null;
-      const blob = await res.blob();
-      if (!blob || blob.size === 0) return null;
-      if (typeof caches !== 'undefined') {
+    if (!forceRefresh && inflightCoverWarmMap.has(rawUrl)) {
+      return inflightCoverWarmMap.get(rawUrl);
+    }
+    const task = (async () => {
+      const candidates = [
+        rawUrl,
+        `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=240&output=webp`
+      ];
+      for (const target of candidates) {
         try {
-          const cache = await caches.open(EXT_COVER_CACHE);
-          await cache.put(
-            rawUrl,
-            new Response(blob, {
-              status: 200,
-              headers: { 'Content-Type': blob.type || 'image/jpeg' }
-            })
-          );
+          const res = await fetch(target, {
+            cache: forceRefresh ? 'reload' : 'default',
+            referrerPolicy: 'no-referrer'
+          });
+          if (!res.ok) continue;
+          const rawBlob = await res.blob();
+          if (!rawBlob || rawBlob.size === 0) continue;
+          const blob = await compressCoverBlob(rawBlob);
+          if (typeof caches !== 'undefined') {
+            try {
+              const cache = await caches.open(EXT_COVER_CACHE);
+              await cache.put(
+                rawUrl,
+                new Response(blob, {
+                  status: 200,
+                  headers: { 'Content-Type': blob.type || 'image/jpeg' }
+                })
+              );
+            } catch {
+              // Ignore CacheStorage put errors
+            }
+          }
+          const prev = coverBlobUrlMap.get(rawUrl);
+          if (prev) URL.revokeObjectURL(prev);
+          const objUrl = URL.createObjectURL(blob);
+          coverBlobUrlMap.set(rawUrl, objUrl);
+          return objUrl;
         } catch {
-          // Ignore CacheStorage put errors
+          // Try next candidate
         }
       }
-      const prev = coverBlobUrlMap.get(rawUrl);
-      if (prev) URL.revokeObjectURL(prev);
-      const objUrl = URL.createObjectURL(blob);
-      coverBlobUrlMap.set(rawUrl, objUrl);
-      return objUrl;
-    } catch {
       return null;
+    })();
+    inflightCoverWarmMap.set(rawUrl, task);
+    try {
+      return await task;
+    } finally {
+      inflightCoverWarmMap.delete(rawUrl);
+    }
+  };
+
+  const preloadAllCachedCovers = async () => {
+    const urls = Array.from(
+      new Set(
+        readings
+          .map((r) => String(r?.coverUrl || '').trim())
+          .filter((u) => u && /^https?:\/\//i.test(u))
+      )
+    );
+    if (!urls.length) return;
+    if (typeof caches !== 'undefined') {
+      try {
+        const cache = await caches.open(EXT_COVER_CACHE);
+        await Promise.all(
+          urls.map(async (rawUrl) => {
+            if (coverBlobUrlMap.has(rawUrl)) return;
+            try {
+              const match = await cache.match(rawUrl);
+              if (!match) return;
+              const blob = await match.blob();
+              if (blob && blob.size > 0) {
+                const objUrl = URL.createObjectURL(blob);
+                coverBlobUrlMap.set(rawUrl, objUrl);
+              }
+            } catch {
+              // Ignore single entry error
+            }
+          })
+        );
+      } catch {
+        // Ignore CacheStorage errors
+      }
+    }
+    const missing = urls.filter((u) => !coverBlobUrlMap.has(u));
+    if (missing.length > 0) {
+      // Warm missing covers in throttled batches in background
+      (async () => {
+        const CONCURRENCY = 4;
+        for (let i = 0; i < missing.length; i += CONCURRENCY) {
+          await Promise.all(missing.slice(i, i + CONCURRENCY).map((u) => warmExtCoverCache(u, false)));
+        }
+      })();
     }
   };
 
@@ -5702,12 +5793,7 @@
       if (globalThis.ReadingExtras?.maybeDailyBackup) {
         globalThis.ReadingExtras.maybeDailyBackup(readings);
       }
-      await Promise.all(
-        readings
-          .slice(0, 12)
-          .filter((r) => r.coverUrl && /^https?:\/\//i.test(r.coverUrl))
-          .map((r) => resolveCachedExtCover(r.coverUrl, false))
-      );
+      await preloadAllCachedCovers();
       renderList();
       await renderEngines();
       await renderSearchHistory();

@@ -2055,14 +2055,71 @@ const ensureContextMenus = () => {
   });
 };
 
+const EXT_COVER_CACHE = 'leituras-hq-ext-covers-v1';
+
+const prewarmExtensionCovers = async () => {
+  if (typeof caches === 'undefined') return;
+  try {
+    const stored = await chrome.storage.local.get(READINGS_KEY);
+    const list = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+    const urls = Array.from(
+      new Set(
+        list
+          .map((r) => String(r?.coverUrl || '').trim())
+          .filter((u) => u && /^https?:\/\//i.test(u))
+      )
+    );
+    if (!urls.length) return;
+    const cache = await caches.open(EXT_COVER_CACHE);
+    const missing = [];
+    for (const u of urls) {
+      const hit = await cache.match(u);
+      if (!hit) missing.push(u);
+    }
+    const CONCURRENCY = 4;
+    for (let i = 0; i < missing.length; i += CONCURRENCY) {
+      await Promise.all(
+        missing.slice(i, i + CONCURRENCY).map(async (rawUrl) => {
+          const candidates = [
+            rawUrl,
+            `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&w=240&output=webp`
+          ];
+          for (const target of candidates) {
+            try {
+              const res = await fetchWithTimeout(target, { referrerPolicy: 'no-referrer' }, 7000);
+              if (!res.ok) continue;
+              const blob = await res.blob();
+              if (!blob || blob.size === 0) continue;
+              await cache.put(
+                rawUrl,
+                new Response(blob, {
+                  status: 200,
+                  headers: { 'Content-Type': blob.type || 'image/jpeg' }
+                })
+              );
+              return;
+            } catch {
+              // Try next candidate
+            }
+          }
+        })
+      );
+    }
+  } catch {
+    // Ignore background cover prewarm errors
+  }
+};
+
 chrome.runtime.onInstalled.addListener(() => {
   ensureCheckChaptersAlarm();
   ensureContextMenus();
+  void prewarmExtensionCovers();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   ensureCheckChaptersAlarm();
   ensureContextMenus();
+  void prewarmExtensionCovers();
 });
 
 const extractAndSaveTab = async (tab, fallbackTitle = '') => {
