@@ -987,9 +987,11 @@
   }
 
   // Edit Modal
+  let pendingEditLatestChapter = '';
   const openEditModal = (item = null) => {
     if (altUrlsList) altUrlsList.innerHTML = '';
     if (item) {
+      pendingEditLatestChapter = item.latestChapter ? String(item.latestChapter) : '';
       editModalTitle.textContent = 'Editar Leitura';
       entryIdInput.value = item.id || '';
       titleInput.value = item.title || '';
@@ -1017,6 +1019,7 @@
       notesInput.value = item.notes || '';
       renderRelatedModalSection(item.id);
     } else {
+      pendingEditLatestChapter = '';
       editModalTitle.textContent = 'Nova Leitura';
       readingForm.reset();
       entryIdInput.value = '';
@@ -1181,6 +1184,9 @@
         if (editSiteRatingInput && !editSiteRatingInput.value.trim() && Number(meta.siteRating) > 0) {
           editSiteRatingInput.value = String(meta.siteRating);
         }
+        if (meta.latestChapter) {
+          pendingEditLatestChapter = String(meta.latestChapter);
+        }
         showToast('Dados preenchidos!');
       } catch (err) {
         showToast('Erro ao buscar dados da obra.');
@@ -1241,20 +1247,33 @@
 
     if (idx >= 0) {
       entry.createdAt = readings[idx].createdAt || now;
-      if (readings[idx].latestChapter) {
+      const baseLatest = pendingEditLatestChapter || readings[idx].latestChapter || '';
+      if (baseLatest) {
         const newChapNum = parseFloat(String(entry.chapter || '0').replace(',', '.'));
-        const latestNum = parseFloat(String(readings[idx].latestChapter).replace(',', '.'));
-        if (Number.isNaN(latestNum) || Number.isNaN(newChapNum) || newChapNum < latestNum) {
-          entry.latestChapter = readings[idx].latestChapter;
+        const latestNum = parseFloat(String(baseLatest).replace(',', '.'));
+        if (!Number.isNaN(newChapNum) && !Number.isNaN(latestNum) && newChapNum > latestNum) {
+          entry.latestChapter = entry.chapter;
+        } else {
+          entry.latestChapter = baseLatest;
         }
       }
       readings[idx] = entry;
       showToast('Leitura atualizada!');
     } else {
       entry.createdAt = now;
+      if (pendingEditLatestChapter) {
+        const newChapNum = parseFloat(String(entry.chapter || '0').replace(',', '.'));
+        const latestNum = parseFloat(String(pendingEditLatestChapter).replace(',', '.'));
+        if (!Number.isNaN(newChapNum) && !Number.isNaN(latestNum) && newChapNum > latestNum) {
+          entry.latestChapter = entry.chapter;
+        } else {
+          entry.latestChapter = pendingEditLatestChapter;
+        }
+      }
       readings.unshift(entry);
       showToast('Leitura salva!');
     }
+    pendingEditLatestChapter = '';
 
     saveReadings();
     renderList();
@@ -3485,22 +3504,32 @@
         for (const item of targets) {
           const res = await globalThis.ReadingExtras.checkMangaDexChapter(item);
           if (res?.latestChapter) {
-            item.latestChapter = res.latestChapter;
-            if (res.latestChapterUrl) item.latestChapterUrl = res.latestChapterUrl;
-            item.updatedAt = Date.now();
-            updatedCount++;
-            updatedItems.push(item);
-            const notif = addNotification({
-              id: `chap_${item.id}_${res.latestChapter}`,
-              type: 'chapter',
-              title: item.title || 'Novo capítulo',
-              message: `Capítulo ${res.latestChapter} disponível no MangaDex`,
-              url: res.latestChapterUrl || item.url || ''
-            });
-            if (notif) syncSingleNotification(notif);
+            const latestNum = parseFloat(String(res.latestChapter).replace(',', '.'));
+            const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
+            const isNewer =
+              Number.isNaN(latestNum) || Number.isNaN(curNum) ? true : latestNum > curNum;
+            const isSame = !Number.isNaN(latestNum) && !Number.isNaN(curNum) && latestNum === curNum;
+
+            if (isNewer || isSame) {
+              item.latestChapter = res.latestChapter;
+              if (res.latestChapterUrl) item.latestChapterUrl = res.latestChapterUrl;
+              item.updatedAt = Date.now();
+              updatedItems.push(item);
+            }
+            if (isNewer) {
+              updatedCount++;
+              const notif = addNotification({
+                id: `chap_${item.id}_${res.latestChapter}`,
+                type: 'chapter',
+                title: item.title || 'Novo capítulo',
+                message: `Capítulo ${res.latestChapter} disponível no MangaDex`,
+                url: res.latestChapterUrl || item.url || ''
+              });
+              if (notif) syncSingleNotification(notif);
+            }
           }
         }
-        if (updatedCount > 0) {
+        if (updatedItems.length > 0) {
           saveReadings();
           renderList();
           for (const item of updatedItems) {
@@ -3511,6 +3540,8 @@
               { type: 'upsert', id: item.id, item }
             );
           }
+        }
+        if (updatedCount > 0) {
           showToast(`${updatedCount} obra(s) com novo capítulo no MangaDex!`);
           addSystemNotification({
             type: 'info',

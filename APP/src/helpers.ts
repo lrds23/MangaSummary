@@ -72,6 +72,7 @@ export interface MetadataResult {
   sourceUrl: string;
   siteStatus?: string;
   siteRating?: number;
+  latestChapter?: string;
 }
 
 export interface MangaDexChapterResult {
@@ -602,6 +603,7 @@ interface AniListMedia {
   siteUrl?: string;
   format?: string;
   status?: string;
+  chapters?: number | null;
   countryOfOrigin?: string;
   averageScore?: number;
   genres?: string[];
@@ -642,6 +644,7 @@ async function fetchAniListMetadata(cleanTitle: string): Promise<MetadataResult 
           siteUrl
           format
           status
+          chapters
           countryOfOrigin
           averageScore
           genres
@@ -676,7 +679,8 @@ async function fetchAniListMetadata(cleanTitle: string): Promise<MetadataResult 
       publisher: 'AniList',
       sourceUrl: m.siteUrl || '',
       siteStatus: normalizeSiteStatus(m.status),
-      siteRating: m.averageScore && m.averageScore > 0 ? Number((m.averageScore / 20).toFixed(1)) : 0
+      siteRating: m.averageScore && m.averageScore > 0 ? Number((m.averageScore / 20).toFixed(1)) : 0,
+      latestChapter: m.chapters && m.chapters > 0 ? String(m.chapters) : undefined
     };
   } catch {
     return null;
@@ -714,6 +718,7 @@ interface MangaDexMangaItem {
     title?: Record<string, string>;
     originalLanguage?: string;
     status?: string;
+    lastChapter?: string | null;
     tags?: Array<{
       attributes?: {
         group?: string;
@@ -765,7 +770,8 @@ async function fetchMangaDexMetadata(cleanTitle: string): Promise<MetadataResult
       publisher: 'MangaDex',
       sourceUrl: `https://mangadex.org/title/${best.id}`,
       siteStatus: normalizeSiteStatus(attrs.status),
-      siteRating: 0
+      siteRating: 0,
+      latestChapter: attrs.lastChapter ? String(attrs.lastChapter).trim() || undefined : undefined
     };
   } catch {
     return null;

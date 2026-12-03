@@ -655,10 +655,17 @@ export default function App() {
 
         const latestNum = parseChapterNum(editingReading.latestChapter);
         const curNum = parseChapterNum(data.chapter);
-        const keepLatest =
-          editingReading.latestChapter &&
-          Number.isFinite(latestNum) &&
-          (!Number.isFinite(curNum) || latestNum > curNum);
+        let nextLatestChapter = '';
+        let nextLatestChapterUrl = '';
+        if (editingReading.latestChapter) {
+          if (Number.isFinite(curNum) && Number.isFinite(latestNum) && curNum > latestNum) {
+            nextLatestChapter = String(data.chapter);
+            nextLatestChapterUrl = '';
+          } else {
+            nextLatestChapter = editingReading.latestChapter;
+            nextLatestChapterUrl = editingReading.latestChapterUrl;
+          }
+        }
 
         const nextSiteStatus = normalizeSiteStatus(data.siteStatus ?? editingReading.siteStatus);
         const nextReleaseDay =
@@ -670,8 +677,8 @@ export default function App() {
           siteStatus: nextSiteStatus,
           releaseDay: nextReleaseDay,
           history: nextHistory,
-          latestChapter: keepLatest ? editingReading.latestChapter : '',
-          latestChapterUrl: keepLatest ? editingReading.latestChapterUrl : '',
+          latestChapter: nextLatestChapter,
+          latestChapterUrl: nextLatestChapterUrl,
           updatedAt: now,
         };
         nextReadings = readings.map((r) => (r.id === editingReading.id ? savedItem : r));
@@ -811,16 +818,24 @@ export default function App() {
 
       const latestNum = parseChapterNum(item.latestChapter);
       const nextNum = parseChapterNum(nextChap);
-      const clearLatest =
-        !item.latestChapter ||
-        (Number.isFinite(latestNum) && Number.isFinite(nextNum) && nextNum >= latestNum);
+      let nextLatestChapter = '';
+      let nextLatestChapterUrl = '';
+      if (item.latestChapter) {
+        if (Number.isFinite(latestNum) && Number.isFinite(nextNum) && nextNum > latestNum) {
+          nextLatestChapter = nextChap;
+          nextLatestChapterUrl = '';
+        } else {
+          nextLatestChapter = item.latestChapter;
+          nextLatestChapterUrl = item.latestChapterUrl;
+        }
+      }
 
       const updated: Reading = {
         ...item,
         chapter: nextChap,
         history: nextHistory,
-        latestChapter: clearLatest ? '' : item.latestChapter,
-        latestChapterUrl: clearLatest ? '' : item.latestChapterUrl,
+        latestChapter: nextLatestChapter,
+        latestChapterUrl: nextLatestChapterUrl,
         updatedAt: Date.now(),
       };
 
@@ -899,14 +914,18 @@ export default function App() {
         const res = await checkMangaDexChapter(item);
         if (!res) continue;
 
+        const curNum = parseChapterNum(item.chapter);
         const prevLatestNum = parseChapterNum(item.latestChapter);
         const foundNum = parseChapterNum(res.latestChapter);
-        const isNewerThanStored =
+        const shouldSaveLatest =
           !item.latestChapter ||
           (Number.isFinite(foundNum) && (!Number.isFinite(prevLatestNum) || foundNum > prevLatestNum));
+        const isNewChapterForUser =
+          shouldSaveLatest &&
+          Number.isFinite(foundNum) &&
+          (!Number.isFinite(curNum) || foundNum > curNum);
 
-        if (isNewerThanStored) {
-          updatedCount++;
+        if (shouldSaveLatest) {
           const updatedItem: Reading = {
             ...item,
             latestChapter: res.latestChapter,
@@ -915,30 +934,39 @@ export default function App() {
           };
           updatedMap.set(item.id, updatedItem);
 
-          newNotifs.push({
-            id: generateId('ntf'),
-            type: 'chapter',
-            title: item.title,
-            message: `Novo capítulo disponível: Cap. ${res.latestChapter}`,
-            url: res.latestChapterUrl,
-            readingId: item.id,
-            chapter: res.latestChapter,
-            isRead: false,
-            createdAt: now,
-            updatedAt: now,
-          });
+          if (isNewChapterForUser) {
+            updatedCount++;
+            newNotifs.push({
+              id: generateId('ntf'),
+              type: 'chapter',
+              title: item.title,
+              message: `Novo capítulo disponível: Cap. ${res.latestChapter}`,
+              url: res.latestChapterUrl,
+              readingId: item.id,
+              chapter: res.latestChapter,
+              isRead: false,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
         }
       }
 
-      if (updatedCount > 0) {
+      if (updatedMap.size > 0) {
         const nextReadings = readings.map((r) => updatedMap.get(r.id) || r);
-        const nextNotifs = [...newNotifs, ...notifications];
-        await Promise.all([persistReadings(nextReadings), persistNotifications(nextNotifs)]);
-
+        await persistReadings(nextReadings);
         if (session) {
           await upsertBatch(Array.from(updatedMap.values()) as unknown as SupabaseReadingItem[]).catch(
             () => {}
           );
+        }
+      }
+
+      if (updatedCount > 0) {
+        const nextNotifs = [...newNotifs, ...notifications];
+        await persistNotifications(nextNotifs);
+
+        if (session) {
           for (const n of newNotifs) {
             await upsertNotification(n as unknown as SupabaseNotificationItem).catch(() => {});
           }

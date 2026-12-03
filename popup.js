@@ -2250,7 +2250,10 @@
     if (matchedExisting?.latestChapter) {
       const savedNum = parseFloat(chapterVal.replace(',', '.'));
       const latestNum = parseFloat(String(matchedExisting.latestChapter).replace(',', '.'));
-      if (Number.isNaN(savedNum) || Number.isNaN(latestNum) || savedNum < latestNum) {
+      if (!Number.isNaN(savedNum) && !Number.isNaN(latestNum) && savedNum > latestNum) {
+        entryData.latestChapter = chapterVal;
+        entryData.latestChapterUrl = finalUrl || matchedExisting.latestChapterUrl || '';
+      } else {
         entryData.latestChapter = matchedExisting.latestChapter;
         entryData.latestChapterUrl = matchedExisting.latestChapterUrl || '';
       }
@@ -4328,10 +4331,19 @@
         if (updated.latestChapter) {
           const nextNum = parseFloat(String(nextChap).replace(',', '.'));
           const latNum = parseFloat(String(updated.latestChapter).replace(',', '.'));
-          if (Number.isNaN(latNum) || (!Number.isNaN(nextNum) && nextNum >= latNum)) {
-            delete updated.latestChapter;
-            delete updated.latestChapterUrl;
+          if (!Number.isNaN(nextNum) && !Number.isNaN(latNum) && nextNum > latNum) {
+            updated.latestChapter = nextChap;
+            updated.latestChapterUrl = data.url || updated.latestChapterUrl || '';
+          } else if (data.latestChapter) {
+            const dataLatNum = parseFloat(String(data.latestChapter).replace(',', '.'));
+            if (!Number.isNaN(dataLatNum) && (Number.isNaN(latNum) || dataLatNum > latNum)) {
+              updated.latestChapter = data.latestChapter;
+              updated.latestChapterUrl = data.latestChapterUrl || updated.latestChapterUrl || '';
+            }
           }
+        } else if (data.latestChapter) {
+          updated.latestChapter = data.latestChapter;
+          updated.latestChapterUrl = data.latestChapterUrl || '';
         }
 
         readings[existingIdx] = updated;
@@ -4345,6 +4357,12 @@
           id: generateId(),
           title: data.title,
           chapter: data.chapter || '',
+          ...(data.latestChapter
+            ? {
+                latestChapter: data.latestChapter,
+                latestChapterUrl: data.latestChapterUrl || ''
+              }
+            : {}),
           type: data.type || 'Mangá',
           url: seriesUrl,
           publisher: data.publisher || '',

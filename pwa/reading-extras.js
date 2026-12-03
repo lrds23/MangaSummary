@@ -394,6 +394,7 @@
             siteUrl
             format
             status
+            chapters
             averageScore
             meanScore
             countryOfOrigin
@@ -431,7 +432,8 @@
         publisher: 'AniList',
         sourceUrl: m.siteUrl || '',
         siteStatus: normalizeSiteStatus(m.status),
-        siteRating
+        siteRating,
+        latestChapter: m.chapters ? String(m.chapters) : ''
       };
     } catch {
       return null;
@@ -481,7 +483,8 @@
         coverUrl: coverRel ? `https://uploads.mangadex.org/covers/${best.id}/${coverRel.attributes.fileName}.256.jpg` : '',
         publisher: 'MangaDex',
         sourceUrl: `https://mangadex.org/title/${best.id}`,
-        siteStatus: normalizeSiteStatus(attrs.status)
+        siteStatus: normalizeSiteStatus(attrs.status),
+        latestChapter: attrs.lastChapter ? String(attrs.lastChapter) : ''
       };
     } catch {
       return null;

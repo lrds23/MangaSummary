@@ -777,10 +777,114 @@
 
   const siteRating = extractSiteRating();
 
+  // 10. Extract Latest Chapter (highest chapter number on series/reader page)
+  const extractLatestChapter = () => {
+    let bestNum = 0;
+    let bestStr = '';
+    let bestUrl = '';
+    let learnedRe = null;
+    if (globalThis.__MANGA_SITE_RULE__) {
+      try {
+        learnedRe = new RegExp(globalThis.__MANGA_SITE_RULE__, 'i');
+      } catch {
+        learnedRe = null;
+      }
+    }
+
+    const pageHost = (() => {
+      try {
+        return new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+      } catch {
+        return '';
+      }
+    })();
+
+    const consider = (rawChap, linkHref = '') => {
+      if (!rawChap) return;
+      const norm = String(rawChap).replace(',', '.').trim();
+      const num = parseFloat(norm);
+      if (!Number.isFinite(num) || num <= 0 || num >= 50000) return;
+      if (num > bestNum) {
+        bestNum = num;
+        bestStr = norm;
+        bestUrl = linkHref || '';
+      }
+    };
+
+    const links = document.querySelectorAll('a[href]');
+    for (const a of links) {
+      if (
+        a.closest &&
+        a.closest(
+          'aside, nav, footer, [class*="sidebar" i], [class*="popular" i], [class*="trending" i], [class*="related" i], [class*="recommend" i], [class*="carousel" i], [class*="slider" i]'
+        )
+      ) {
+        continue;
+      }
+      const rawHref = a.getAttribute('href') || '';
+      if (!rawHref || rawHref.startsWith('#') || /^(?:javascript|mailto|tel):/i.test(rawHref)) continue;
+      let absHref = '';
+      try {
+        absHref = new URL(rawHref, url).href;
+      } catch {
+        continue;
+      }
+      if (!/^https?:\/\//i.test(absHref) || absHref === url) continue;
+      try {
+        const linkHost = new URL(absHref).hostname.replace(/^www\./i, '').toLowerCase();
+        if (pageHost && linkHost && linkHost !== pageHost) continue;
+      } catch {
+        continue;
+      }
+
+      let chapMatch = null;
+      if (learnedRe) {
+        const lm = absHref.match(learnedRe);
+        if (lm && lm[1]) chapMatch = lm[1];
+      }
+      if (!chapMatch) {
+        const hm =
+          rawHref.match(/\/chapter[-_/]?(\d+(?:\.\d+)?)/i) ||
+          rawHref.match(/cap[íi]tulo[-_/\s]*(\d+(?:\.\d+)?)/i) ||
+          rawHref.match(/ch(?:ap)?\.?[-_/\s]*(\d+(?:\.\d+)?)/i);
+        if (hm && hm[1]) chapMatch = hm[1];
+      }
+      if (!chapMatch) {
+        const txt = cleanText(a.textContent);
+        const tm = txt.match(/^(?:chapter|cap[íi]tulo|cap\.?|ch\.?)\s*#?(\d+(?:[.,]\d+)?)\b/i);
+        if (tm && tm[1]) chapMatch = tm[1];
+      }
+      if (chapMatch) {
+        consider(chapMatch, absHref);
+      }
+    }
+
+    if (!bestStr) {
+      for (const ld of jsonLdItems) {
+        const ldCount = ld?.numberOfEpisodes || ld?.numberOfItems;
+        if (ldCount !== undefined && ldCount !== null) {
+          consider(ldCount);
+          if (bestStr) break;
+        }
+      }
+    }
+
+    if (!bestStr) {
+      const metaLatest = getMeta(['meta[name="latest_chapter"]', 'meta[property="og:latest_chapter"]']);
+      if (metaLatest) consider(metaLatest);
+    }
+
+    return { latestChapter: bestStr, latestChapterUrl: bestUrl };
+  };
+
+  const { latestChapter, latestChapterUrl } = extractLatestChapter();
+
   return {
     url,
     title,
     chapter,
+    latestChapter,
+    latestChapterUrl,
     type,
     publisher,
     author,
