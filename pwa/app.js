@@ -107,6 +107,7 @@
   const sortDirBtn = $('sortDirBtn');
   const clearFiltersBtn = $('clearFiltersBtn');
   const letterFilterBar = $('letterFilterBar');
+  const letterScrollRightBtn = $('letterScrollRightBtn');
   const bulkActionsBar = $('bulkActionsBar');
   const bulkSelectedCount = $('bulkSelectedCount');
   const bulkStatusSelect = $('bulkStatusSelect');
@@ -374,6 +375,64 @@
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
+
+  const enableHorizontalDragScroll = (el) => {
+    if (!el) return;
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+        if (delta !== 0) {
+          e.preventDefault();
+          el.scrollLeft += delta;
+        }
+      },
+      { passive: false }
+    );
+
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartScrollLeft = 0;
+    let didDrag = false;
+
+    const onMouseMove = (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - dragStartX;
+      if (Math.abs(dx) > 4) didDrag = true;
+      el.scrollLeft = dragStartScrollLeft - dx;
+    };
+
+    const onMouseUp = () => {
+      if (!isDragging) return;
+      isDragging = false;
+      el.classList.remove('dragging');
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      isDragging = true;
+      didDrag = false;
+      dragStartX = e.clientX;
+      dragStartScrollLeft = el.scrollLeft;
+      el.classList.add('dragging');
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    });
+
+    el.addEventListener(
+      'click',
+      (e) => {
+        if (didDrag) {
+          e.preventDefault();
+          e.stopPropagation();
+          didDrag = false;
+        }
+      },
+      true
+    );
+  };
 
   const generateId = () =>
     typeof crypto !== 'undefined' && crypto.randomUUID
@@ -1650,6 +1709,7 @@
         col.append(bar, lbl);
         genreChart.appendChild(col);
       }
+      enableHorizontalDragScroll(genreChart);
       bars.append(genreHeading, genreChart);
     }
     statsPanel.appendChild(bars);
@@ -1683,23 +1743,44 @@
         return card;
       }
 
+      const tooltip = document.createElement('div');
+      tooltip.className = 'stats-pie-tooltip hidden';
+
+      const showSliceTooltip = (e, label, pct, count) => {
+        tooltip.textContent = `${label}: ${pct}% (${count})`;
+        tooltip.classList.remove('hidden');
+        const rect = card.getBoundingClientRect();
+        const relX = e.clientX - rect.left;
+        const relY = e.clientY - rect.top;
+        const maxLeft = Math.max(4, card.clientWidth - tooltip.offsetWidth - 4);
+        const left = Math.min(Math.max(4, relX + 8), maxLeft);
+        const top = Math.max(4, relY - 28);
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+      };
+
+      const hideSliceTooltip = () => {
+        tooltip.classList.add('hidden');
+      };
+
+      svg.addEventListener('mouseleave', hideSliceTooltip);
+
       let startAngle = -Math.PI / 2;
       const cx = 50;
       const cy = 50;
       const r = 42;
-      const legend = document.createElement('div');
-      legend.className = 'stats-pie-legend';
 
       entries.forEach(([label, val], idx) => {
         const color = colorResolver(label, idx);
         const ratio = val / total;
+        const pct = Math.round(ratio * 100);
+        let shape;
         if (entries.length === 1 || ratio >= 0.9999) {
-          const circle = document.createElementNS(svgNS, 'circle');
-          circle.setAttribute('cx', String(cx));
-          circle.setAttribute('cy', String(cy));
-          circle.setAttribute('r', String(r));
-          circle.setAttribute('fill', color);
-          svg.appendChild(circle);
+          shape = document.createElementNS(svgNS, 'circle');
+          shape.setAttribute('cx', String(cx));
+          shape.setAttribute('cy', String(cy));
+          shape.setAttribute('r', String(r));
+          shape.setAttribute('fill', color);
         } else {
           const angle = ratio * Math.PI * 2;
           const endAngle = startAngle + angle;
@@ -1708,34 +1789,23 @@
           const x2 = cx + r * Math.cos(endAngle);
           const y2 = cy + r * Math.sin(endAngle);
           const largeArc = angle > Math.PI ? 1 : 0;
-          const path = document.createElementNS(svgNS, 'path');
-          path.setAttribute(
+          shape = document.createElementNS(svgNS, 'path');
+          shape.setAttribute(
             'd',
             `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`
           );
-          path.setAttribute('fill', color);
-          path.setAttribute('stroke', 'var(--surface)');
-          path.setAttribute('stroke-width', '1.5');
-          svg.appendChild(path);
+          shape.setAttribute('fill', color);
+          shape.setAttribute('stroke', 'var(--surface)');
+          shape.setAttribute('stroke-width', '1.5');
           startAngle = endAngle;
         }
-
-        const item = document.createElement('div');
-        item.className = 'stats-pie-legend-item';
-        const swatch = document.createElement('span');
-        swatch.className = 'stats-pie-swatch';
-        swatch.style.background = color;
-        const lblEl = document.createElement('span');
-        lblEl.className = 'stats-pie-legend-lbl';
-        lblEl.textContent = label;
-        const valEl = document.createElement('span');
-        valEl.className = 'stats-pie-legend-val';
-        valEl.textContent = `${val} (${Math.round(ratio * 100)}%)`;
-        item.append(swatch, lblEl, valEl);
-        legend.appendChild(item);
+        shape.addEventListener('mouseenter', (e) => showSliceTooltip(e, label, pct, val));
+        shape.addEventListener('mousemove', (e) => showSliceTooltip(e, label, pct, val));
+        shape.addEventListener('mouseleave', hideSliceTooltip);
+        svg.appendChild(shape);
       });
 
-      card.append(svg, legend);
+      card.append(svg, tooltip);
       return card;
     };
 
@@ -1935,6 +2005,14 @@
   const renderScheduleModal = () => {
     if (!scheduleList) return;
     scheduleList.innerHTML = '';
+    const periodLabels = {
+      quinzenal: 'Quinzenal',
+      mensal: 'Mensal',
+      bimonthly: 'Bimestral',
+      hiato: 'Hiato',
+      sem_periodicidade: 'Sem periodicidade',
+      ...(globalThis.ReadingExtras?.RELEASE_PERIODICITIES || {})
+    };
     const todayIdx = new Date().getDay();
     const groups = new Map();
     for (let d = 0; d < 7; d++) groups.set(d, []);
@@ -1987,7 +2065,7 @@
         btn.type = 'button';
         btn.className = 'schedule-item-btn';
         const titleSpan = document.createElement('span');
-        const periodLabel = periodicity && globalThis.ReadingExtras?.RELEASE_PERIODICITIES?.[periodicity];
+        const periodLabel = periodicity && periodLabels[periodicity];
         titleSpan.textContent = periodLabel ? `${item.title || 'Sem título'} (${periodLabel})` : (item.title || 'Sem título');
         const chapSpan = document.createElement('span');
         chapSpan.className = 'schedule-item-chap';
@@ -2022,7 +2100,7 @@
         btn.type = 'button';
         btn.className = 'schedule-item-btn';
         const tSpan = document.createElement('span');
-        const periodLabel = globalThis.ReadingExtras?.RELEASE_PERIODICITIES?.[periodicity] || periodicity;
+        const periodLabel = periodLabels[periodicity] || periodicity;
         tSpan.textContent = `${item.title || 'Sem título'} (${periodLabel})`;
         const chapSpan = document.createElement('span');
         chapSpan.className = 'schedule-item-chap';
@@ -2301,6 +2379,161 @@
     filterTag.value = hasPrev ? sorted.find((t) => t.toLowerCase() === prev.toLowerCase()) : '';
   };
 
+  const searchableSelectRegistry = new WeakMap();
+
+  const syncSearchableSelect = (selectEl) => {
+    const api = searchableSelectRegistry.get(selectEl);
+    if (api) api.sync();
+  };
+
+  const initSearchableSelect = (selectEl, { searchPlaceholder = 'Buscar...' } = {}) => {
+    if (!selectEl || searchableSelectRegistry.has(selectEl)) return;
+    const parent = selectEl.parentNode;
+    if (!parent) return;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'searchable-select';
+    parent.insertBefore(wrapper, selectEl);
+    wrapper.appendChild(selectEl);
+    selectEl.classList.add('searchable-select-native');
+    selectEl.tabIndex = -1;
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'searchable-select-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'searchable-select-label';
+    const caret = document.createElement('span');
+    caret.className = 'searchable-select-caret';
+    caret.textContent = '▾';
+    trigger.append(labelSpan, caret);
+
+    const menu = document.createElement('div');
+    menu.className = 'searchable-select-menu hidden';
+
+    const searchBox = document.createElement('input');
+    searchBox.type = 'search';
+    searchBox.className = 'searchable-select-search';
+    searchBox.placeholder = searchPlaceholder;
+    searchBox.setAttribute('aria-label', searchPlaceholder);
+
+    const optionsList = document.createElement('div');
+    optionsList.className = 'searchable-select-options';
+    optionsList.setAttribute('role', 'listbox');
+
+    menu.append(searchBox, optionsList);
+    wrapper.append(trigger, menu);
+
+    const renderOptions = () => {
+      const q = searchBox.value.trim().toLowerCase();
+      const qNorm = normalizeText(q);
+      const opts = Array.from(selectEl.options);
+      optionsList.innerHTML = '';
+
+      const allOpt = opts.find((o) => o.value === '');
+      const restOpts = opts.filter((o) => o.value !== '');
+      const matching = restOpts.filter((o) => {
+        if (!q) return true;
+        const txt = o.textContent.toLowerCase();
+        if (txt.includes(q)) return true;
+        return qNorm ? normalizeText(o.textContent).includes(qNorm) : false;
+      });
+
+      const toShow = allOpt ? [allOpt, ...matching] : matching;
+      if (toShow.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'searchable-select-empty';
+        empty.textContent = 'Nenhum resultado';
+        optionsList.appendChild(empty);
+        return;
+      }
+
+      for (const opt of toShow) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `searchable-select-option${opt.value === selectEl.value ? ' selected' : ''}`;
+        btn.textContent = opt.textContent;
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', String(opt.value === selectEl.value));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectEl.value = opt.value;
+          closeMenu();
+          sync();
+          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        optionsList.appendChild(btn);
+      }
+
+      if (q && matching.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'searchable-select-empty';
+        empty.textContent = 'Nenhum item encontrado';
+        optionsList.appendChild(empty);
+      }
+    };
+
+    const sync = () => {
+      const selectedOpt = Array.from(selectEl.options).find((o) => o.value === selectEl.value);
+      labelSpan.textContent = selectedOpt ? selectedOpt.textContent : (selectEl.options[0]?.textContent || 'Todos');
+      if (!menu.classList.contains('hidden')) {
+        renderOptions();
+      }
+    };
+
+    const closeMenu = () => {
+      menu.classList.add('hidden');
+      wrapper.classList.remove('open');
+      trigger.setAttribute('aria-expanded', 'false');
+    };
+
+    const openMenu = () => {
+      document.querySelectorAll('.searchable-select.open').forEach((other) => {
+        if (other !== wrapper) {
+          other.classList.remove('open');
+          const m = other.querySelector('.searchable-select-menu');
+          if (m) m.classList.add('hidden');
+          const t = other.querySelector('.searchable-select-trigger');
+          if (t) t.setAttribute('aria-expanded', 'false');
+        }
+      });
+      searchBox.value = '';
+      menu.classList.remove('hidden');
+      wrapper.classList.add('open');
+      trigger.setAttribute('aria-expanded', 'true');
+      renderOptions();
+      searchBox.focus();
+    };
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (menu.classList.contains('hidden')) openMenu();
+      else closeMenu();
+    });
+
+    searchBox.addEventListener('input', renderOptions);
+    searchBox.addEventListener('click', (e) => e.stopPropagation());
+    searchBox.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeMenu();
+        trigger.focus();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!wrapper.contains(e.target)) closeMenu();
+    });
+
+    searchableSelectRegistry.set(selectEl, { sync, closeMenu });
+    sync();
+  };
+
+  initSearchableSelect(genreFilter, { searchPlaceholder: 'Buscar gênero...' });
+  initSearchableSelect(filterAuthorSelect, { searchPlaceholder: 'Buscar autor...' });
+
   const populateGenreFilter = () => {
     if (!genreFilter) return;
     const prev = genreFilter.value;
@@ -2319,8 +2552,9 @@
       opt.textContent = g;
       genreFilter.appendChild(opt);
     }
-    const found = sorted.find((g) => g.toLowerCase() === prev.toLowerCase());
+    const found = prev ? sorted.find((g) => g.toLowerCase() === prev.toLowerCase()) : '';
     genreFilter.value = found || '';
+    syncSearchableSelect(genreFilter);
   };
 
   const populateAuthorFilter = () => {
@@ -2338,8 +2572,16 @@
       opt.textContent = a;
       filterAuthorSelect.appendChild(opt);
     }
-    const matched = sorted.find((a) => normalizeText(a) === normalizeText(filterAuthor));
-    filterAuthorSelect.value = matched || '';
+    let matched = '';
+    if (filterAuthor) {
+      const normFilter = normalizeText(filterAuthor);
+      matched =
+        sorted.find((a) =>
+          normFilter ? normalizeText(a) === normFilter : a.toLowerCase().trim() === filterAuthor.toLowerCase().trim()
+        ) || '';
+    }
+    filterAuthorSelect.value = matched;
+    syncSearchableSelect(filterAuthorSelect);
   };
 
   const populateSiteStatusFilter = () => {
@@ -2503,7 +2745,15 @@
           if (!itemGenres.includes(fGenre.toLowerCase())) return false;
         }
         if (filterAuthor) {
-          if (normalizeText(item.author) !== normalizeText(filterAuthor)) return false;
+          const normItemAuthor = normalizeText(item.author);
+          const normFilterAuthor = normalizeText(filterAuthor);
+          if (
+            normFilterAuthor
+              ? normItemAuthor !== normFilterAuthor
+              : String(item.author || '').trim().toLowerCase() !== filterAuthor.trim().toLowerCase()
+          ) {
+            return false;
+          }
         }
         if (filterLetter) {
           const firstChar = String(item.title || '')
@@ -2557,7 +2807,7 @@
           : item.url;
 
       const card = document.createElement('article');
-      card.className = `card${selectMode && selectedIds.has(item.id) ? ' selected' : ''}`;
+      card.className = `card${selectMode ? ' is-select-mode' : ''}${selectMode && selectedIds.has(item.id) ? ' selected' : ''}`;
       if (item.id) card.dataset.readingId = item.id;
       card.addEventListener('click', (e) => {
         if (selectMode) {
@@ -2577,6 +2827,8 @@
         if (cardHref) window.open(cardHref, '_blank', 'noopener');
       });
 
+      const coverDiv = document.createElement('div');
+      coverDiv.className = 'card-cover card-cover-wrap';
       if (selectMode) {
         const cb = document.createElement('input');
         cb.type = 'checkbox';
@@ -2590,15 +2842,9 @@
           card.classList.toggle('selected', cb.checked);
           updateBulkBar();
         });
-        card.appendChild(cb);
+        coverDiv.appendChild(cb);
       }
 
-      // Cover + Quick Icon Links inside same column div
-      const coverCol = document.createElement('div');
-      coverCol.className = 'card-cover-col';
-
-      const coverDiv = document.createElement('div');
-      coverDiv.className = 'card-cover card-cover-wrap';
       const cleanCoverUrl = normalizeCoverUrl(item.coverUrl);
       if (cleanCoverUrl) {
         const spinner = document.createElement('div');
@@ -2624,7 +2870,10 @@
             return;
           }
           spinner.remove();
-          coverDiv.innerHTML = heroIcon('book', 24);
+          img.remove();
+          const fallbackIcon = document.createElement('span');
+          fallbackIcon.innerHTML = heroIcon('book', 28);
+          coverDiv.appendChild(fallbackIcon);
           const recoverBtn = document.createElement('button');
           recoverBtn.type = 'button';
           recoverBtn.className = 'cover-recover-btn';
@@ -2640,50 +2889,10 @@
         };
         coverDiv.appendChild(img);
       } else {
-        coverDiv.innerHTML = heroIcon('book', 24);
+        const fallbackIcon = document.createElement('span');
+        fallbackIcon.innerHTML = heroIcon('book', 28);
+        coverDiv.appendChild(fallbackIcon);
       }
-      coverCol.appendChild(coverDiv);
-
-      const quickLinks = document.createElement('div');
-      quickLinks.className = 'card-quick-links';
-
-      const seriesHref = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(item.url) : item.url;
-      const seriesBtn = document.createElement('a');
-      seriesBtn.className = 'card-link-btn';
-      seriesBtn.href = seriesHref;
-      seriesBtn.target = '_blank';
-      seriesBtn.rel = 'noopener noreferrer';
-      setCustomOrHeroIcon(seriesBtn, appIcons.series, '🏠', 'home', 14);
-      seriesBtn.title = 'Abrir página inicial do mangá';
-      seriesBtn.setAttribute('aria-label', 'Abrir página inicial do mangá');
-      quickLinks.appendChild(seriesBtn);
-
-      const chapLinkBtn = document.createElement('a');
-      chapLinkBtn.className = 'card-link-btn';
-      chapLinkBtn.href = cardHref;
-      chapLinkBtn.target = '_blank';
-      chapLinkBtn.rel = 'noopener noreferrer';
-      setCustomOrHeroIcon(chapLinkBtn, appIcons.chapter, '📖', 'book', 14);
-      chapLinkBtn.title = item.chapter ? `Abrir capítulo ${item.chapter}` : 'Abrir capítulo salvo';
-      chapLinkBtn.setAttribute('aria-label', chapLinkBtn.title);
-      quickLinks.appendChild(chapLinkBtn);
-
-      coverCol.appendChild(quickLinks);
-      card.appendChild(coverCol);
-
-      const bodyDiv = document.createElement('div');
-      bodyDiv.className = 'card-body';
-
-      const titleLink = document.createElement('a');
-      titleLink.className = 'card-title';
-      titleLink.href = cardHref;
-      titleLink.target = '_blank';
-      titleLink.rel = 'noopener noreferrer';
-      titleLink.textContent = item.title;
-      bodyDiv.appendChild(titleLink);
-
-      const metaDiv = document.createElement('div');
-      metaDiv.className = 'card-meta';
 
       const makeFilterPill = (el, filterTitle, handler) => {
         el.classList.add('pill-filterable');
@@ -2702,6 +2911,102 @@
           }
         });
       };
+
+      const statusVal = item.status || 'Lendo';
+      const statusPill = document.createElement('span');
+      statusPill.className = `pill pill-status-${statusVal} card-cover-status`;
+      statusPill.textContent = statusVal;
+      makeFilterPill(statusPill, `Filtrar por status: ${statusVal}`, () => {
+        if (filterStatus) {
+          filterStatus.value = filterStatus.value === statusVal ? '' : statusVal;
+          statusChips.forEach((c) => c.classList.toggle('active', c.dataset.status === filterStatus.value));
+          renderList();
+        }
+      });
+      coverDiv.appendChild(statusPill);
+
+      const favBtn = document.createElement('button');
+      favBtn.type = 'button';
+      favBtn.className = `fav-btn card-cover-fav${item.isFavorite ? ' active' : ''}`;
+      favBtn.innerHTML = heroIcon(item.isFavorite ? 'star' : 'starOutline', 14);
+      favBtn.title = item.isFavorite ? 'Remover dos favoritos' : 'Favoritar';
+      favBtn.setAttribute('aria-label', favBtn.title);
+      favBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        item.isFavorite = !item.isFavorite;
+        item.updatedAt = Date.now();
+        saveReadings();
+        renderList();
+        syncCloudAction(
+          () => window.SupabaseSync.upsertReading(item),
+          'pwa:favSync',
+          'readings',
+          { type: 'upsert', id: item.id, item }
+        );
+      });
+      coverDiv.appendChild(favBtn);
+
+      const quickLinks = document.createElement('div');
+      quickLinks.className = 'card-quick-links card-cover-links';
+
+      const seriesHref = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(item.url) : item.url;
+      const seriesBtn = document.createElement('a');
+      seriesBtn.className = 'card-link-btn';
+      seriesBtn.href = seriesHref;
+      seriesBtn.target = '_blank';
+      seriesBtn.rel = 'noopener noreferrer';
+      setCustomOrHeroIcon(seriesBtn, appIcons.series, '🏠', 'home', 13);
+      seriesBtn.title = 'Abrir página inicial do mangá';
+      seriesBtn.setAttribute('aria-label', 'Abrir página inicial do mangá');
+      quickLinks.appendChild(seriesBtn);
+
+      const chapLinkBtn = document.createElement('a');
+      chapLinkBtn.className = 'card-link-btn';
+      chapLinkBtn.href = cardHref;
+      chapLinkBtn.target = '_blank';
+      chapLinkBtn.rel = 'noopener noreferrer';
+      setCustomOrHeroIcon(chapLinkBtn, appIcons.chapter, '📖', 'book', 13);
+      chapLinkBtn.title = item.chapter ? `Abrir capítulo ${item.chapter}` : 'Abrir capítulo salvo';
+      chapLinkBtn.setAttribute('aria-label', chapLinkBtn.title);
+      quickLinks.appendChild(chapLinkBtn);
+
+      coverDiv.appendChild(quickLinks);
+
+      if (item.latestChapter) {
+        const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
+        const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
+        if (!Number.isNaN(latestNum) && latestNum > (Number.isNaN(curNum) ? 0 : curNum)) {
+          const newPill = document.createElement('a');
+          newPill.className = 'new-chap-btn card-cover-new';
+          newPill.href =
+            item.latestChapterUrl ||
+            (globalThis.SiteRules
+              ? globalThis.SiteRules.ensureChapterUrl(item.url, item.latestChapter, null)
+              : item.url);
+          newPill.target = '_blank';
+          newPill.rel = 'noopener noreferrer';
+          newPill.innerHTML = `${heroIcon('sparkles', 11)} Cap. `;
+          newPill.appendChild(document.createTextNode(item.latestChapter));
+          newPill.title = `Abrir próximo capítulo disponível (${item.latestChapter})`;
+          coverDiv.appendChild(newPill);
+        }
+      }
+
+      card.appendChild(coverDiv);
+
+      const bodyDiv = document.createElement('div');
+      bodyDiv.className = 'card-body';
+
+      const titleLink = document.createElement('a');
+      titleLink.className = 'card-title';
+      titleLink.href = cardHref;
+      titleLink.target = '_blank';
+      titleLink.rel = 'noopener noreferrer';
+      titleLink.textContent = item.title;
+      bodyDiv.appendChild(titleLink);
+
+      const metaDiv = document.createElement('div');
+      metaDiv.className = 'card-meta';
 
       if (item.publisher) {
         const pubPill = document.createElement('span');
@@ -2727,19 +3032,6 @@
         }
       });
       metaDiv.appendChild(typePill);
-
-      const statusVal = item.status || 'Lendo';
-      const statusPill = document.createElement('span');
-      statusPill.className = `pill pill-status-${statusVal}`;
-      statusPill.textContent = statusVal;
-      makeFilterPill(statusPill, `Filtrar por status: ${statusVal}`, () => {
-        if (filterStatus) {
-          filterStatus.value = filterStatus.value === statusVal ? '' : statusVal;
-          statusChips.forEach((c) => c.classList.toggle('active', c.dataset.status === filterStatus.value));
-          renderList();
-        }
-      });
-      metaDiv.appendChild(statusPill);
 
       if (item.siteStatus) {
         const siteStatusPill = document.createElement('span');
@@ -2987,84 +3279,12 @@
 
       const chapBadge = document.createElement('span');
       chapBadge.className = 'chap-badge';
-      chapBadge.textContent = item.chapter ? `Cap. ${item.chapter}` : 'Cap. —';
+      chapBadge.textContent = `Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`;
       chapGroup.appendChild(chapBadge);
-
-      const plusBtn = document.createElement('button');
-      plusBtn.type = 'button';
-      plusBtn.className = 'plus-one-btn';
-      plusBtn.textContent = '+1';
-      plusBtn.addEventListener('click', () => {
-        const nextChapter = globalThis.ReadingExtras?.incrementChapterString
-          ? globalThis.ReadingExtras.incrementChapterString(item.chapter)
-          : String((parseFloat(String(item.chapter || '0').replace(',', '.')) || 0) + 1);
-        item.chapter = nextChapter;
-        if (item.latestChapter) {
-          const nextNum = parseFloat(String(nextChapter).replace(',', '.'));
-          const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
-          if (!Number.isNaN(latestNum) && !Number.isNaN(nextNum) && nextNum >= latestNum) {
-            delete item.latestChapter;
-            delete item.latestChapterUrl;
-          }
-        }
-        item.updatedAt = Date.now();
-        if (globalThis.ReadingExtras?.recordHistory) {
-          item.history = globalThis.ReadingExtras.recordHistory(item.history, nextChapter, item.url);
-        }
-        saveReadings();
-        renderList();
-        syncCloudAction(
-          () => window.SupabaseSync.upsertReading(item),
-          'pwa:plusOneSync',
-          'readings',
-          { type: 'upsert', id: item.id, item }
-        );
-        showToast(`${item.title}: Cap. ${item.chapter}`);
-      });
-      chapGroup.appendChild(plusBtn);
       actionsDiv.appendChild(chapGroup);
-
-      if (item.latestChapter) {
-        const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
-        const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
-        if (!Number.isNaN(latestNum) && latestNum > (Number.isNaN(curNum) ? 0 : curNum)) {
-          const newPill = document.createElement('a');
-          newPill.className = 'new-chap-btn';
-          newPill.href =
-            item.latestChapterUrl ||
-            (globalThis.SiteRules
-              ? globalThis.SiteRules.ensureChapterUrl(item.url, item.latestChapter, null)
-              : item.url);
-          newPill.target = '_blank';
-          newPill.rel = 'noopener noreferrer';
-          newPill.innerHTML = `${heroIcon('sparkles', 13)} Próximo Cap. Disponível `;
-          newPill.appendChild(document.createTextNode(item.latestChapter));
-          newPill.title = `Abrir próximo capítulo disponível (${item.latestChapter})`;
-          actionsDiv.appendChild(newPill);
-        }
-      }
 
       const btnsDiv = document.createElement('div');
       btnsDiv.className = 'card-btns';
-
-      const favBtn = document.createElement('button');
-      favBtn.type = 'button';
-      favBtn.className = `fav-btn${item.isFavorite ? ' active' : ''}`;
-      favBtn.innerHTML = heroIcon(item.isFavorite ? 'star' : 'starOutline', 15);
-      favBtn.title = item.isFavorite ? 'Remover dos favoritos' : 'Favoritar';
-      favBtn.setAttribute('aria-label', favBtn.title);
-      favBtn.addEventListener('click', () => {
-        item.isFavorite = !item.isFavorite;
-        item.updatedAt = Date.now();
-        saveReadings();
-        renderList();
-        syncCloudAction(
-          () => window.SupabaseSync.upsertReading(item),
-          'pwa:favSync',
-          'readings',
-          { type: 'upsert', id: item.id, item }
-        );
-      });
 
       const historyBtn = document.createElement('button');
       historyBtn.type = 'button';
@@ -3128,7 +3348,6 @@
         });
       });
 
-      btnsDiv.appendChild(favBtn);
       btnsDiv.appendChild(historyBtn);
       btnsDiv.appendChild(editBtn);
       btnsDiv.appendChild(delBtn);
@@ -3222,6 +3441,13 @@
     }
     letterFilterBar.innerHTML = '';
     letterFilterBar.appendChild(frag);
+    enableHorizontalDragScroll(letterFilterBar);
+  }
+
+  if (letterScrollRightBtn && letterFilterBar) {
+    letterScrollRightBtn.addEventListener('click', () => {
+      letterFilterBar.scrollBy({ left: 140, behavior: 'smooth' });
+    });
   }
 
   if (checkMangaDexBtn) {

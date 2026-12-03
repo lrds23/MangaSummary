@@ -273,6 +273,8 @@ export default function App() {
   const [filterTag, setFilterTag] = useState<string>('');
   const [filterGenre, setFilterGenre] = useState<string>('');
   const [filterAuthor, setFilterAuthor] = useState<string>('');
+  const [genreFilterSearch, setGenreFilterSearch] = useState<string>('');
+  const [authorFilterSearch, setAuthorFilterSearch] = useState<string>('');
   const [filterFavorites, setFilterFavorites] = useState(false);
   const [filterToday, setFilterToday] = useState(false);
   const [filterStalled, setFilterStalled] = useState(false);
@@ -1003,6 +1005,18 @@ export default function App() {
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
   }, [readings]);
 
+  const filteredGenres = useMemo(() => {
+    const q = normalizeText(genreFilterSearch);
+    if (!q) return availableGenres;
+    return availableGenres.filter((g) => normalizeText(g).includes(q));
+  }, [availableGenres, genreFilterSearch]);
+
+  const filteredAuthors = useMemo(() => {
+    const q = normalizeText(authorFilterSearch);
+    if (!q) return availableAuthors;
+    return availableAuthors.filter((a) => normalizeText(a).includes(q));
+  }, [availableAuthors, authorFilterSearch]);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filterLetter) count++;
@@ -1037,6 +1051,8 @@ export default function App() {
     setFilterTag('');
     setFilterGenre('');
     setFilterAuthor('');
+    setGenreFilterSearch('');
+    setAuthorFilterSearch('');
     setFilterFavorites(false);
     setFilterToday(false);
     setFilterStalled(false);
@@ -1960,9 +1976,25 @@ export default function App() {
                       {/* Genre Filter */}
                       {availableGenres.length > 0 && (
                         <>
-                          <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Gêneros</Text>
+                          <View style={styles.drawerHeaderRow}>
+                            <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Gêneros</Text>
+                            <TextInput
+                              value={genreFilterSearch}
+                              onChangeText={setGenreFilterSearch}
+                              placeholder="Filtrar gênero..."
+                              placeholderTextColor={colors.textMuted}
+                              style={[
+                                styles.drawerSearchInput,
+                                {
+                                  backgroundColor: colors.surfaceAlt,
+                                  borderColor: colors.border,
+                                  color: colors.text,
+                                },
+                              ]}
+                            />
+                          </View>
                           {renderChipGroup(
-                            availableGenres.map((genre) => {
+                            filteredGenres.map((genre) => {
                               const active = filterGenre === genre;
                               return (
                                 <TouchableOpacity
@@ -1994,9 +2026,25 @@ export default function App() {
                       {/* Author Filter */}
                       {availableAuthors.length > 0 && (
                         <>
-                          <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Autor</Text>
+                          <View style={styles.drawerHeaderRow}>
+                            <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Autor</Text>
+                            <TextInput
+                              value={authorFilterSearch}
+                              onChangeText={setAuthorFilterSearch}
+                              placeholder="Filtrar autor..."
+                              placeholderTextColor={colors.textMuted}
+                              style={[
+                                styles.drawerSearchInput,
+                                {
+                                  backgroundColor: colors.surfaceAlt,
+                                  borderColor: colors.border,
+                                  color: colors.text,
+                                },
+                              ]}
+                            />
+                          </View>
                           {renderChipGroup(
-                            availableAuthors.map((author) => {
+                            filteredAuthors.map((author) => {
                               const active =
                                 filterAuthor.trim().toLowerCase() === author.trim().toLowerCase();
                               return (
@@ -3143,6 +3191,21 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     textTransform: 'uppercase',
+  },
+  drawerHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  drawerSearchInput: {
+    flex: 1,
+    maxWidth: 200,
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    fontSize: 12,
+    height: 26,
   },
   chipRow: {
     flexDirection: 'row',

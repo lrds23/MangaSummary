@@ -161,7 +161,11 @@
   const filterSiteStatus = $('filterSiteStatus');
   const filterTag = $('filterTag');
   const genreFilter = $('genreFilter');
+  const genreSearchInput = $('genreSearchInput');
+  const genreComboboxList = $('genreComboboxList');
   const filterAuthorSelect = $('filterAuthor');
+  const authorSearchInput = $('authorSearchInput');
+  const authorComboboxList = $('authorComboboxList');
   const sortBy = $('sortBy');
   const sortDirBtn = $('sortDirBtn');
   const clearFiltersBtn = $('clearFiltersBtn');
@@ -333,7 +337,7 @@
   const applyModeIcon = (mode) => {
     if (!themeToggleBtn) return;
     const ico = themeToggleBtn.querySelector('.menu-ico');
-    const iconSvg = heroIcon(mode === 'light' ? 'moon' : 'sun', 15);
+    const iconSvg = heroIcon(mode === 'light' ? 'moon' : 'sun', ico ? 15 : 16);
     if (ico) {
       ico.innerHTML = iconSvg;
     } else {
@@ -509,6 +513,9 @@
     } else {
       genreFilter.value = '';
     }
+    if (genreSearchInput && document.activeElement !== genreSearchInput) {
+      genreSearchInput.value = genreFilter.value || '';
+    }
   };
 
   const populateAuthorFilter = () => {
@@ -537,6 +544,9 @@
       filterAuthorSelect.value = match;
     } else {
       filterAuthorSelect.value = '';
+    }
+    if (authorSearchInput && document.activeElement !== authorSearchInput) {
+      authorSearchInput.value = filterAuthorSelect.value || '';
     }
   };
 
@@ -696,13 +706,14 @@
     weekly: 'Semanal',
     biweekly: 'Quinzenal',
     monthly: 'Mensal',
+    bimonthly: 'Bimestral',
     hiatus: 'Hiato'
   };
 
   const WEEKDAY_SHORTS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
   const formatReleaseScheduleSafe = (item) => {
-    if (globalThis.ReadingExtras?.formatReleaseSchedule) {
+    if (typeof item === 'string' && globalThis.ReadingExtras?.formatReleaseSchedule) {
       return globalThis.ReadingExtras.formatReleaseSchedule(item);
     }
     const days = Array.isArray(item?.releaseDays) && item.releaseDays.length
@@ -713,12 +724,21 @@
     const dayLabels = days
       .map((d) => WEEKDAY_SHORTS[Number(d)])
       .filter(Boolean);
-    const period = PERIODICITY_LABELS[item?.releasePeriodicity || ''] || '';
-    if (dayLabels.length && period && item?.releasePeriodicity !== 'weekly') {
+    const periodKey = item?.releasePeriodicity || '';
+    const period =
+      PERIODICITY_LABELS[periodKey] ||
+      (periodKey && globalThis.ReadingExtras?.formatReleaseSchedule
+        ? globalThis.ReadingExtras.formatReleaseSchedule(periodKey)
+        : '');
+    if (dayLabels.length && period && periodKey !== 'weekly') {
       return `${dayLabels.join('/')} (${period})`;
     }
     if (dayLabels.length) return dayLabels.join('/');
-    return period;
+    if (period) return period;
+    if (globalThis.ReadingExtras?.formatReleaseSchedule && item?.mode) {
+      return globalThis.ReadingExtras.formatReleaseSchedule(item);
+    }
+    return '';
   };
 
   const isReleaseTodaySafe = (item) => {
@@ -2846,6 +2866,7 @@
           authorBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             filterAuthor = normalizeText(filterAuthor) === normalizeText(item.author) ? '' : item.author;
+            if (authorSearchInput) authorSearchInput.value = filterAuthor || '';
             renderList();
           });
           subDiv.appendChild(authorBtn);
@@ -2871,6 +2892,7 @@
               );
               const targetVal = matchOpt ? matchOpt.value : genre;
               genreFilter.value = genreFilter.value.toLowerCase() === targetVal.toLowerCase() ? '' : targetVal;
+              if (genreSearchInput) genreSearchInput.value = genreFilter.value || '';
               renderList();
             }
           });
@@ -2937,45 +2959,8 @@
 
       const chapBadge = document.createElement('span');
       chapBadge.className = 'chap-badge';
-      chapBadge.textContent = item.chapter ? `Cap. ${item.chapter}` : 'Cap. —';
+      chapBadge.textContent = `Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`;
       chapGroup.appendChild(chapBadge);
-
-      const plusBtn = document.createElement('button');
-      plusBtn.type = 'button';
-      plusBtn.className = 'plus-one-btn';
-      plusBtn.title = 'Avançar +1 capítulo';
-      plusBtn.textContent = '+1';
-      plusBtn.addEventListener('click', async () => {
-        const nextChapter = globalThis.ReadingExtras?.incrementChapterString
-          ? globalThis.ReadingExtras.incrementChapterString(item.chapter)
-          : String((parseFloat(String(item.chapter || '0').replace(',', '.')) || 0) + 1);
-        item.chapter = nextChapter;
-        if (item.latestChapter) {
-          const nextNum = parseFloat(String(nextChapter).replace(',', '.'));
-          const latNum = parseFloat(String(item.latestChapter).replace(',', '.'));
-          if (Number.isNaN(latNum) || (!Number.isNaN(nextNum) && nextNum >= latNum)) {
-            delete item.latestChapter;
-            delete item.latestChapterUrl;
-          }
-        }
-        if (globalThis.SiteRules && item.url) {
-          item.url = globalThis.SiteRules.getSeriesUrl(item.url);
-        }
-        if (globalThis.ReadingExtras?.recordHistory) {
-          item.history = globalThis.ReadingExtras.recordHistory(item.history, nextChapter, item.url);
-        }
-        item.updatedAt = Date.now();
-        await saveReadings();
-        syncCloudAction(
-          () => window.SupabaseSync.upsertReading(item),
-          'popup:plusOneSync',
-          'readings',
-          { type: 'upsert', id: item.id, item }
-        );
-        renderList();
-        showToast(`${item.title}: Cap. ${item.chapter}`);
-      });
-      chapGroup.appendChild(plusBtn);
       actionsDiv.appendChild(chapGroup);
 
       if (item.latestChapter) {
@@ -3097,6 +3082,124 @@
     listContainer.appendChild(frag);
   };
 
+  const setupSearchableCombobox = ({ inputEl, listEl, selectEl, allLabel, onSelect }) => {
+    if (!inputEl || !listEl || !selectEl) return;
+
+    const closeList = () => {
+      listEl.classList.add('hidden');
+      inputEl.setAttribute('aria-expanded', 'false');
+    };
+
+    const renderOptions = (query = '') => {
+      const q = normalizeText(query);
+      const opts = Array.from(selectEl.options);
+      const filtered = opts.filter((opt, idx) => {
+        if (idx === 0) return true;
+        if (!q) return true;
+        return normalizeText(opt.textContent).includes(q);
+      });
+
+      listEl.innerHTML = '';
+      if (filtered.length <= 1 && q) {
+        const allOpt = filtered[0];
+        if (allOpt) {
+          const li = document.createElement('li');
+          li.className = `combobox-option${selectEl.value === '' ? ' is-selected' : ''}`;
+          li.setAttribute('role', 'option');
+          li.textContent = allOpt.textContent || allLabel;
+          li.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            selectEl.value = '';
+            inputEl.value = '';
+            closeList();
+            onSelect('');
+          });
+          listEl.appendChild(li);
+        }
+        const emptyLi = document.createElement('li');
+        emptyLi.className = 'combobox-empty';
+        emptyLi.textContent = 'Nenhum resultado';
+        listEl.appendChild(emptyLi);
+        return;
+      }
+
+      for (const opt of filtered) {
+        const li = document.createElement('li');
+        li.className = `combobox-option${opt.value === selectEl.value ? ' is-selected' : ''}`;
+        li.setAttribute('role', 'option');
+        li.textContent = opt.textContent;
+        li.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          selectEl.value = opt.value;
+          inputEl.value = opt.value || '';
+          closeList();
+          onSelect(opt.value);
+        });
+        listEl.appendChild(li);
+      }
+    };
+
+    const openList = (query = '') => {
+      renderOptions(query);
+      listEl.classList.remove('hidden');
+      inputEl.setAttribute('aria-expanded', 'true');
+    };
+
+    inputEl.addEventListener('focus', () => {
+      openList('');
+      if (inputEl.value) inputEl.select();
+    });
+
+    inputEl.addEventListener('input', () => {
+      const val = inputEl.value;
+      if (val === '' && selectEl.value !== '') {
+        selectEl.value = '';
+        onSelect('');
+      }
+      openList(val);
+    });
+
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        inputEl.value = selectEl.value || '';
+        closeList();
+        inputEl.blur();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const firstMatch = listEl.querySelector('.combobox-option');
+        if (firstMatch) {
+          firstMatch.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        }
+      }
+    });
+
+    inputEl.addEventListener('blur', () => {
+      setTimeout(() => {
+        closeList();
+        inputEl.value = selectEl.value || '';
+      }, 120);
+    });
+  };
+
+  setupSearchableCombobox({
+    inputEl: genreSearchInput,
+    listEl: genreComboboxList,
+    selectEl: genreFilter,
+    allLabel: 'Todos os gêneros',
+    onSelect: () => renderList()
+  });
+
+  setupSearchableCombobox({
+    inputEl: authorSearchInput,
+    listEl: authorComboboxList,
+    selectEl: filterAuthorSelect,
+    allLabel: 'Autor (todos)',
+    onSelect: (val) => {
+      filterAuthor = val;
+      renderList();
+    }
+  });
+
   searchInput.addEventListener('input', renderList);
   filterType.addEventListener('change', renderList);
   filterStatus.addEventListener('change', renderList);
@@ -3152,6 +3255,8 @@
       filterLetter = '';
       filterAuthor = '';
       if (filterAuthorSelect) filterAuthorSelect.value = '';
+      if (genreSearchInput) genreSearchInput.value = '';
+      if (authorSearchInput) authorSearchInput.value = '';
       updateLetterFilterBar();
       renderList();
     });
@@ -3597,20 +3702,43 @@
       svg.setAttribute('class', 'stats-pie-svg');
       svg.setAttribute('aria-label', title);
 
+      const tooltip = document.createElement('div');
+      tooltip.className = 'stats-pie-tooltip hidden';
+
+      const attachSliceTooltip = (el, label, pct, count) => {
+        const text = `${label}: ${pct}% (${count})`;
+        const updatePos = (ev) => {
+          const rect = card.getBoundingClientRect();
+          const x = Math.max(4, Math.min(rect.width - 8, ev.clientX - rect.left));
+          const y = Math.max(4, ev.clientY - rect.top - 26);
+          tooltip.style.left = `${x}px`;
+          tooltip.style.top = `${y}px`;
+        };
+        el.addEventListener('mouseenter', (ev) => {
+          tooltip.textContent = text;
+          tooltip.classList.remove('hidden');
+          updatePos(ev);
+        });
+        el.addEventListener('mousemove', updatePos);
+        el.addEventListener('mouseleave', () => {
+          tooltip.classList.add('hidden');
+        });
+      };
+
       if (slices.length === 1) {
         const circle = document.createElementNS(svgNS, 'circle');
         circle.setAttribute('cx', '50');
         circle.setAttribute('cy', '50');
         circle.setAttribute('r', '46');
         circle.setAttribute('fill', PIE_COLORS[0]);
-        const t = document.createElementNS(svgNS, 'title');
-        t.textContent = `${slices[0].label}: ${slices[0].value} (100%)`;
-        circle.appendChild(t);
+        circle.classList.add('stats-pie-slice');
+        attachSliceTooltip(circle, slices[0].label, 100, slices[0].value);
         svg.appendChild(circle);
       } else {
         let angle = -Math.PI / 2;
         slices.forEach((slice, idx) => {
           const ratio = slice.value / total;
+          const pct = Math.round(ratio * 100);
           const nextAngle = angle + ratio * Math.PI * 2;
           const x1 = 50 + 46 * Math.cos(angle);
           const y1 = 50 + 46 * Math.sin(angle);
@@ -3623,39 +3751,15 @@
             `M 50 50 L ${x1.toFixed(2)} ${y1.toFixed(2)} A 46 46 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`
           );
           path.setAttribute('fill', PIE_COLORS[idx % PIE_COLORS.length]);
-          const t = document.createElementNS(svgNS, 'title');
-          t.textContent = `${slice.label}: ${slice.value} (${Math.round(ratio * 100)}%)`;
-          path.appendChild(t);
+          path.classList.add('stats-pie-slice');
+          attachSliceTooltip(path, slice.label, pct, slice.value);
           svg.appendChild(path);
           angle = nextAngle;
         });
       }
 
-      const legend = document.createElement('div');
-      legend.className = 'stats-pie-legend';
-      slices.forEach((slice, idx) => {
-        const item = document.createElement('div');
-        item.className = 'stats-pie-legend-item';
-        item.title = `${slice.label}: ${slice.value}`;
-
-        const dot = document.createElement('span');
-        dot.className = 'stats-pie-dot';
-        dot.style.background = PIE_COLORS[idx % PIE_COLORS.length];
-
-        const lbl = document.createElement('span');
-        lbl.className = 'stats-pie-label';
-        lbl.textContent = slice.label;
-
-        const val = document.createElement('span');
-        val.className = 'stats-pie-val';
-        val.textContent = String(slice.value);
-
-        item.append(dot, lbl, val);
-        legend.appendChild(item);
-      });
-
-      body.append(svg, legend);
-      card.appendChild(body);
+      body.appendChild(svg);
+      card.append(body, tooltip);
       return card;
     };
 
@@ -3714,6 +3818,40 @@
         col.append(track, lbl);
         barsWrap.appendChild(col);
       }
+
+      barsWrap.addEventListener(
+        'wheel',
+        (e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.preventDefault();
+            barsWrap.scrollLeft += e.deltaY;
+          }
+        },
+        { passive: false }
+      );
+
+      let isDraggingBars = false;
+      let dragStartX = 0;
+      let dragStartScrollLeft = 0;
+      barsWrap.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        isDraggingBars = true;
+        dragStartX = e.clientX;
+        dragStartScrollLeft = barsWrap.scrollLeft;
+        barsWrap.classList.add('is-dragging');
+      });
+      barsWrap.addEventListener('mousemove', (e) => {
+        if (!isDraggingBars) return;
+        e.preventDefault();
+        barsWrap.scrollLeft = dragStartScrollLeft - (e.clientX - dragStartX);
+      });
+      const stopBarsDrag = () => {
+        if (!isDraggingBars) return;
+        isDraggingBars = false;
+        barsWrap.classList.remove('is-dragging');
+      };
+      barsWrap.addEventListener('mouseup', stopBarsDrag);
+      barsWrap.addEventListener('mouseleave', stopBarsDrag);
 
       genreChart.appendChild(barsWrap);
       statsPanel.appendChild(genreChart);
@@ -4329,20 +4467,33 @@
         ];
 
     const grouped = new Map(days.map((d) => [String(d.value), []]));
+    const periodicGroups = new Map([
+      ['bimonthly', []],
+      ['monthly', []],
+      ['biweekly', []],
+      ['hiatus', []]
+    ]);
     for (const item of readings) {
       const itemDays = Array.isArray(item.releaseDays) && item.releaseDays.length
         ? item.releaseDays.map((d) => String(d).trim())
         : item.releaseDay !== undefined && item.releaseDay !== null && String(item.releaseDay).trim() !== ''
         ? [String(item.releaseDay).trim()]
         : [];
+      let placed = false;
       for (const dayKey of itemDays) {
         if (grouped.has(dayKey)) {
           grouped.get(dayKey).push(item);
+          placed = true;
         }
+      }
+      if (!placed && item.releasePeriodicity && periodicGroups.has(item.releasePeriodicity)) {
+        periodicGroups.get(item.releasePeriodicity).push(item);
       }
     }
 
-    const totalScheduled = Array.from(grouped.values()).reduce((sum, list) => sum + list.length, 0);
+    const totalScheduled =
+      Array.from(grouped.values()).reduce((sum, list) => sum + list.length, 0) +
+      Array.from(periodicGroups.values()).reduce((sum, list) => sum + list.length, 0);
     if (!totalScheduled) {
       const empty = document.createElement('p');
       empty.className = 'sync-text';
@@ -4421,6 +4572,66 @@
       }
 
       frag.appendChild(dayBox);
+    }
+
+    const PERIODIC_SECTIONS = [
+      { key: 'biweekly', label: 'Quinzenal' },
+      { key: 'monthly', label: 'Mensal' },
+      { key: 'bimonthly', label: 'Bimestral' },
+      { key: 'hiatus', label: 'Hiato' }
+    ];
+    for (const sec of PERIODIC_SECTIONS) {
+      const secItems = (periodicGroups.get(sec.key) || []).sort((a, b) =>
+        (a.title || '').localeCompare(b.title || '', 'pt-BR')
+      );
+      if (!secItems.length) continue;
+
+      const secBox = document.createElement('div');
+      secBox.className = 'schedule-day';
+
+      const header = document.createElement('div');
+      header.className = 'schedule-day-header';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = `${sec.label} (${secItems.length})`;
+      header.appendChild(titleSpan);
+      secBox.appendChild(header);
+
+      const itemsWrap = document.createElement('div');
+      itemsWrap.className = 'schedule-items';
+      for (const item of secItems) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'schedule-item';
+
+        const itemTitle = document.createElement('span');
+        itemTitle.className = 'schedule-item-title';
+        itemTitle.textContent = item.title || 'Sem título';
+
+        const meta = document.createElement('span');
+        meta.className = 'schedule-item-meta';
+        const chapText = item.chapter ? `Cap. ${item.chapter}` : 'Cap. —';
+        const schedExtra = formatReleaseScheduleSafe(item);
+        meta.textContent = [chapText, item.status || 'Lendo', schedExtra].filter(Boolean).join(' • ');
+
+        if (item.latestChapter) {
+          const newBadge = document.createElement('span');
+          newBadge.className = 'schedule-new-badge';
+          newBadge.innerHTML = heroIcon('sparkles', 11);
+          newBadge.appendChild(document.createTextNode(` Cap. ${item.latestChapter}`));
+          meta.appendChild(newBadge);
+        }
+
+        btn.append(itemTitle, meta);
+        btn.addEventListener('click', () => {
+          closeScheduleModal();
+          populateForm(item);
+          setBanner('update', 'Editando registro salvo.');
+          switchTab('save');
+        });
+        itemsWrap.appendChild(btn);
+      }
+      secBox.appendChild(itemsWrap);
+      frag.appendChild(secBox);
     }
 
     scheduleList.appendChild(frag);

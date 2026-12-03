@@ -694,6 +694,7 @@
   const RELEASE_PERIODICITIES = {
     quinzenal: 'Quinzenal',
     mensal: 'Mensal',
+    bimonthly: 'Bimestral',
     hiato: 'Hiato',
     sem_periodicidade: 'Sem periodicidade'
   };
@@ -703,6 +704,7 @@
     if (!s) return '';
     if (s === 'quinzenal') return 'quinzenal';
     if (s === 'mensal') return 'mensal';
+    if (s === 'bimonthly' || s === 'bimestral') return 'bimonthly';
     if (s === 'hiato') return 'hiato';
     if (s === 'sem_periodicidade' || s === 'sem periodicidade' || s === 'irregular') return 'sem_periodicidade';
     return '';

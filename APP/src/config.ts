@@ -73,6 +73,7 @@ export const RELEASE_DAYS = [
 export const RELEASE_SPECIAL_SCHEDULES = [
   { value: 'biweekly', label: 'Quinzenal' },
   { value: 'monthly', label: 'Mensal' },
+  { value: 'bimonthly', label: 'Bimestral' },
   { value: 'hiatus', label: 'Hiato' },
   { value: 'none', label: 'Sem periodicidade' },
 ] as const;

@@ -154,7 +154,10 @@
           <span id="activeFiltersBadge" class="filters-active-badge hidden">0</span>
         </button>
       </div>
-      <div id="letterFilterBar" class="letter-filter-bar" role="group" aria-label="Filtrar por letra inicial"></div>
+      <div class="letter-filter-wrap">
+        <div id="letterFilterBar" class="letter-filter-bar" role="group" aria-label="Filtrar por letra inicial"></div>
+        <button type="button" id="letterScrollRightBtn" class="letter-scroll-btn" title="Rolar letras para a direita" aria-label="Rolar letras para a direita"><svg class="heroicon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.28 11.47a.75.75 0 0 1 0 1.06l-7.5 7.5a.75.75 0 0 1-1.06-1.06L14.69 12 7.72 5.03a.75.75 0 0 1 1.06-1.06l7.5 7.5Z" clip-rule="evenodd"/></svg></button>
+      </div>
     </section>
 
     <section id="statsPanel" class="stats-panel hidden" aria-label="Estatísticas de leitura"></section>
@@ -533,6 +536,7 @@
             <option value="">Semanal (padrão)</option>
             <option value="quinzenal">Quinzenal</option>
             <option value="mensal">Mensal</option>
+            <option value="bimonthly">Bimestral</option>
             <option value="hiato">Hiato</option>
             <option value="sem_periodicidade">Sem periodicidade</option>
           </select>

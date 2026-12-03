@@ -2555,7 +2555,7 @@ textarea {
   line-height: 1;
 }
 
-/* Genre Bar Chart (50% narrower columns, horizontal scroll, hidden scrollbar) */
+/* Genre Bar Chart (12px columns, horizontal scroll, hidden scrollbar, wheel + drag) */
 .genre-bars {
   display: flex;
   align-items: flex-end;
@@ -2565,6 +2565,12 @@ textarea {
   scrollbar-width: none;
   -ms-overflow-style: none;
   padding-bottom: 2px;
+  cursor: grab;
+}
+
+.genre-bars.is-dragging {
+  cursor: grabbing;
+  user-select: none;
 }
 
 .genre-bars::-webkit-scrollbar {
@@ -2572,7 +2578,7 @@ textarea {
 }
 
 .genre-bar-col {
-  flex: 0 0 22px;
+  flex: 0 0 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2581,8 +2587,8 @@ textarea {
 }
 
 .genre-bar {
-  width: 7px;
-  max-width: 7px;
+  width: 12px;
+  max-width: 12px;
   border-radius: 3px 3px 0 0;
   background: var(--accent);
   transition: height 0.2s ease;
@@ -2592,7 +2598,7 @@ textarea {
   font-size: 8px;
   color: var(--text-muted);
   line-height: 1;
-  max-width: 22px;
+  max-width: 24px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2607,6 +2613,7 @@ textarea {
 }
 
 .stats-pie-card {
+  position: relative;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -2620,52 +2627,43 @@ textarea {
 .stats-pie-body {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
   min-width: 0;
 }
 
 .stats-pie-svg {
   flex-shrink: 0;
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
 }
 
-.stats-pie-legend {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
+.stats-pie-slice {
+  cursor: pointer;
+  transition: opacity 0.15s ease;
 }
 
-.stats-pie-legend-item {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.stats-pie-slice:hover {
+  opacity: 0.85;
+}
+
+.stats-pie-tooltip {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 7px;
   font-size: 10px;
-  color: var(--text);
-  min-width: 0;
-}
-
-.stats-pie-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.stats-pie-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 600;
   white-space: nowrap;
-  flex: 1;
-  color: var(--text-muted);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, 0);
 }
 
-.stats-pie-val {
-  font-weight: 700;
-  color: var(--text);
-  flex-shrink: 0;
+.stats-pie-tooltip.hidden {
+  display: none;
 }
 
 /* Bulk Selection */
@@ -2827,6 +2825,7 @@ textarea {
 .filters-accordion.open {
   grid-template-rows: 1fr;
   opacity: 1;
+  overflow: visible;
 }
 
 .filters-accordion-inner {
@@ -2837,10 +2836,76 @@ textarea {
 }
 
 .filters-accordion.open .filters-accordion-inner {
+  overflow: visible;
   padding: 8px;
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
   background: var(--surface);
+}
+
+.searchable-combobox {
+  position: relative;
+  min-width: 0;
+}
+
+.combobox-input {
+  width: 100%;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  box-sizing: border-box;
+}
+
+.combobox-input::placeholder {
+  color: var(--text-muted);
+}
+
+.combobox-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 150px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+.combobox-list.hidden {
+  display: none;
+}
+
+.combobox-option {
+  padding: 5px 8px;
+  font-size: 11px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.combobox-option:hover,
+.combobox-option.is-selected {
+  background: var(--surface-2);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.combobox-empty {
+  padding: 5px 8px;
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .quick-actions-bar {

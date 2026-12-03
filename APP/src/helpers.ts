@@ -443,8 +443,14 @@ export function parseReleaseSchedule(raw?: string | null): { days: string[]; spe
   const clean = String(raw ?? '').trim();
   if (!clean) return { days: [], special: '' };
 
-  if (RELEASE_SPECIAL_SCHEDULES.some((s) => s.value === clean)) {
-    return { days: [], special: clean };
+  const lower = clean.toLowerCase();
+  if (lower === 'bimonthly' || lower === 'bimestral') {
+    return { days: [], special: 'bimonthly' };
+  }
+
+  const matchedSpecial = RELEASE_SPECIAL_SCHEDULES.find((s) => s.value === lower);
+  if (matchedSpecial) {
+    return { days: [], special: matchedSpecial.value };
   }
 
   const days = Array.from(

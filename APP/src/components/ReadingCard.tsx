@@ -45,7 +45,7 @@ export interface ReadingCardProps {
   selected: boolean;
   onToggleSelect: (id: string) => void;
   onOpenUrl: (url: string) => void;
-  onPlusOne: (item: Reading) => void;
+  onPlusOne?: (item: Reading) => void;
   onToggleFavorite: (item: Reading) => void;
   onOpenHistory: (item: Reading) => void;
   onEdit: (item: Reading) => void;
@@ -70,7 +70,6 @@ function ReadingCardComponent({
   selected,
   onToggleSelect,
   onOpenUrl,
-  onPlusOne,
   onToggleFavorite,
   onOpenHistory,
   onEdit,
@@ -547,14 +546,8 @@ function ReadingCardComponent({
           <View style={styles.showcaseFooter}>
             <View style={styles.chapterInline}>
               <Text style={[styles.showcaseChapterLabel, { color: colors.text }]}>
-                Cap. {item.chapter || '0'}
+                {`Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`}
               </Text>
-              <TouchableOpacity
-                onPress={() => onPlusOne(item)}
-                style={[styles.compactPlusOneBtn, { backgroundColor: colors.accent }]}
-              >
-                <Text style={[styles.plusOneText, { color: colors.accentText }]}>+1</Text>
-              </TouchableOpacity>
             </View>
 
             <View style={styles.compactIcons}>
@@ -624,14 +617,8 @@ function ReadingCardComponent({
             <View style={styles.compactActionRow}>
               <View style={styles.compactChapterGroup}>
                 <Text style={[styles.compactChapterLabel, { color: colors.text }]}>
-                  Cap. {item.chapter || '0'}
+                  {`Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`}
                 </Text>
-                <TouchableOpacity
-                  onPress={() => onPlusOne(item)}
-                  style={[styles.compactPlusOneBtn, { backgroundColor: colors.accent }]}
-                >
-                  <Text style={[styles.plusOneText, { color: colors.accentText }]}>+1</Text>
-                </TouchableOpacity>
                 {hasNewChapter ? (
                   <TouchableOpacity
                     onPress={() => {
@@ -856,14 +843,8 @@ function ReadingCardComponent({
         <View style={styles.chapterCol}>
           <View style={styles.chapterInline}>
             <Text style={[styles.chapterLabel, { color: colors.text }]}>
-              Cap. {item.chapter || '0'}
+              {`Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`}
             </Text>
-            <TouchableOpacity
-              onPress={() => onPlusOne(item)}
-              style={[styles.plusOneBtn, { backgroundColor: colors.accent }]}
-            >
-              <Text style={[styles.plusOneText, { color: colors.accentText }]}>+1</Text>
-            </TouchableOpacity>
           </View>
 
           {hasNewChapter ? (

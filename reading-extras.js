@@ -759,6 +759,9 @@
     if (/^(?:biweekly|quinzenal)$/.test(lower)) {
       return { mode: 'interval', days: [], intervalDays: 14, dayOfMonth: null, raw: str };
     }
+    if (/^(?:bimonthly|bimestral)$/.test(lower)) {
+      return { mode: 'bimonthly', days: [], intervalDays: 60, dayOfMonth: null, raw: str };
+    }
 
     const intervalMatch = lower.match(/^(?:interval:|every:|a cada )?(\d+)\s*d(?:ays?|ias?)?$/);
     if (intervalMatch || lower.startsWith('interval:') || lower.startsWith('every:')) {
@@ -811,7 +814,11 @@
     }
     if (sched.mode === 'interval') {
       if (sched.intervalDays === 14 && !options.exact) return 'Quinzenal (14d)';
+      if (sched.intervalDays === 60 && !options.exact) return 'Bimestral (60d)';
       return `A cada ${sched.intervalDays} dias`;
+    }
+    if (sched.mode === 'bimonthly') {
+      return sched.dayOfMonth ? `Bimestral (dia ${sched.dayOfMonth})` : 'Bimestral';
     }
     if (sched.mode === 'monthly') {
       return sched.dayOfMonth ? `Mensal (dia ${sched.dayOfMonth})` : 'Mensal';
@@ -833,6 +840,15 @@
     if (sched.mode === 'monthly') {
       const targetDom = sched.dayOfMonth || 1;
       return date.getDate() === targetDom;
+    }
+    if (sched.mode === 'bimonthly') {
+      const targetDom = sched.dayOfMonth || 1;
+      if (date.getDate() !== targetDom) return false;
+      const anchorTs = Number(item?.updatedAt || item?.createdAt || 0);
+      if (!anchorTs) return true;
+      const anchor = new Date(anchorTs);
+      const monthDiff = (date.getFullYear() - anchor.getFullYear()) * 12 + (date.getMonth() - anchor.getMonth());
+      return monthDiff >= 0 && monthDiff % 2 === 0;
     }
     if (sched.mode === 'interval' && sched.intervalDays) {
       const anchorTs = Number(item?.updatedAt || item?.createdAt || 0);

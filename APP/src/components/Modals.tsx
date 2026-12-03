@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -13,6 +13,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -1166,12 +1167,28 @@ export interface StatsModalProps {
   onClose: () => void;
   readings: Reading[];
   colors: ThemeColors;
+  isWide?: boolean;
 }
 
-export function StatsModal({ visible, onClose, readings, colors }: StatsModalProps) {
+export function StatsModal({ visible, onClose, readings, colors, isWide }: StatsModalProps) {
+  const { width } = useWindowDimensions();
+  const effectiveIsWide = isWide ?? width >= 768;
   const [filterSite, setFilterSite] = useState('');
   const [filterType, setFilterType] = useState('');
   const [filterGenre, setFilterGenre] = useState('');
+  const [hoveredPieSlice, setHoveredPieSlice] = useState<{
+    chart: 'status' | 'genre';
+    label: string;
+    pct: string;
+    count: number;
+  } | null>(null);
+  const genreScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const genreScrollX = useRef(0);
+  const genreDragRef = useRef<{ active: boolean; startX: number; scrollLeft: number }>({
+    active: false,
+    startX: 0,
+    scrollLeft: 0,
+  });
 
   const { availableSites, availableTypes, availableGenres } = useMemo(() => {
     const sitesMap = new Map<string, string>();
@@ -1275,15 +1292,49 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
   }, [colors.textMuted, genreEntries, piePalette]);
 
   const renderPieCard = (
+    chartKey: 'status' | 'genre',
     title: string,
     slices: Array<{ label: string; value: number; color: string }>
   ) => {
     const total = slices.reduce((acc, s) => acc + s.value, 0);
-    const size = 84;
+    const size = effectiveIsWide ? 170 : 96;
     const cx = size / 2;
     const cy = size / 2;
-    const r = 36;
+    const r = effectiveIsWide ? 74 : 42;
+    const innerR = effectiveIsWide ? 32 : 18;
     let currentAngle = -Math.PI / 2;
+    const activeSlice = hoveredPieSlice?.chart === chartKey ? hoveredPieSlice : null;
+
+    const getSliceProps = (slice: { label: string; value: number }) => {
+      const pct = ((slice.value / total) * 100).toFixed(1).replace(/\.0$/, '');
+      const payload = {
+        chart: chartKey,
+        label: slice.label,
+        pct,
+        count: slice.value,
+      };
+      const webHoverProps =
+        Platform.OS === 'web'
+          ? ({
+              onMouseEnter: () => setHoveredPieSlice(payload),
+            } as Record<string, unknown>)
+          : {};
+      return {
+        onPress: () =>
+          setHoveredPieSlice((prev) =>
+            prev && prev.chart === chartKey && prev.label === slice.label ? null : payload
+          ),
+        ...webHoverProps,
+      };
+    };
+
+    const pieWrapWebProps =
+      Platform.OS === 'web'
+        ? ({
+            onMouseLeave: () =>
+              setHoveredPieSlice((prev) => (prev?.chart === chartKey ? null : prev)),
+          } as Record<string, unknown>)
+        : {};
 
     return (
       <View
@@ -1299,10 +1350,16 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
         {total === 0 ? (
           <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>Sem dados</Text>
         ) : (
-          <View style={styles.pieContent}>
+          <View style={styles.pieContent} {...pieWrapWebProps}>
             <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
               {slices.length === 1 ? (
-                <Circle cx={cx} cy={cy} r={r} fill={slices[0].color} />
+                <Circle
+                  cx={cx}
+                  cy={cy}
+                  r={r}
+                  fill={slices[0].color}
+                  {...getSliceProps(slices[0])}
+                />
               ) : (
                 slices.map((slice) => {
                   const angle = (slice.value / total) * Math.PI * 2;
@@ -1315,27 +1372,30 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
                   const y2 = cy + r * Math.sin(endAngle);
                   const largeArc = angle > Math.PI ? 1 : 0;
                   const d = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
-                  return <Path key={slice.label} d={d} fill={slice.color} />;
+                  return (
+                    <Path
+                      key={slice.label}
+                      d={d}
+                      fill={slice.color}
+                      {...getSliceProps(slice)}
+                    />
+                  );
                 })
               )}
-              <Circle cx={cx} cy={cy} r={15} fill={colors.surfaceAlt} />
+              <Circle cx={cx} cy={cy} r={innerR} fill={colors.surfaceAlt} />
             </Svg>
-            <View style={styles.pieLegend}>
-              {slices.map((slice) => {
-                const pct = Math.round((slice.value / total) * 100);
-                return (
-                  <View key={slice.label} style={styles.pieLegendItem}>
-                    <View style={[styles.pieLegendDot, { backgroundColor: slice.color }]} />
-                    <Text
-                      style={[styles.pieLegendText, { color: colors.text }]}
-                      numberOfLines={1}
-                    >
-                      {slice.label} ({pct}%)
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
+            {activeSlice ? (
+              <View
+                style={[
+                  styles.pieTooltip,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.pieTooltipText, { color: colors.text }]} numberOfLines={1}>
+                  {`${activeSlice.label}: ${activeSlice.pct}% (${activeSlice.count})`}
+                </Text>
+              </View>
+            ) : null}
           </View>
         )}
       </View>
@@ -1488,8 +1548,8 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
         </View>
 
         <View style={styles.pieRow}>
-          {renderPieCard('Por Status', statusPieData)}
-          {renderPieCard('Por Gênero', genrePieData)}
+          {renderPieCard('status', 'Por Status', statusPieData)}
+          {renderPieCard('genre', 'Por Gênero', genrePieData)}
         </View>
 
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
@@ -1555,37 +1615,82 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
           {genreEntries.length === 0 ? (
             <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>Sem dados</Text>
           ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.genreBarChart}
+            <View
+              {...(Platform.OS === 'web'
+                ? ({
+                    onWheel: (e: any) => {
+                      const dy = e?.nativeEvent?.deltaY ?? e?.deltaY ?? 0;
+                      const dx = e?.nativeEvent?.deltaX ?? e?.deltaX ?? 0;
+                      const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+                      if (delta !== 0 && genreScrollRef.current) {
+                        e.preventDefault?.();
+                        const nextX = Math.max(0, genreScrollX.current + delta);
+                        genreScrollX.current = nextX;
+                        genreScrollRef.current.scrollTo({ x: nextX, animated: false });
+                      }
+                    },
+                    onMouseDown: (e: any) => {
+                      const clientX = e?.nativeEvent?.clientX ?? e?.clientX ?? 0;
+                      genreDragRef.current = {
+                        active: true,
+                        startX: clientX,
+                        scrollLeft: genreScrollX.current,
+                      };
+                    },
+                    onMouseMove: (e: any) => {
+                      if (!genreDragRef.current.active || !genreScrollRef.current) return;
+                      const clientX = e?.nativeEvent?.clientX ?? e?.clientX ?? 0;
+                      const dx = clientX - genreDragRef.current.startX;
+                      const nextX = Math.max(0, genreDragRef.current.scrollLeft - dx);
+                      genreScrollX.current = nextX;
+                      genreScrollRef.current.scrollTo({ x: nextX, animated: false });
+                    },
+                    onMouseUp: () => {
+                      genreDragRef.current.active = false;
+                    },
+                    onMouseLeave: () => {
+                      genreDragRef.current.active = false;
+                    },
+                  } as Record<string, unknown>)
+                : {})}
             >
-              {genreEntries.map(([name, info]) => {
-                const heightPct =
-                  info.count > 0 ? Math.max(8, Math.round((info.count / maxGenreCount) * 100)) : 4;
-                return (
-                  <View key={name} style={styles.genreBarCol}>
-                    <Text style={[styles.barCount, { color: colors.textMuted }]}>
-                      {info.count > 0 ? info.count : ''}
-                    </Text>
-                    <View style={styles.genreBarTrack}>
-                      <View
-                        style={[
-                          styles.barFill,
-                          {
-                            height: `${heightPct}%`,
-                            backgroundColor: colors.warning,
-                          },
-                        ]}
-                      />
+              <ScrollView
+                ref={genreScrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={16}
+                onScroll={(e) => {
+                  genreScrollX.current = e.nativeEvent.contentOffset.x;
+                }}
+                contentContainerStyle={styles.genreBarChart}
+              >
+                {genreEntries.map(([name, info]) => {
+                  const heightPct =
+                    info.count > 0 ? Math.max(8, Math.round((info.count / maxGenreCount) * 100)) : 4;
+                  return (
+                    <View key={name} style={styles.genreBarCol}>
+                      <Text style={[styles.barCount, { color: colors.textMuted }]}>
+                        {info.count > 0 ? info.count : ''}
+                      </Text>
+                      <View style={styles.genreBarTrack}>
+                        <View
+                          style={[
+                            styles.barFill,
+                            {
+                              height: `${heightPct}%`,
+                              backgroundColor: colors.warning,
+                            },
+                          ]}
+                        />
+                      </View>
+                      <Text style={[styles.barLabel, { color: colors.textMuted }]} numberOfLines={1}>
+                        {name}
+                      </Text>
                     </View>
-                    <Text style={[styles.barLabel, { color: colors.textMuted }]} numberOfLines={1}>
-                      {name}
-                    </Text>
-                  </View>
-                );
-              })}
-            </ScrollView>
+                  );
+                })}
+              </ScrollView>
+            </View>
           )}
         </View>
       </ScrollView>
@@ -2576,27 +2681,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   pieContent: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'center',
-    gap: 10,
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 4,
   },
-  pieLegend: {
-    flex: 1,
-    gap: 4,
+  pieTooltip: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    maxWidth: '100%',
   },
-  pieLegendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  pieLegendDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  pieLegendText: {
-    fontSize: 11,
-    flex: 1,
+  pieTooltipText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   barChart: {
     flexDirection: 'row',
@@ -2628,13 +2728,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   genreBarCol: {
-    width: 42,
+    width: 48,
     alignItems: 'center',
     height: '100%',
   },
   genreBarTrack: {
     flex: 1,
-    width: 14,
+    width: 20,
     justifyContent: 'flex-end',
   },
   barFill: {
