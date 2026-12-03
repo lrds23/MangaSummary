@@ -788,6 +788,13 @@ textarea {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  filter: blur(1px);
+  transition: filter 0.2s ease;
+}
+
+.card:hover .card-cover img,
+.card:hover .card-cover-wrap img {
+  filter: blur(0);
 }
 
 .cover-recover-btn {

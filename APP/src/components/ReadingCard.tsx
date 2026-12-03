@@ -306,6 +306,7 @@ function ReadingCardComponent({
       <>
         <Image
           key={`${coverAttempt}-${coverSource.uri}`}
+          testID="reading-card-cover-img"
           source={coverSource}
           style={imageStyle}
           resizeMode="cover"
@@ -446,7 +447,7 @@ function ReadingCardComponent({
 
   if (layoutPreset === 'showcase') {
     return (
-      <View style={[styles.showcaseCard, colMaxWidthStyle, ...cardBaseStyle]}>
+      <View testID="reading-card-root" style={[styles.showcaseCard, colMaxWidthStyle, ...cardBaseStyle]}>
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={handlePrimaryPress}
@@ -637,7 +638,7 @@ function ReadingCardComponent({
 
   if (layoutPreset === 'compact') {
     return (
-      <View style={[styles.compactCard, ...cardBaseStyle]}>
+      <View testID="reading-card-root" style={[styles.compactCard, ...cardBaseStyle]}>
         <View style={styles.compactRow}>
           {selectMode ? renderCheckbox() : null}
 
@@ -738,7 +739,7 @@ function ReadingCardComponent({
   }
 
   return (
-    <View style={[styles.card, ...cardBaseStyle]}>
+    <View testID="reading-card-root" style={[styles.card, ...cardBaseStyle]}>
       <View style={styles.mainRow}>
         {selectMode ? renderCheckbox() : null}
 

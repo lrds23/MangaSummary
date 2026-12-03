@@ -564,6 +564,14 @@ textarea:focus {
   height: 100%;
   object-fit: cover;
   display: block;
+  transform: translateZ(0);
+  filter: blur(1px);
+  transition: filter 0.2s ease;
+}
+
+.card:hover .card-cover img,
+.card:hover .card-cover-wrap img {
+  filter: blur(0);
 }
 
 .card-cover-status {

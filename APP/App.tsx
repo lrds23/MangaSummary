@@ -267,7 +267,6 @@ export default function App() {
         transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease !important;
       }
       div[tabindex="0"]:hover, [role="button"]:hover, button:hover, a:hover {
-        filter: brightness(1.2) !important;
         transform: translateY(-1px) !important;
       }
       div[tabindex="0"][data-hover-kind="box"]:hover,
@@ -287,6 +286,15 @@ export default function App() {
       }
       div[tabindex="0"]:active, [role="button"]:active, button:active, a:active {
         transform: translateY(0px) scale(0.97) !important;
+      }
+      @media (hover: hover) {
+        [data-testid="reading-card-root"] [data-testid="reading-card-cover-img"] {
+          filter: blur(1px);
+          transition: filter 0.2s ease;
+        }
+        [data-testid="reading-card-root"]:hover [data-testid="reading-card-cover-img"] {
+          filter: blur(0px);
+        }
       }
       #app-hover-tooltip {
         position: fixed;
