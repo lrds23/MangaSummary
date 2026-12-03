@@ -264,13 +264,26 @@ export default function App() {
       ::-webkit-scrollbar-thumb:hover { background: ${colors.accent}; }
       div[tabindex="0"], [role="button"], button, a {
         cursor: pointer !important;
-        transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease !important;
+        transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease !important;
       }
       div[tabindex="0"]:hover, [role="button"]:hover, button:hover, a:hover {
-        filter: brightness(1.22) !important;
+        filter: brightness(1.2) !important;
+        transform: translateY(-1px) !important;
+      }
+      div[tabindex="0"][data-hover-kind="box"]:hover,
+      [role="button"][data-hover-kind="box"]:hover,
+      button[data-hover-kind="box"]:hover {
         box-shadow: 0 2px 10px ${colors.accent}40 !important;
         border-color: ${colors.accent} !important;
-        transform: translateY(-1px) !important;
+      }
+      div[tabindex="0"][data-hover-kind="text"]:hover,
+      [role="button"][data-hover-kind="text"]:hover,
+      button[data-hover-kind="text"]:hover,
+      a:hover {
+        box-shadow: none !important;
+        border-color: transparent !important;
+        transform: none !important;
+        opacity: 0.78 !important;
       }
       div[tabindex="0"]:active, [role="button"]:active, button:active, a:active {
         transform: translateY(0px) scale(0.97) !important;
@@ -338,12 +351,29 @@ export default function App() {
 
     const BTN_SELECTOR = 'div[tabindex="0"], [role="button"], button, a';
 
+    const classifyHoverTarget = (el: HTMLElement) => {
+      if (el.tagName === 'A') {
+        el.dataset.hoverKind = 'text';
+        return;
+      }
+      const cs = window.getComputedStyle(el);
+      const bg = cs.backgroundColor;
+      const hasBg = Boolean(bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)');
+      const hasBorder =
+        parseFloat(cs.borderTopWidth || '0') > 0 ||
+        parseFloat(cs.borderRightWidth || '0') > 0 ||
+        parseFloat(cs.borderBottomWidth || '0') > 0 ||
+        parseFloat(cs.borderLeftWidth || '0') > 0;
+      el.dataset.hoverKind = hasBg || hasBorder ? 'box' : 'text';
+    };
+
     const handleMouseOver = (e: MouseEvent) => {
       const target = (e.target as HTMLElement | null)?.closest?.(BTN_SELECTOR) as HTMLElement | null;
       if (!target) {
         hideTooltip();
         return;
       }
+      classifyHoverTarget(target);
       const label = target.getAttribute('aria-label') || target.getAttribute('data-tooltip');
       if (!label) {
         hideTooltip();
