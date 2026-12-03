@@ -161,6 +161,7 @@
   const filterSiteStatus = $('filterSiteStatus');
   const filterTag = $('filterTag');
   const genreFilter = $('genreFilter');
+  const filterAuthorSelect = $('filterAuthor');
   const sortBy = $('sortBy');
   const sortDirBtn = $('sortDirBtn');
   const clearFiltersBtn = $('clearFiltersBtn');
@@ -507,6 +508,35 @@
       genreFilter.value = match;
     } else {
       genreFilter.value = '';
+    }
+  };
+
+  const populateAuthorFilter = () => {
+    if (!filterAuthorSelect) return;
+    const authorMap = new Map();
+    for (const item of readings) {
+      const a = String(item.author || '').trim();
+      if (!a) continue;
+      const key = a.toLowerCase();
+      if (!authorMap.has(key)) authorMap.set(key, a);
+    }
+    const sorted = Array.from(authorMap.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    filterAuthorSelect.innerHTML = '';
+    const allOpt = document.createElement('option');
+    allOpt.value = '';
+    allOpt.textContent = 'Autor (todos)';
+    filterAuthorSelect.appendChild(allOpt);
+    for (const a of sorted) {
+      const opt = document.createElement('option');
+      opt.value = a;
+      opt.textContent = a;
+      filterAuthorSelect.appendChild(opt);
+    }
+    if (filterAuthor && sorted.some((a) => a.toLowerCase() === filterAuthor.toLowerCase())) {
+      const match = sorted.find((a) => a.toLowerCase() === filterAuthor.toLowerCase());
+      filterAuthorSelect.value = match;
+    } else {
+      filterAuthorSelect.value = '';
     }
   };
 
@@ -1158,11 +1188,23 @@
 
       const presetsWrap = document.createElement('div');
       presetsWrap.className = 'icon-presets';
+      const defaultHeroMap = {
+        series: 'home',
+        chapter: 'book',
+        edit: 'pencil',
+        delete: 'trash',
+        search: 'search'
+      };
       for (const ico of globalThis.AppPreferences.ICON_PRESETS[key] || []) {
         const pBtn = document.createElement('button');
         pBtn.type = 'button';
         pBtn.className = `icon-preset-btn${appIcons[key] === ico ? ' active' : ''}`;
-        pBtn.textContent = ico;
+        if (ico === DEFAULT_APP_ICON_EMOJIS[key] && defaultHeroMap[key]) {
+          pBtn.innerHTML = heroIcon(defaultHeroMap[key], 14);
+          pBtn.title = 'Ícone padrão';
+        } else {
+          pBtn.textContent = ico;
+        }
         pBtn.addEventListener('click', async () => {
           appIcons = await globalThis.AppPreferences.setIcons({ ...appIcons, [key]: ico });
           applyIconsToStaticUI();
@@ -2392,6 +2434,7 @@
   const renderList = () => {
     populateTagFilter();
     populateGenreFilter();
+    populateAuthorFilter();
     updateActiveFiltersBadge();
     const query = normalizeText(searchInput.value);
     const fType = filterType.value;
@@ -3060,6 +3103,12 @@
   if (filterSiteStatus) filterSiteStatus.addEventListener('change', renderList);
   if (filterTag) filterTag.addEventListener('change', renderList);
   if (genreFilter) genreFilter.addEventListener('change', renderList);
+  if (filterAuthorSelect) {
+    filterAuthorSelect.addEventListener('change', () => {
+      filterAuthor = filterAuthorSelect.value;
+      renderList();
+    });
+  }
   sortBy.addEventListener('change', renderList);
 
   if (sortDirBtn) {
@@ -3102,6 +3151,7 @@
       }
       filterLetter = '';
       filterAuthor = '';
+      if (filterAuthorSelect) filterAuthorSelect.value = '';
       updateLetterFilterBar();
       renderList();
     });
@@ -3507,21 +3557,166 @@
       const cb = typeof b[1] === 'object' ? b[1].count : Number(b[1]) || 0;
       return cb - ca || a[0].localeCompare(b[0], 'pt-BR');
     });
-    if (genreEntries.length) {
+
+    const PIE_COLORS = ['#7c5cff', '#22c55e', '#f59e0b', '#ec4899', '#06b6d4', '#ef4444', '#a855f7', '#64748b'];
+    const buildPieChartCard = (title, rawItems, maxSlices = 5) => {
+      const card = document.createElement('div');
+      card.className = 'stats-pie-card';
+
       const heading = document.createElement('div');
-      heading.className = 'stat-bar-section-title';
-      heading.textContent = 'Por Gênero';
-      const pills = document.createElement('div');
-      pills.className = 'stat-pills';
+      heading.className = 'activity-chart-title';
+      heading.textContent = title;
+      card.appendChild(heading);
+
+      const cleaned = rawItems
+        .map(([label, val]) => ({ label, value: Number(val) || 0 }))
+        .filter((d) => d.value > 0)
+        .sort((a, b) => b.value - a.value);
+
+      if (!cleaned.length) {
+        const empty = document.createElement('span');
+        empty.className = 'sync-text';
+        empty.textContent = 'Sem dados';
+        card.appendChild(empty);
+        return card;
+      }
+
+      const slices = cleaned.slice(0, maxSlices);
+      if (cleaned.length > maxSlices) {
+        const restSum = cleaned.slice(maxSlices).reduce((acc, d) => acc + d.value, 0);
+        if (restSum > 0) slices.push({ label: 'Outros', value: restSum });
+      }
+
+      const total = slices.reduce((acc, d) => acc + d.value, 0);
+      const body = document.createElement('div');
+      body.className = 'stats-pie-body';
+
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.setAttribute('class', 'stats-pie-svg');
+      svg.setAttribute('aria-label', title);
+
+      if (slices.length === 1) {
+        const circle = document.createElementNS(svgNS, 'circle');
+        circle.setAttribute('cx', '50');
+        circle.setAttribute('cy', '50');
+        circle.setAttribute('r', '46');
+        circle.setAttribute('fill', PIE_COLORS[0]);
+        const t = document.createElementNS(svgNS, 'title');
+        t.textContent = `${slices[0].label}: ${slices[0].value} (100%)`;
+        circle.appendChild(t);
+        svg.appendChild(circle);
+      } else {
+        let angle = -Math.PI / 2;
+        slices.forEach((slice, idx) => {
+          const ratio = slice.value / total;
+          const nextAngle = angle + ratio * Math.PI * 2;
+          const x1 = 50 + 46 * Math.cos(angle);
+          const y1 = 50 + 46 * Math.sin(angle);
+          const x2 = 50 + 46 * Math.cos(nextAngle);
+          const y2 = 50 + 46 * Math.sin(nextAngle);
+          const largeArc = ratio > 0.5 ? 1 : 0;
+          const path = document.createElementNS(svgNS, 'path');
+          path.setAttribute(
+            'd',
+            `M 50 50 L ${x1.toFixed(2)} ${y1.toFixed(2)} A 46 46 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`
+          );
+          path.setAttribute('fill', PIE_COLORS[idx % PIE_COLORS.length]);
+          const t = document.createElementNS(svgNS, 'title');
+          t.textContent = `${slice.label}: ${slice.value} (${Math.round(ratio * 100)}%)`;
+          path.appendChild(t);
+          svg.appendChild(path);
+          angle = nextAngle;
+        });
+      }
+
+      const legend = document.createElement('div');
+      legend.className = 'stats-pie-legend';
+      slices.forEach((slice, idx) => {
+        const item = document.createElement('div');
+        item.className = 'stats-pie-legend-item';
+        item.title = `${slice.label}: ${slice.value}`;
+
+        const dot = document.createElement('span');
+        dot.className = 'stats-pie-dot';
+        dot.style.background = PIE_COLORS[idx % PIE_COLORS.length];
+
+        const lbl = document.createElement('span');
+        lbl.className = 'stats-pie-label';
+        lbl.textContent = slice.label;
+
+        const val = document.createElement('span');
+        val.className = 'stats-pie-val';
+        val.textContent = String(slice.value);
+
+        item.append(dot, lbl, val);
+        legend.appendChild(item);
+      });
+
+      body.append(svg, legend);
+      card.appendChild(body);
+      return card;
+    };
+
+    const statusPieItems = Object.entries(stats.byStatus || {});
+    const genrePieItems = genreEntries.map(([g, info]) => [
+      g,
+      typeof info === 'object' ? info.count : Number(info) || 0
+    ]);
+
+    if (statusPieItems.length || genrePieItems.length) {
+      const piesRow = document.createElement('div');
+      piesRow.className = 'stats-pies-row';
+      piesRow.append(
+        buildPieChartCard('Por Status', statusPieItems),
+        buildPieChartCard('Por Gênero', genrePieItems)
+      );
+      statsPanel.appendChild(piesRow);
+    }
+
+    if (genreEntries.length) {
+      const genreChart = document.createElement('div');
+      genreChart.className = 'activity-chart';
+
+      const chartTitle = document.createElement('div');
+      chartTitle.className = 'activity-chart-title';
+      chartTitle.textContent = 'Por Gênero';
+      genreChart.appendChild(chartTitle);
+
+      const barsWrap = document.createElement('div');
+      barsWrap.className = 'genre-bars';
+      const maxGenreCount = Math.max(
+        1,
+        ...genreEntries.map(([, info]) => (typeof info === 'object' ? info.count : Number(info) || 0))
+      );
+
       for (const [genreName, info] of genreEntries) {
         const count = typeof info === 'object' ? info.count : Number(info) || 0;
         const chapters = typeof info === 'object' ? info.chapters : 0;
-        const pill = document.createElement('span');
-        pill.className = 'stat-pill stats-pill-genre';
-        pill.textContent = `${genreName}: ${count} ${count === 1 ? 'obra' : 'obras'} (${chapters} caps)`;
-        pills.appendChild(pill);
+
+        const col = document.createElement('div');
+        col.className = 'genre-bar-col';
+        col.title = `${genreName}: ${count} ${count === 1 ? 'obra' : 'obras'} (${chapters} caps)`;
+
+        const track = document.createElement('div');
+        track.className = 'activity-bar-track';
+
+        const bar = document.createElement('div');
+        bar.className = `genre-bar${count === 0 ? ' is-zero' : ''}`;
+        bar.style.height = count > 0 ? `${Math.max(10, Math.round((count / maxGenreCount) * 100))}%` : '4%';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'genre-bar-label';
+        lbl.textContent = genreName;
+
+        track.appendChild(bar);
+        col.append(track, lbl);
+        barsWrap.appendChild(col);
       }
-      bars.append(heading, pills);
+
+      genreChart.appendChild(barsWrap);
+      statsPanel.appendChild(genreChart);
     }
 
     statsPanel.appendChild(bars);

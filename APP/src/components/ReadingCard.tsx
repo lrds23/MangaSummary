@@ -499,10 +499,49 @@ function ReadingCardComponent({
             </Text>
           </TouchableOpacity>
 
+          {authorName || item.siteRating > 0 ? (
+            <View style={styles.subtitleRow}>
+              {authorName ? (
+                <TouchableOpacity
+                  onPress={() => onFilterBy('author', item.author)}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[styles.showcaseSubtext, styles.authorLink, { color: colors.textMuted }]}
+                    numberOfLines={1}
+                  >
+                    {authorName}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+              {authorName && item.siteRating > 0 ? (
+                <Text style={[styles.showcaseSubtext, { color: colors.textMuted }]}> • </Text>
+              ) : null}
+              {item.siteRating > 0 ? (
+                <Text style={[styles.showcaseSubtext, { color: colors.textMuted }]} numberOfLines={1}>
+                  {`Avaliação do site: ${item.siteRating.toFixed(1).replace(/\.0$/, '')} ★`}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
           <View style={styles.showcaseMetaRow}>
             {renderSitePill()}
             {renderTypePill()}
             {renderSiteStatusPill()}
+            {visibleGenres.map((genre) => (
+              <TouchableOpacity
+                key={`genre-${genre}`}
+                onPress={() => onFilterBy('genre', genre)}
+                style={[
+                  styles.pill,
+                  styles.pillGenre,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.pillText, { color: colors.textMuted }]}>{genre}</Text>
+              </TouchableOpacity>
+            ))}
           </View>
 
           <View style={styles.showcaseFooter}>
@@ -1237,6 +1276,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     lineHeight: 16,
+  },
+  showcaseSubtext: {
+    fontSize: 11,
+    lineHeight: 14,
   },
   showcaseMetaRow: {
     flexDirection: 'row',

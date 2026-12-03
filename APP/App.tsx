@@ -992,6 +992,17 @@ export default function App() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [readings]);
 
+  const availableAuthors = useMemo(() => {
+    const map = new Map<string, string>();
+    readings.forEach((r) => {
+      const a = (r.author || '').trim();
+      if (!a) return;
+      const key = a.toLowerCase();
+      if (!map.has(key)) map.set(key, a);
+    });
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [readings]);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filterLetter) count++;
@@ -1981,27 +1992,39 @@ export default function App() {
                       )}
 
                       {/* Author Filter */}
-                      {filterAuthor ? (
+                      {availableAuthors.length > 0 && (
                         <>
                           <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Autor</Text>
                           {renderChipGroup(
-                            <TouchableOpacity
-                              onPress={() => setFilterAuthor('')}
-                              style={[
-                                styles.chip,
-                                {
-                                  backgroundColor: colors.accent,
-                                  borderColor: colors.accent,
-                                },
-                              ]}
-                            >
-                              <Text style={[styles.chipText, { color: colors.accentText }]}>
-                                {filterAuthor} ✕
-                              </Text>
-                            </TouchableOpacity>
+                            availableAuthors.map((author) => {
+                              const active =
+                                filterAuthor.trim().toLowerCase() === author.trim().toLowerCase();
+                              return (
+                                <TouchableOpacity
+                                  key={author}
+                                  onPress={() => setFilterAuthor(active ? '' : author)}
+                                  style={[
+                                    styles.chip,
+                                    {
+                                      backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                                      borderColor: active ? colors.accent : colors.border,
+                                    },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.chipText,
+                                      { color: active ? colors.accentText : colors.text },
+                                    ]}
+                                  >
+                                    {author}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })
                           )}
                         </>
-                      ) : null}
+                      )}
 
                       {/* Sort + Direction */}
                       <View style={styles.sortRow}>

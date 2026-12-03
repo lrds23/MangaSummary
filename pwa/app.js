@@ -102,6 +102,7 @@
   const filterSiteStatus = $('filterSiteStatus');
   const filterTag = $('filterTag');
   const genreFilter = $('genreFilter');
+  const filterAuthorSelect = $('filterAuthor');
   const sortBy = $('sortBy');
   const sortDirBtn = $('sortDirBtn');
   const clearFiltersBtn = $('clearFiltersBtn');
@@ -1632,17 +1633,132 @@
       const genreHeading = document.createElement('div');
       genreHeading.className = 'stat-bar-section-title';
       genreHeading.textContent = 'Por Gênero';
-      const genrePills = document.createElement('div');
-      genrePills.className = 'stat-pills';
+      const genreChart = document.createElement('div');
+      genreChart.className = 'genre-bar-chart';
+      const maxGenre = Math.max(1, ...genreEntries.map(([, c]) => c || 0));
       for (const [gn, count] of genreEntries) {
-        const pill = document.createElement('span');
-        pill.className = 'stat-pill';
-        pill.textContent = `${gn}: ${count}`;
-        genrePills.appendChild(pill);
+        const col = document.createElement('div');
+        col.className = 'genre-bar-col';
+        col.title = `${gn}: ${count}`;
+        const bar = document.createElement('div');
+        bar.className = 'genre-bar';
+        const pct = count > 0 ? Math.max(12, Math.round((count / maxGenre) * 100)) : 6;
+        bar.style.height = `${pct}%`;
+        const lbl = document.createElement('span');
+        lbl.className = 'genre-bar-lbl';
+        lbl.textContent = gn.slice(0, 3);
+        col.append(bar, lbl);
+        genreChart.appendChild(col);
       }
-      bars.append(genreHeading, genrePills);
+      bars.append(genreHeading, genreChart);
     }
     statsPanel.appendChild(bars);
+
+    const buildPieCard = (title, rawEntries, colorResolver) => {
+      const card = document.createElement('div');
+      card.className = 'stats-pie-card';
+      const heading = document.createElement('div');
+      heading.className = 'stats-pie-title';
+      heading.textContent = title;
+      card.appendChild(heading);
+
+      const entries = rawEntries.filter(([, v]) => v > 0);
+      const total = entries.reduce((sum, [, v]) => sum + v, 0);
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.setAttribute('width', '84');
+      svg.setAttribute('height', '84');
+      svg.setAttribute('class', 'stats-pie-svg');
+      svg.setAttribute('aria-label', title);
+
+      if (!total) {
+        const emptyCircle = document.createElementNS(svgNS, 'circle');
+        emptyCircle.setAttribute('cx', '50');
+        emptyCircle.setAttribute('cy', '50');
+        emptyCircle.setAttribute('r', '42');
+        emptyCircle.setAttribute('fill', 'var(--border)');
+        svg.appendChild(emptyCircle);
+        card.appendChild(svg);
+        return card;
+      }
+
+      let startAngle = -Math.PI / 2;
+      const cx = 50;
+      const cy = 50;
+      const r = 42;
+      const legend = document.createElement('div');
+      legend.className = 'stats-pie-legend';
+
+      entries.forEach(([label, val], idx) => {
+        const color = colorResolver(label, idx);
+        const ratio = val / total;
+        if (entries.length === 1 || ratio >= 0.9999) {
+          const circle = document.createElementNS(svgNS, 'circle');
+          circle.setAttribute('cx', String(cx));
+          circle.setAttribute('cy', String(cy));
+          circle.setAttribute('r', String(r));
+          circle.setAttribute('fill', color);
+          svg.appendChild(circle);
+        } else {
+          const angle = ratio * Math.PI * 2;
+          const endAngle = startAngle + angle;
+          const x1 = cx + r * Math.cos(startAngle);
+          const y1 = cy + r * Math.sin(startAngle);
+          const x2 = cx + r * Math.cos(endAngle);
+          const y2 = cy + r * Math.sin(endAngle);
+          const largeArc = angle > Math.PI ? 1 : 0;
+          const path = document.createElementNS(svgNS, 'path');
+          path.setAttribute(
+            'd',
+            `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`
+          );
+          path.setAttribute('fill', color);
+          path.setAttribute('stroke', 'var(--surface)');
+          path.setAttribute('stroke-width', '1.5');
+          svg.appendChild(path);
+          startAngle = endAngle;
+        }
+
+        const item = document.createElement('div');
+        item.className = 'stats-pie-legend-item';
+        const swatch = document.createElement('span');
+        swatch.className = 'stats-pie-swatch';
+        swatch.style.background = color;
+        const lblEl = document.createElement('span');
+        lblEl.className = 'stats-pie-legend-lbl';
+        lblEl.textContent = label;
+        const valEl = document.createElement('span');
+        valEl.className = 'stats-pie-legend-val';
+        valEl.textContent = `${val} (${Math.round(ratio * 100)}%)`;
+        item.append(swatch, lblEl, valEl);
+        legend.appendChild(item);
+      });
+
+      card.append(svg, legend);
+      return card;
+    };
+
+    const statusColors = {
+      Lendo: '#7c5cff',
+      Completo: '#22c55e',
+      Planejando: '#38bdf8',
+      'Em Pausa': '#f59e0b',
+      Dropado: '#ef4444'
+    };
+    const piePalette = ['#7c5cff', '#38bdf8', '#22c55e', '#f59e0b', '#ec4899', '#a855f7', '#64748b'];
+    const statusPieEntries = Object.entries(stats.byStatus || {});
+    const genreTop = genreEntries.slice(0, 6);
+    const genreRest = genreEntries.slice(6).reduce((acc, [, v]) => acc + v, 0);
+    const genrePieEntries = genreRest > 0 ? [...genreTop, ['Outros', genreRest]] : genreTop;
+
+    const piesRow = document.createElement('div');
+    piesRow.className = 'stats-pies-row';
+    piesRow.append(
+      buildPieCard('Por Status', statusPieEntries, (lbl, idx) => statusColors[lbl] || piePalette[idx % piePalette.length]),
+      buildPieCard('Por Gênero', genrePieEntries, (_lbl, idx) => piePalette[idx % piePalette.length])
+    );
+    statsPanel.appendChild(piesRow);
 
     const activity = Array.isArray(stats.dailyActivity) ? stats.dailyActivity : [];
     if (activity.length) {
@@ -2207,6 +2323,25 @@
     genreFilter.value = found || '';
   };
 
+  const populateAuthorFilter = () => {
+    if (!filterAuthorSelect) return;
+    const authorMap = new Map();
+    for (const item of readings) {
+      const a = String(item.author || '').trim();
+      if (a && !authorMap.has(a.toLowerCase())) authorMap.set(a.toLowerCase(), a);
+    }
+    const sorted = Array.from(authorMap.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    filterAuthorSelect.innerHTML = '<option value="">Autor (todos)</option>';
+    for (const a of sorted) {
+      const opt = document.createElement('option');
+      opt.value = a;
+      opt.textContent = a;
+      filterAuthorSelect.appendChild(opt);
+    }
+    const matched = sorted.find((a) => normalizeText(a) === normalizeText(filterAuthor));
+    filterAuthorSelect.value = matched || '';
+  };
+
   const populateSiteStatusFilter = () => {
     if (!filterSiteStatus) return;
     const prev = filterSiteStatus.value;
@@ -2296,6 +2431,7 @@
       filterStalledOnly = false;
       filterLetter = '';
       filterAuthor = '';
+      if (filterAuthorSelect) filterAuthorSelect.value = '';
       statusChips.forEach((c) => c.classList.toggle('active', c.dataset.status === ''));
       if (filterFavChip) filterFavChip.classList.remove('active');
       if (filterTodayChip) filterTodayChip.classList.remove('active');
@@ -2323,6 +2459,7 @@
     if (navListCount) navListCount.textContent = String(readings.length);
     populateTagFilter();
     populateGenreFilter();
+    populateAuthorFilter();
     populateSiteStatusFilter();
     updateClearFiltersBtn();
     updateBulkBar();
@@ -3015,6 +3152,12 @@
   if (filterSiteStatus) filterSiteStatus.addEventListener('change', renderList);
   if (filterTag) filterTag.addEventListener('change', renderList);
   if (genreFilter) genreFilter.addEventListener('change', renderList);
+  if (filterAuthorSelect) {
+    filterAuthorSelect.addEventListener('change', () => {
+      filterAuthor = filterAuthorSelect.value;
+      renderList();
+    });
+  }
   sortBy.addEventListener('change', renderList);
 
   if (sortDirBtn) {
@@ -3038,6 +3181,7 @@
       filterStalledOnly = false;
       filterLetter = '';
       filterAuthor = '';
+      if (filterAuthorSelect) filterAuthorSelect.value = '';
       sortBy.value = 'updated';
       sortDir = 'desc';
       if (sortDirBtn) sortDirBtn.textContent = '↓';

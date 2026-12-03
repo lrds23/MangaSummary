@@ -262,7 +262,7 @@ function startStaticServer() {
 
       const ext = path.extname(target).toLowerCase();
       const headers = { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' };
-      if (ext === '.html') {
+      if (ext === '.html' || ext === '.ico' || ext === '.png') {
         headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
       }
       res.writeHead(200, headers);
@@ -281,6 +281,32 @@ function startStaticServer() {
       resolve({ srv, port });
     });
   });
+}
+
+function refreshBrowserFaviconCache(profileDir) {
+  try {
+    const faviconsDb = path.join(profileDir, 'Default', 'Favicons');
+    if (!fs.existsSync(faviconsDb)) return;
+
+    const iconCandidates = [
+      path.join(APP_DIR, 'public', 'favicon.ico'),
+      path.join(DIST_DIR, 'favicon.ico')
+    ];
+    const newestIconMtime = iconCandidates.reduce((latest, iconPath) => {
+      if (!fs.existsSync(iconPath)) return latest;
+      return Math.max(latest, fs.statSync(iconPath).mtimeMs);
+    }, 0);
+
+    if (newestIconMtime > 0 && fs.statSync(faviconsDb).mtimeMs < newestIconMtime) {
+      for (const file of [faviconsDb, `${faviconsDb}-journal`]) {
+        if (fs.existsSync(file)) {
+          fs.unlinkSync(file);
+        }
+      }
+    }
+  } catch {
+    // Ignore errors if the profile favicon DB is locked or inaccessible
+  }
 }
 
 async function main() {
@@ -302,6 +328,7 @@ async function main() {
   const browserExe = findDesktopBrowserApp();
   if (browserExe) {
     const profileDir = path.join(APP_DIR, '.desktop-profile');
+    refreshBrowserFaviconCache(profileDir);
     const launchedAt = Date.now();
     const child = spawn(
       browserExe,

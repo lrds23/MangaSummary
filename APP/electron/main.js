@@ -124,12 +124,17 @@ function createLocalServer() {
 }
 
 function createWindow() {
+  const publicFavicon = path.join(__dirname, '..', 'public', 'favicon.ico');
+  const fallbackIcon = path.join(__dirname, '..', 'assets', 'icon.png');
+  const windowIcon = fs.existsSync(publicFavicon) ? publicFavicon : fallbackIcon;
+
   const win = new BrowserWindow({
     width: 1120,
     height: 760,
     minWidth: 380,
     minHeight: 580,
     title: 'Leituras HQ',
+    icon: windowIcon,
     backgroundColor: '#0f1117',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

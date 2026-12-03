@@ -48,7 +48,8 @@ import type {
   ThemeColors,
   ThemeMode,
 } from '../types';
-import { AppIcon } from './AppIcon';
+import { AppIcon, type AppIconName } from './AppIcon';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 function openExternalUrl(url?: string, onOpenUrl?: (url: string) => void) {
   const clean = String(url || '').trim();
@@ -644,7 +645,10 @@ export function ReadingFormModal({
           style={inputStyle}
         />
 
-        <Text style={[styles.label, { color: colors.textMuted }]}>Dia de Lançamento</Text>
+        <Text style={[styles.label, { color: colors.textMuted }]}>Dia de lançamento / Periodicidade</Text>
+        <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 2, marginBottom: 6 }]}>
+          Você pode selecionar mais de um dia da semana.
+        </Text>
         {(() => {
           const { days: selectedDays, special: selectedSpecial } = parseReleaseSchedule(releaseDay);
           const hasSelection = selectedDays.length > 0 || Boolean(selectedSpecial);
@@ -1223,67 +1227,192 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
   const genreEntries = Object.entries(stats.byGenre || {}).sort(
     (a, b) => b[1].count - a[1].count || b[1].chapters - a[1].chapters
   );
+  const maxGenreCount = useMemo(
+    () => Math.max(1, ...genreEntries.map(([, info]) => info.count)),
+    [genreEntries]
+  );
+
+  const piePalette = useMemo(
+    () => [
+      colors.accent,
+      colors.success,
+      colors.warning,
+      colors.danger,
+      '#8b5cf6',
+      '#ec4899',
+      '#06b6d4',
+      '#f97316',
+    ],
+    [colors.accent, colors.danger, colors.success, colors.warning]
+  );
+
+  const statusPieData = useMemo(
+    () =>
+      statusEntries.map(([label, value], idx) => ({
+        label,
+        value,
+        color: piePalette[idx % piePalette.length],
+      })),
+    [piePalette, statusEntries]
+  );
+
+  const genrePieData = useMemo(() => {
+    if (genreEntries.length === 0) return [];
+    const top = genreEntries.slice(0, 5).map(([label, info], idx) => ({
+      label,
+      value: info.count,
+      color: piePalette[idx % piePalette.length],
+    }));
+    const restCount = genreEntries.slice(5).reduce((acc, [, info]) => acc + info.count, 0);
+    if (restCount > 0) {
+      top.push({
+        label: 'Outros',
+        value: restCount,
+        color: colors.textMuted,
+      });
+    }
+    return top;
+  }, [colors.textMuted, genreEntries, piePalette]);
+
+  const renderPieCard = (
+    title: string,
+    slices: Array<{ label: string; value: number; color: string }>
+  ) => {
+    const total = slices.reduce((acc, s) => acc + s.value, 0);
+    const size = 84;
+    const cx = size / 2;
+    const cy = size / 2;
+    const r = 36;
+    let currentAngle = -Math.PI / 2;
+
+    return (
+      <View
+        style={[
+          styles.sectionBox,
+          styles.pieCard,
+          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+        ]}
+      >
+        <Text style={[styles.sectionTitle, { color: colors.text }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {total === 0 ? (
+          <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>Sem dados</Text>
+        ) : (
+          <View style={styles.pieContent}>
+            <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+              {slices.length === 1 ? (
+                <Circle cx={cx} cy={cy} r={r} fill={slices[0].color} />
+              ) : (
+                slices.map((slice) => {
+                  const angle = (slice.value / total) * Math.PI * 2;
+                  const startAngle = currentAngle;
+                  const endAngle = startAngle + angle;
+                  currentAngle = endAngle;
+                  const x1 = cx + r * Math.cos(startAngle);
+                  const y1 = cy + r * Math.sin(startAngle);
+                  const x2 = cx + r * Math.cos(endAngle);
+                  const y2 = cy + r * Math.sin(endAngle);
+                  const largeArc = angle > Math.PI ? 1 : 0;
+                  const d = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+                  return <Path key={slice.label} d={d} fill={slice.color} />;
+                })
+              )}
+              <Circle cx={cx} cy={cy} r={15} fill={colors.surfaceAlt} />
+            </Svg>
+            <View style={styles.pieLegend}>
+              {slices.map((slice) => {
+                const pct = Math.round((slice.value / total) * 100);
+                return (
+                  <View key={slice.label} style={styles.pieLegendItem}>
+                    <View style={[styles.pieLegendDot, { backgroundColor: slice.color }]} />
+                    <Text
+                      style={[styles.pieLegendText, { color: colors.text }]}
+                      numberOfLines={1}
+                    >
+                      {slice.label} ({pct}%)
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+      </View>
+    );
+  };
 
   const renderFilterRow = (
     label: string,
     options: string[],
     selectedValue: string,
-    onSelect: (val: string) => void
+    onSelect: (val: string) => void,
+    wrap = false
   ) => {
     if (options.length === 0) return null;
+    const chipsContent = (
+      <>
+        <TouchableOpacity
+          onPress={() => onSelect('')}
+          style={[
+            styles.chip,
+            {
+              backgroundColor: selectedValue === '' ? colors.accent : colors.surfaceAlt,
+              borderColor: selectedValue === '' ? colors.accent : colors.border,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.chipText,
+              { color: selectedValue === '' ? colors.accentText : colors.text },
+            ]}
+          >
+            Todos
+          </Text>
+        </TouchableOpacity>
+        {options.map((opt) => {
+          const active = selectedValue.toLowerCase() === opt.toLowerCase();
+          return (
+            <TouchableOpacity
+              key={opt}
+              onPress={() => onSelect(active ? '' : opt)}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                  borderColor: active ? colors.accent : colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: active ? colors.accentText : colors.text },
+                ]}
+              >
+                {opt}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </>
+    );
+
     return (
       <View style={styles.statsFilterGroup}>
         <Text style={[styles.statsFilterLabel, { color: colors.textMuted }]}>{label}</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.statsFilterChips}
-        >
-          <TouchableOpacity
-            onPress={() => onSelect('')}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: selectedValue === '' ? colors.accent : colors.surfaceAlt,
-                borderColor: selectedValue === '' ? colors.accent : colors.border,
-              },
-            ]}
+        {wrap ? (
+          <View style={[styles.statsFilterChips, styles.statsFilterChipsWrap]}>{chipsContent}</View>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.statsFilterChips}
           >
-            <Text
-              style={[
-                styles.chipText,
-                { color: selectedValue === '' ? colors.accentText : colors.text },
-              ]}
-            >
-              Todos
-            </Text>
-          </TouchableOpacity>
-          {options.map((opt) => {
-            const active = selectedValue.toLowerCase() === opt.toLowerCase();
-            return (
-              <TouchableOpacity
-                key={opt}
-                onPress={() => onSelect(active ? '' : opt)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                    borderColor: active ? colors.accent : colors.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    { color: active ? colors.accentText : colors.text },
-                  ]}
-                >
-                  {opt}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+            {chipsContent}
+          </ScrollView>
+        )}
       </View>
     );
   };
@@ -1295,7 +1424,7 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
           <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
             {renderFilterRow('Site', availableSites, filterSite, setFilterSite)}
             {renderFilterRow('Tipo', availableTypes, filterType, setFilterType)}
-            {renderFilterRow('Gênero', availableGenres, filterGenre, setFilterGenre)}
+            {renderFilterRow('Gênero', availableGenres, filterGenre, setFilterGenre, true)}
           </View>
         ) : null}
 
@@ -1356,6 +1485,11 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
               );
             })}
           </View>
+        </View>
+
+        <View style={styles.pieRow}>
+          {renderPieCard('Por Status', statusPieData)}
+          {renderPieCard('Por Gênero', genrePieData)}
         </View>
 
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
@@ -1421,27 +1555,37 @@ export function StatsModal({ visible, onClose, readings, colors }: StatsModalPro
           {genreEntries.length === 0 ? (
             <Text style={[styles.emptyDayText, { color: colors.textMuted }]}>Sem dados</Text>
           ) : (
-            genreEntries.map(([name, info]) => {
-              const pct = stats.total > 0 ? Math.min(100, Math.round((info.count / stats.total) * 100)) : 0;
-              return (
-                <View key={name} style={styles.breakdownRow}>
-                  <View style={styles.breakdownHeader}>
-                    <Text style={[styles.breakdownName, { color: colors.text }]}>{name}</Text>
-                    <Text style={[styles.breakdownCount, { color: colors.textMuted }]}>
-                      {info.count} obras • {info.chapters} caps
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.genreBarChart}
+            >
+              {genreEntries.map(([name, info]) => {
+                const heightPct =
+                  info.count > 0 ? Math.max(8, Math.round((info.count / maxGenreCount) * 100)) : 4;
+                return (
+                  <View key={name} style={styles.genreBarCol}>
+                    <Text style={[styles.barCount, { color: colors.textMuted }]}>
+                      {info.count > 0 ? info.count : ''}
+                    </Text>
+                    <View style={styles.genreBarTrack}>
+                      <View
+                        style={[
+                          styles.barFill,
+                          {
+                            height: `${heightPct}%`,
+                            backgroundColor: colors.warning,
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={[styles.barLabel, { color: colors.textMuted }]} numberOfLines={1}>
+                      {name}
                     </Text>
                   </View>
-                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { width: `${pct}%`, backgroundColor: colors.warning },
-                      ]}
-                    />
-                  </View>
-                </View>
-              );
-            })
+                );
+              })}
+            </ScrollView>
           )}
         </View>
       </ScrollView>
@@ -1653,10 +1797,19 @@ export function SettingsModal({
         keyboardShouldPersistTaps="handled"
       >
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Layout / Estilo Visual</Text>
+          <View style={styles.sectionTitleRow}>
+            <AppIcon name="grid" size={16} color={colors.accent} />
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Layout / Estilo Visual</Text>
+          </View>
           <View style={styles.presetList}>
             {LAYOUT_PRESETS.map((preset) => {
               const active = layoutPreset === preset.key;
+              const presetIconName: AppIconName =
+                preset.key === 'modern'
+                  ? 'sparkles'
+                  : preset.key === 'compact'
+                  ? 'bars3'
+                  : 'grid';
               return (
                 <TouchableOpacity
                   key={preset.key}
@@ -1669,7 +1822,13 @@ export function SettingsModal({
                     },
                   ]}
                 >
-                  <Text style={styles.presetIcon}>{preset.icon}</Text>
+                  <View style={styles.presetIconWrap}>
+                    <AppIcon
+                      name={presetIconName}
+                      size={18}
+                      color={active ? colors.accent : colors.textMuted}
+                    />
+                  </View>
                   <View style={styles.presetTextWrap}>
                     <Text style={[styles.presetTitle, { color: active ? colors.accent : colors.text }]}>
                       {preset.label}
@@ -1685,7 +1844,10 @@ export function SettingsModal({
         </View>
 
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Aparência</Text>
+          <View style={styles.sectionTitleRow}>
+            <AppIcon name="palette" size={16} color={colors.accent} />
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Aparência</Text>
+          </View>
 
           <View style={styles.themeToggleRow}>
             <Text style={[styles.labelInline, { color: colors.text }]}>Modo do Tema</Text>
@@ -2388,15 +2550,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  statsFilterChipsWrap: {
+    flexWrap: 'wrap',
+  },
   sectionBox: {
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
     gap: 8,
   },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
+  },
+  pieRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  pieCard: {
+    flex: 1,
+  },
+  pieContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  pieLegend: {
+    flex: 1,
+    gap: 4,
+  },
+  pieLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pieLegendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  pieLegendText: {
+    fontSize: 11,
+    flex: 1,
   },
   barChart: {
     flexDirection: 'row',
@@ -2418,6 +2618,23 @@ const styles = StyleSheet.create({
   barTrack: {
     flex: 1,
     width: '75%',
+    justifyContent: 'flex-end',
+  },
+  genreBarChart: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    height: 110,
+    paddingTop: 12,
+    gap: 10,
+  },
+  genreBarCol: {
+    width: 42,
+    alignItems: 'center',
+    height: '100%',
+  },
+  genreBarTrack: {
+    flex: 1,
+    width: 14,
     justifyContent: 'flex-end',
   },
   barFill: {
@@ -2509,8 +2726,12 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
   },
-  presetIcon: {
-    fontSize: 20,
+  presetIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   presetTextWrap: {
     flex: 1,

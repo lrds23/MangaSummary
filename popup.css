@@ -564,6 +564,7 @@ body.full-page .tab-panel {
 
 input[type="text"],
 input[type="url"],
+input[type="number"],
 input[type="search"],
 select,
 textarea {
@@ -2552,6 +2553,119 @@ textarea {
   font-size: 9px;
   color: var(--text-muted);
   line-height: 1;
+}
+
+/* Genre Bar Chart (50% narrower columns, horizontal scroll, hidden scrollbar) */
+.genre-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 82px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-bottom: 2px;
+}
+
+.genre-bars::-webkit-scrollbar {
+  display: none;
+}
+
+.genre-bar-col {
+  flex: 0 0 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+}
+
+.genre-bar {
+  width: 7px;
+  max-width: 7px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  transition: height 0.2s ease;
+}
+
+.genre-bar-label {
+  font-size: 8px;
+  color: var(--text-muted);
+  line-height: 1;
+  max-width: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+/* Inline SVG Pie Charts Row */
+.stats-pies-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.stats-pie-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stats-pie-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stats-pie-svg {
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+}
+
+.stats-pie-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.stats-pie-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text);
+  min-width: 0;
+}
+
+.stats-pie-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.stats-pie-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  color: var(--text-muted);
+}
+
+.stats-pie-val {
+  font-weight: 700;
+  color: var(--text);
+  flex-shrink: 0;
 }
 
 /* Bulk Selection */

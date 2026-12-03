@@ -2096,6 +2096,119 @@ textarea:focus {
   line-height: 1;
 }
 
+.genre-bar-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 92px;
+  padding: 8px 8px 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.genre-bar-chart::-webkit-scrollbar {
+  display: none;
+}
+
+.genre-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+  flex: 0 0 16px;
+  min-width: 16px;
+}
+
+.genre-bar {
+  width: 7px;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--accent);
+  transition: height 0.2s ease;
+}
+
+.genre-bar-lbl {
+  font-size: 8px;
+  color: var(--text-muted);
+  line-height: 1;
+  max-width: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats-pies-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.stats-pie-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stats-pie-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  align-self: flex-start;
+}
+
+.stats-pie-svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.stats-pie-legend {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stats-pie-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.stats-pie-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.stats-pie-legend-lbl {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.stats-pie-legend-val {
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
 /* Bulk Selection */
 .bulk-actions-bar {
   margin: 0 16px 8px;
@@ -2582,8 +2695,10 @@ textarea:focus {
 .cover-refresh-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  white-space: nowrap;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   flex-shrink: 0;
 }
 
