@@ -120,6 +120,7 @@
   const titleInput = $('titleInput');
   const enrichFormBtn = $('enrichFormBtn');
   const chapterInput = $('chapterInput');
+  const latestChapterInput = $('latestChapterInput');
   const typeInput = $('typeInput');
   const urlInput = $('urlInput');
   const publisherInput = $('publisherInput');
@@ -1847,6 +1848,7 @@
     titleInput.value = '';
     syncTitleTooltip();
     chapterInput.value = '';
+    if (latestChapterInput) latestChapterInput.value = '';
     typeInput.value = 'Mangá';
     urlInput.value = '';
     publisherInput.value = '';
@@ -1873,6 +1875,7 @@
     titleInput.value = item.title || '';
     syncTitleTooltip();
     chapterInput.value = item.chapter || '';
+    if (latestChapterInput) latestChapterInput.value = item.latestChapter || '';
     typeInput.value = item.type || 'Mangá';
     urlInput.value = item.url || '';
     publisherInput.value = item.publisher || '';
@@ -2027,6 +2030,7 @@
           ...existing,
           url: baseSeriesUrl || cleanExistingUrl,
           chapter: data.chapter || existing.chapter,
+          latestChapter: data.latestChapter || existing.latestChapter || '',
           publisher: existing.publisher || data.publisher,
           siteStatus: existing.siteStatus || data.siteStatus || '',
           author: existing.author || data.author,
@@ -2041,6 +2045,7 @@
           url: baseSeriesUrl,
           title: data.title || tab.title || '',
           chapter: data.chapter || '',
+          latestChapter: data.latestChapter || '',
           type: data.type || 'Mangá',
           publisher: data.publisher || '',
           status: 'Lendo',
@@ -2338,15 +2343,17 @@
       updatedAt: now
     };
 
-    if (matchedExisting?.latestChapter) {
+    entryData.latestChapter = latestChapterInput ? latestChapterInput.value.trim() : '';
+    if (matchedExisting?.latestChapterUrl) {
+      entryData.latestChapterUrl = matchedExisting.latestChapterUrl;
+    }
+
+    if (entryData.latestChapter) {
       const savedNum = parseFloat(chapterVal.replace(',', '.'));
-      const latestNum = parseFloat(String(matchedExisting.latestChapter).replace(',', '.'));
+      const latestNum = parseFloat(String(entryData.latestChapter).replace(',', '.'));
       if (!Number.isNaN(savedNum) && !Number.isNaN(latestNum) && savedNum > latestNum) {
         entryData.latestChapter = chapterVal;
-        entryData.latestChapterUrl = finalUrl || matchedExisting.latestChapterUrl || '';
-      } else {
-        entryData.latestChapter = matchedExisting.latestChapter;
-        entryData.latestChapterUrl = matchedExisting.latestChapterUrl || '';
+        entryData.latestChapterUrl = finalUrl || matchedExisting?.latestChapterUrl || '';
       }
     }
 
@@ -3066,7 +3073,7 @@
 
       const chapBadge = document.createElement('span');
       chapBadge.className = 'chap-badge';
-      chapBadge.textContent = `Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`;
+      chapBadge.textContent = `Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`;
       chapGroup.appendChild(chapBadge);
       actionsDiv.appendChild(chapGroup);
 
@@ -3074,14 +3081,27 @@
         const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
         const latNum = parseFloat(String(item.latestChapter).replace(',', '.'));
         if (!Number.isNaN(latNum) && (Number.isNaN(curNum) || latNum > curNum)) {
+          const nextNum = Number.isNaN(curNum) ? 1 : Math.floor(curNum) + 1;
+          const nextChap = nextNum <= latNum ? String(nextNum) : String(item.latestChapter);
+          const nextHref =
+            nextChap === String(item.latestChapter) && item.latestChapterUrl
+              ? item.latestChapterUrl
+              : globalThis.SiteRules
+                ? globalThis.SiteRules.ensureChapterUrl(
+                    item.url,
+                    nextChap,
+                    itemRule,
+                    item.latestChapterUrl || item.history?.[0]?.url || ''
+                  )
+                : cardHref;
           const newChapLink = document.createElement('a');
           newChapLink.className = 'pill pill-new-chap';
-          newChapLink.href = item.latestChapterUrl || cardHref;
+          newChapLink.href = nextHref;
           newChapLink.target = '_blank';
           newChapLink.rel = 'noopener noreferrer';
           newChapLink.innerHTML = heroIcon('sparkles', 11);
-          newChapLink.appendChild(document.createTextNode(` Cap. ${item.latestChapter}`));
-          newChapLink.title = `Abrir novo capítulo (${item.latestChapter})`;
+          newChapLink.appendChild(document.createTextNode(` Cap. ${nextChap}`));
+          newChapLink.title = `Abrir novo capítulo (${nextChap})`;
           actionsDiv.appendChild(newChapLink);
         }
       }

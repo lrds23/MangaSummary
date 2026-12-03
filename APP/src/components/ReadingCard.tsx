@@ -233,9 +233,19 @@ function ReadingCardComponent({
       Number.isFinite(latestChapNum) &&
       (!Number.isFinite(curChapNum) || latestChapNum > curChapNum)
   );
-  const nextAvailableUrl =
-    item.latestChapterUrl ||
-    (item.url ? ensureChapterUrl(item.url, item.latestChapter, null, fallbackChapterUrl) : '');
+  const nextChapterToRead = hasNewChapter
+    ? (() => {
+        const nextNum = Number.isFinite(curChapNum) ? Math.floor(curChapNum) + 1 : 1;
+        return nextNum <= latestChapNum ? String(nextNum) : String(item.latestChapter);
+      })()
+    : '';
+  const nextAvailableUrl = hasNewChapter
+    ? nextChapterToRead === String(item.latestChapter) && item.latestChapterUrl
+      ? item.latestChapterUrl
+      : item.url
+        ? ensureChapterUrl(item.url, nextChapterToRead, null, fallbackChapterUrl)
+        : ''
+    : '';
 
   const authorName = String(item.author || '').trim();
   const remainingGenresText = remainingGenres.length > 0 ? remainingGenres.join(', ') : '';
@@ -468,6 +478,35 @@ function ReadingCardComponent({
             {selectMode ? renderCheckbox() : null}
           </View>
 
+          {item.url || titleUrl ? (
+            <View style={styles.showcaseBottomLeft}>
+              {item.url ? (
+                <TouchableOpacity
+                  onPress={() => onOpenUrl(item.url)}
+                  accessibilityLabel="Abrir página inicial"
+                  style={[
+                    styles.showcaseQuickLinkBtn,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <AppIcon name="home" size={13} color={colors.text} />
+                </TouchableOpacity>
+              ) : null}
+              {titleUrl ? (
+                <TouchableOpacity
+                  onPress={() => onOpenUrl(titleUrl)}
+                  accessibilityLabel="Abrir capítulo atual"
+                  style={[
+                    styles.showcaseQuickLinkBtn,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <AppIcon name="book" size={13} color={colors.text} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
+
           {hasNewChapter ? (
             <TouchableOpacity
               onPress={() => {
@@ -476,12 +515,15 @@ function ReadingCardComponent({
               disabled={!nextAvailableUrl}
               style={[
                 styles.showcaseNewBadge,
-                { backgroundColor: colors.success },
+                {
+                  backgroundColor: 'rgba(34, 197, 94, 0.22)',
+                  borderColor: 'rgba(34, 197, 94, 0.7)',
+                },
               ]}
             >
-              <AppIcon name="sparkles" size={12} color="#ffffff" />
+              <AppIcon name="sparkles" size={11} color="#4ade80" />
               <Text style={styles.showcaseNewText} numberOfLines={1}>
-                Cap. {item.latestChapter}
+                Cap. {nextChapterToRead}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -546,7 +588,7 @@ function ReadingCardComponent({
           <View style={styles.showcaseFooter}>
             <View style={styles.chapterInline}>
               <Text style={[styles.showcaseChapterLabel, { color: colors.text }]}>
-                {`Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`}
+                {`Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`}
               </Text>
             </View>
 
@@ -617,7 +659,7 @@ function ReadingCardComponent({
             <View style={styles.compactActionRow}>
               <View style={styles.compactChapterGroup}>
                 <Text style={[styles.compactChapterLabel, { color: colors.text }]}>
-                  {`Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`}
+                  {`Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`}
                 </Text>
                 {hasNewChapter ? (
                   <TouchableOpacity
@@ -628,7 +670,7 @@ function ReadingCardComponent({
                     style={[styles.compactNewBtn, { backgroundColor: colors.success }]}
                   >
                     <AppIcon name="sparkles" size={12} color="#ffffff" />
-                    <Text style={styles.compactNewText}>Cap. {item.latestChapter}</Text>
+                    <Text style={styles.compactNewText}>Cap. {nextChapterToRead}</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -843,7 +885,7 @@ function ReadingCardComponent({
         <View style={styles.chapterCol}>
           <View style={styles.chapterInline}>
             <Text style={[styles.chapterLabel, { color: colors.text }]}>
-              {`Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`}
+              {`Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`}
             </Text>
           </View>
 
@@ -863,7 +905,7 @@ function ReadingCardComponent({
             >
               <AppIcon name="sparkles" size={12} color="#ffffff" />
               <Text style={styles.newChapterText}>
-                Próximo Cap. Disponível {item.latestChapter}
+                Próximo Cap. Disponível {nextChapterToRead}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -1231,21 +1273,39 @@ const styles = StyleSheet.create({
   showcaseFavText: {
     fontSize: 14,
   },
-  showcaseNewBadge: {
+  showcaseBottomLeft: {
     position: 'absolute',
     bottom: 8,
     left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  showcaseQuickLinkBtn: {
+    width: 28,
+    height: 28,
     borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    maxWidth: '88%',
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.9,
+  },
+  showcaseNewBadge: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    maxWidth: '58%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   showcaseNewText: {
-    color: '#ffffff',
-    fontSize: 11,
+    color: '#4ade80',
+    fontSize: 10,
     fontWeight: '700',
   },
   showcaseBody: {

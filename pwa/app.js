@@ -181,6 +181,7 @@
   const titleInput = $('titleInput');
   const editEnrichBtn = $('editEnrichBtn');
   const chapterInput = $('chapterInput');
+  const editLatestChapter = $('editLatestChapter');
   const typeInput = $('typeInput');
   const urlInput = $('urlInput');
   const publisherInput = $('publisherInput');
@@ -987,15 +988,14 @@
   }
 
   // Edit Modal
-  let pendingEditLatestChapter = '';
   const openEditModal = (item = null) => {
     if (altUrlsList) altUrlsList.innerHTML = '';
     if (item) {
-      pendingEditLatestChapter = item.latestChapter ? String(item.latestChapter) : '';
       editModalTitle.textContent = 'Editar Leitura';
       entryIdInput.value = item.id || '';
       titleInput.value = item.title || '';
       chapterInput.value = item.chapter || '';
+      if (editLatestChapter) editLatestChapter.value = item?.latestChapter || '';
       typeInput.value = item.type || 'Mangá';
       urlInput.value = item.url || '';
       publisherInput.value = item.publisher || '';
@@ -1019,10 +1019,10 @@
       notesInput.value = item.notes || '';
       renderRelatedModalSection(item.id);
     } else {
-      pendingEditLatestChapter = '';
       editModalTitle.textContent = 'Nova Leitura';
       readingForm.reset();
       entryIdInput.value = '';
+      if (editLatestChapter) editLatestChapter.value = '';
       typeInput.value = 'Mangá';
       statusInput.value = 'Lendo';
       if (editSiteStatusInput) editSiteStatusInput.value = '';
@@ -1184,8 +1184,8 @@
         if (editSiteRatingInput && !editSiteRatingInput.value.trim() && Number(meta.siteRating) > 0) {
           editSiteRatingInput.value = String(meta.siteRating);
         }
-        if (meta.latestChapter) {
-          pendingEditLatestChapter = String(meta.latestChapter);
+        if (editLatestChapter && meta.latestChapter) {
+          editLatestChapter.value = String(meta.latestChapter);
         }
         showToast('Dados preenchidos!');
       } catch (err) {
@@ -1245,35 +1245,26 @@
       ? globalThis.ReadingExtras.recordHistory(existingHistory, entry.chapter, entry.url)
       : existingHistory || [];
 
+    const rawLatest = editLatestChapter ? editLatestChapter.value.trim() : '';
+    if (rawLatest) {
+      const newChapNum = parseFloat(String(entry.chapter || '0').replace(',', '.'));
+      const latestNum = parseFloat(String(rawLatest).replace(',', '.'));
+      if (!Number.isNaN(newChapNum) && !Number.isNaN(latestNum) && newChapNum > latestNum) {
+        entry.latestChapter = entry.chapter;
+      } else {
+        entry.latestChapter = rawLatest;
+      }
+    }
+
     if (idx >= 0) {
       entry.createdAt = readings[idx].createdAt || now;
-      const baseLatest = pendingEditLatestChapter || readings[idx].latestChapter || '';
-      if (baseLatest) {
-        const newChapNum = parseFloat(String(entry.chapter || '0').replace(',', '.'));
-        const latestNum = parseFloat(String(baseLatest).replace(',', '.'));
-        if (!Number.isNaN(newChapNum) && !Number.isNaN(latestNum) && newChapNum > latestNum) {
-          entry.latestChapter = entry.chapter;
-        } else {
-          entry.latestChapter = baseLatest;
-        }
-      }
       readings[idx] = entry;
       showToast('Leitura atualizada!');
     } else {
       entry.createdAt = now;
-      if (pendingEditLatestChapter) {
-        const newChapNum = parseFloat(String(entry.chapter || '0').replace(',', '.'));
-        const latestNum = parseFloat(String(pendingEditLatestChapter).replace(',', '.'));
-        if (!Number.isNaN(newChapNum) && !Number.isNaN(latestNum) && newChapNum > latestNum) {
-          entry.latestChapter = entry.chapter;
-        } else {
-          entry.latestChapter = pendingEditLatestChapter;
-        }
-      }
       readings.unshift(entry);
       showToast('Leitura salva!');
     }
-    pendingEditLatestChapter = '';
 
     saveReadings();
     renderList();
@@ -3019,18 +3010,26 @@
         const latestNum = parseFloat(String(item.latestChapter).replace(',', '.'));
         const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
         if (!Number.isNaN(latestNum) && latestNum > (Number.isNaN(curNum) ? 0 : curNum)) {
+          const nextNum = Number.isNaN(curNum) ? 1 : Math.floor(curNum) + 1;
+          const nextChap = nextNum <= latestNum ? String(nextNum) : String(item.latestChapter);
           const newPill = document.createElement('a');
           newPill.className = 'new-chap-btn card-cover-new';
           newPill.href =
-            item.latestChapterUrl ||
-            (globalThis.SiteRules
-              ? globalThis.SiteRules.ensureChapterUrl(item.url, item.latestChapter, null)
-              : item.url);
+            nextChap === String(item.latestChapter) && item.latestChapterUrl
+              ? item.latestChapterUrl
+              : globalThis.SiteRules
+                ? globalThis.SiteRules.ensureChapterUrl(
+                    item.url,
+                    nextChap,
+                    null,
+                    item.latestChapterUrl || item.history?.[0]?.url || ''
+                  )
+                : item.url;
           newPill.target = '_blank';
           newPill.rel = 'noopener noreferrer';
           newPill.innerHTML = `${heroIcon('sparkles', 11)} Cap. `;
-          newPill.appendChild(document.createTextNode(item.latestChapter));
-          newPill.title = `Abrir próximo capítulo disponível (${item.latestChapter})`;
+          newPill.appendChild(document.createTextNode(nextChap));
+          newPill.title = `Abrir próximo capítulo (${nextChap})`;
           coverDiv.appendChild(newPill);
         }
       }
@@ -3310,7 +3309,7 @@
 
       const chapBadge = document.createElement('span');
       chapBadge.className = 'chap-badge';
-      chapBadge.textContent = `Cap. ${item.chapter || '0'}${item.latestChapter ? ` / ${item.latestChapter}` : ''}`;
+      chapBadge.textContent = `Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`;
       chapGroup.appendChild(chapBadge);
       actionsDiv.appendChild(chapGroup);
 

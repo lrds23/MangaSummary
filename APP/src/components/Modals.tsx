@@ -132,6 +132,7 @@ function ModalShell({
 export interface ReadingFormData {
   title: string;
   chapter: string;
+  latestChapter: string;
   type: string;
   status: string;
   siteStatus: string;
@@ -169,6 +170,7 @@ export function ReadingFormModal({
 }: ReadingFormModalProps) {
   const [title, setTitle] = useState('');
   const [chapter, setChapter] = useState('0');
+  const [latestChapter, setLatestChapter] = useState('');
   const [type, setType] = useState<string>('Mangá');
   const [typeTouched, setTypeTouched] = useState(false);
   const [status, setStatus] = useState<string>('Lendo');
@@ -196,6 +198,7 @@ export function ReadingFormModal({
     if (editing) {
       setTitle(editing.title || '');
       setChapter(String(editing.chapter ?? '0'));
+      setLatestChapter(editing.latestChapter || '');
       setType(editing.type || 'Mangá');
       setTypeTouched(Boolean(editing.type));
       setStatus(editing.status || 'Lendo');
@@ -214,6 +217,7 @@ export function ReadingFormModal({
     } else {
       setTitle('');
       setChapter('0');
+      setLatestChapter('');
       setType('Mangá');
       setTypeTouched(false);
       setStatus('Lendo');
@@ -298,6 +302,10 @@ export function ReadingFormModal({
         setSiteRating(String(meta.siteRating));
         filledCount++;
       }
+      if (!latestChapter.trim() && meta.latestChapter) {
+        setLatestChapter(meta.latestChapter);
+        filledCount++;
+      }
       setMetaMessage(
         filledCount > 0
           ? `Preenchido(s) ${filledCount} campo(s) vazio(s) via ${meta.publisher || 'busca'}.`
@@ -332,6 +340,7 @@ export function ReadingFormModal({
     onSave({
       title: title.trim(),
       chapter: chapter.trim() || '0',
+      latestChapter: latestChapter.trim(),
       type: type || 'Mangá',
       status: status || 'Lendo',
       siteStatus: siteStatus.trim(),
@@ -414,34 +423,49 @@ export function ReadingFormModal({
           <Text style={[styles.helperText, { color: colors.textMuted }]}>{metaMessage}</Text>
         ) : null}
 
-        <Text style={[styles.label, { color: colors.textMuted }]}>Capítulo Atual</Text>
-        <View style={styles.chapterRow}>
-          <TouchableOpacity
-            onPress={handleDecrementChapter}
-            style={[
-              styles.stepBtn,
-              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.stepBtnText, { color: colors.text }]}>-1</Text>
-          </TouchableOpacity>
-          <TextInput
-            value={chapter}
-            onChangeText={setChapter}
-            keyboardType="numeric"
-            placeholder="0"
-            placeholderTextColor={colors.textMuted}
-            style={[...inputStyle, styles.chapterInput]}
-          />
-          <TouchableOpacity
-            onPress={handleIncrementChapter}
-            style={[
-              styles.stepBtn,
-              { backgroundColor: colors.accent, borderColor: colors.accent },
-            ]}
-          >
-            <Text style={[styles.stepBtnText, { color: colors.accentText }]}>+1</Text>
-          </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.label, { color: colors.textMuted }]}>Capítulo Atual</Text>
+            <View style={styles.chapterRow}>
+              <TouchableOpacity
+                onPress={handleDecrementChapter}
+                style={[
+                  styles.stepBtn,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.stepBtnText, { color: colors.text }]}>-1</Text>
+              </TouchableOpacity>
+              <TextInput
+                value={chapter}
+                onChangeText={setChapter}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor={colors.textMuted}
+                style={[...inputStyle, styles.chapterInput]}
+              />
+              <TouchableOpacity
+                onPress={handleIncrementChapter}
+                style={[
+                  styles.stepBtn,
+                  { backgroundColor: colors.accent, borderColor: colors.accent },
+                ]}
+              >
+                <Text style={[styles.stepBtnText, { color: colors.accentText }]}>+1</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.label, { color: colors.textMuted }]}>Último / Total Cap.</Text>
+            <TextInput
+              value={latestChapter}
+              onChangeText={setLatestChapter}
+              keyboardType="numeric"
+              placeholder="Ex: 120"
+              placeholderTextColor={colors.textMuted}
+              style={[...inputStyle, { textAlign: 'center', fontWeight: '700' }]}
+            />
+          </View>
         </View>
 
         <Text style={[styles.label, { color: colors.textMuted }]}>Tipo</Text>

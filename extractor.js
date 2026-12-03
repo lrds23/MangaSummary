@@ -799,6 +799,17 @@
       }
     })();
 
+    const pageSlug = (() => {
+      try {
+        const m = window.location.pathname.match(
+          /\/(?:comics|series|manga|manhwa|manhua|webtoon|title)\/([^/?#]+)/i
+        );
+        return m && m[1] ? m[1].replace(/-[a-f0-9]{6,}$/i, '').toLowerCase() : '';
+      } catch {
+        return '';
+      }
+    })();
+
     const consider = (rawChap, linkHref = '') => {
       if (!rawChap) return;
       const norm = String(rawChap).replace(',', '.').trim();
@@ -831,8 +842,12 @@
       }
       if (!/^https?:\/\//i.test(absHref) || absHref === url) continue;
       try {
-        const linkHost = new URL(absHref).hostname.replace(/^www\./i, '').toLowerCase();
+        const linkUrlObj = new URL(absHref);
+        const linkHost = linkUrlObj.hostname.replace(/^www\./i, '').toLowerCase();
         if (pageHost && linkHost && linkHost !== pageHost) continue;
+        if (pageSlug && pageSlug.length >= 4 && !linkUrlObj.pathname.toLowerCase().includes(pageSlug)) {
+          continue;
+        }
       } catch {
         continue;
       }

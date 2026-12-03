@@ -667,19 +667,15 @@ export default function App() {
           ? recordHistory(editingReading.history, data.chapter, nextUrl)
           : editingReading.history;
 
-        const latestNum = parseChapterNum(editingReading.latestChapter);
         const curNum = parseChapterNum(data.chapter);
-        let nextLatestChapter = '';
-        let nextLatestChapterUrl = '';
-        if (editingReading.latestChapter) {
-          if (Number.isFinite(curNum) && Number.isFinite(latestNum) && curNum > latestNum) {
-            nextLatestChapter = String(data.chapter);
-            nextLatestChapterUrl = '';
-          } else {
-            nextLatestChapter = editingReading.latestChapter;
-            nextLatestChapterUrl = editingReading.latestChapterUrl;
-          }
-        }
+        const nextLatestNum = parseChapterNum(data.latestChapter);
+        const nextLatestChapter = data.latestChapter;
+        const shouldClearLatestUrl =
+          data.latestChapter !== editingReading.latestChapter &&
+          Number.isFinite(curNum) &&
+          Number.isFinite(nextLatestNum) &&
+          curNum > nextLatestNum;
+        const nextLatestChapterUrl = shouldClearLatestUrl ? '' : editingReading.latestChapterUrl;
 
         const nextSiteStatus = normalizeSiteStatus(data.siteStatus ?? editingReading.siteStatus);
         const nextReleaseDay =

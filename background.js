@@ -449,6 +449,19 @@ const parseSiteRating = (raw) => {
   return Number(num.toFixed(1));
 };
 
+const getSeriesMatchSlug = (rawUrl) => {
+  try {
+    const pathname = new URL(rawUrl).pathname;
+    const m = pathname.match(
+      /\/(?:comics|series|manga|manhwa|manhua|webtoon|title)\/([^/?#]+)/i
+    );
+    if (!m || !m[1]) return '';
+    return m[1].replace(/-[a-f0-9]{6,}$/i, '').toLowerCase();
+  } catch {
+    return '';
+  }
+};
+
 const extractSeriesMetadataFromHtml = (html, baseUrl) => {
   const result = {
     title: '',
@@ -673,8 +686,9 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
     }
   }
 
-  // 6. Latest chapter from series-page chapter links
+  // 6. Latest chapter from series-page chapter links (only links belonging to this series)
   const baseHost = getHostname(baseUrl);
+  const seriesMatchSlug = getSeriesMatchSlug(baseUrl);
   const linkMatches = html.matchAll(/<a\b[^>]*href=["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi);
   let maxChapNum = parseFloat(String(result.latestChapter || '').replace(',', '.')) || 0;
   let maxChapStr = result.latestChapter || '';
@@ -691,6 +705,13 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
     if (!/^https?:\/\//i.test(absUrl) || absUrl === baseUrl) continue;
     const linkHost = getHostname(absUrl);
     if (baseHost && linkHost && linkHost !== baseHost) continue;
+    if (seriesMatchSlug && seriesMatchSlug.length >= 4) {
+      try {
+        if (!new URL(absUrl).pathname.toLowerCase().includes(seriesMatchSlug)) continue;
+      } catch {
+        continue;
+      }
+    }
 
     let chapStr = '';
     const hrefMatch =
@@ -932,7 +953,15 @@ const fetchAniListMetadata = async (title) => {
 };
 
 const fetchMangaDexMetadataByTitle = async (title) => {
-  const result = { type: '', author: '', genres: '', coverUrl: '', siteStatus: '' };
+  const result = {
+    type: '',
+    author: '',
+    genres: '',
+    coverUrl: '',
+    siteStatus: '',
+    latestChapter: '',
+    latestChapterUrl: ''
+  };
   if (!title) return result;
   try {
     const res = await fetchWithTimeout(
@@ -944,7 +973,50 @@ const fetchMangaDexMetadataByTitle = async (title) => {
     const json = await res.json();
     const first = Array.isArray(json?.data) ? json.data[0] : null;
     if (!first) return result;
-    return parseMangaDexMangaData(first);
+
+    const parsed = parseMangaDexMangaData(first, result);
+    if (parsed.latestChapter && !parsed.latestChapterUrl && first.id) {
+      parsed.latestChapterUrl = `https://mangadex.org/title/${first.id}`;
+    }
+
+    if (!parsed.latestChapter && first.id) {
+      try {
+        const feedRes = await fetchWithTimeout(
+          `https://api.mangadex.org/manga/${first.id}/feed?order[chapter]=desc&limit=5`,
+          {},
+          4500
+        );
+        if (feedRes.ok) {
+          const feedJson = await feedRes.json();
+          const entries = Array.isArray(feedJson?.data) ? feedJson.data : [];
+          let best = null;
+          let bestNum = -Infinity;
+          for (const e of entries) {
+            const num = parseFloat(String(e?.attributes?.chapter || '').replace(',', '.'));
+            if (!Number.isFinite(num) || num <= 0) continue;
+            if (
+              num > bestNum ||
+              (num === bestNum &&
+                e?.attributes?.translatedLanguage === 'pt-br' &&
+                best?.attributes?.translatedLanguage !== 'pt-br')
+            ) {
+              bestNum = num;
+              best = e;
+            }
+          }
+          if (best?.attributes?.chapter) {
+            parsed.latestChapter = String(best.attributes.chapter).replace(',', '.');
+            parsed.latestChapterUrl = best.id
+              ? `https://mangadex.org/chapter/${best.id}`
+              : `https://mangadex.org/title/${first.id}`;
+          }
+        }
+      } catch {
+        // Ignore feed lookup errors
+      }
+    }
+
+    return parsed;
   } catch {
     // Ignore MangaDex search errors
   }
@@ -973,7 +1045,7 @@ const mergeMetaFields = (target, source) => {
 };
 
 const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
-  const { forceRefresh = false } = options;
+  const { forceRefresh = false, rules: providedRules = null } = options;
   try {
     const stored = await chrome.storage.local.get(READINGS_KEY);
     const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
@@ -1053,6 +1125,21 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
       if (afterAniMissing) {
         const mdSearchMeta = await fetchMangaDexMetadataByTitle(searchTitle);
         meta = mergeMetaFields(meta, mdSearchMeta);
+      }
+    }
+
+    if (!meta.latestChapter) {
+      let rules = providedRules;
+      if (!rules) {
+        const rulesStored = await chrome.storage.local.get(SITE_RULES_KEY);
+        rules =
+          rulesStored[SITE_RULES_KEY] && typeof rulesStored[SITE_RULES_KEY] === 'object'
+            ? rulesStored[SITE_RULES_KEY]
+            : {};
+      }
+      const chapCheck = await checkSingleReadingChapter(item, rules);
+      if (chapCheck?.latestChapter) {
+        meta = mergeMetaFields(meta, chapCheck);
       }
     }
 
@@ -1146,6 +1233,22 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
       merged.releaseDay = 'hiatus';
     }
     if (forceRefresh ? meta.siteRating > 0 : !merged.siteRating && meta.siteRating > 0) merged.siteRating = meta.siteRating;
+    if (meta.latestChapter) {
+      const metaLatNum = parseFloat(String(meta.latestChapter).replace(',', '.'));
+      const curLatNum = parseFloat(String(merged.latestChapter || '').replace(',', '.'));
+      const curChapNum = parseFloat(String(merged.chapter || '0').replace(',', '.'));
+      if (
+        Number.isFinite(metaLatNum) &&
+        (Number.isNaN(curChapNum) || metaLatNum >= curChapNum) &&
+        (!merged.latestChapter ||
+          Number.isNaN(curLatNum) ||
+          metaLatNum > curLatNum ||
+          (forceRefresh && meta.latestChapter !== merged.latestChapter))
+      ) {
+        merged.latestChapter = meta.latestChapter;
+        if (meta.latestChapterUrl) merged.latestChapterUrl = meta.latestChapterUrl;
+      }
+    }
     if ((forceRefresh || merged.type === 'Mangá') && meta.type && (forceRefresh ? meta.type !== merged.type : meta.type !== 'Mangá')) {
       merged.type = meta.type;
     }
@@ -1162,15 +1265,17 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
 };
 
 const refreshAllReadingsMetadata = async () => {
-  const stored = await chrome.storage.local.get(READINGS_KEY);
+  const stored = await chrome.storage.local.get([READINGS_KEY, SITE_RULES_KEY]);
   const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
+  const rules =
+    stored[SITE_RULES_KEY] && typeof stored[SITE_RULES_KEY] === 'object' ? stored[SITE_RULES_KEY] : {};
   let updatedCount = 0;
   const BATCH_SIZE = 4;
 
   for (let i = 0; i < readings.length; i += BATCH_SIZE) {
     const batch = readings.slice(i, i + BATCH_SIZE);
     const results = await Promise.all(
-      batch.map((item) => enrichReadingFromSeriesPage(item.id, { forceRefresh: true }))
+      batch.map((item) => enrichReadingFromSeriesPage(item.id, { forceRefresh: true, rules }))
     );
     updatedCount += results.filter(Boolean).length;
   }
@@ -1566,6 +1671,7 @@ const scrapeSeriesPageLatestChapter = async (item, curNum, host, rule) => {
     if (!res.ok) return null;
 
     const finalSeriesUrl = res.url || seriesUrl;
+    const seriesMatchSlug = getSeriesMatchSlug(finalSeriesUrl) || getSeriesMatchSlug(item.url);
     const html = await res.text();
     const linkMatches = html.matchAll(/<a\b[^>]*href=["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi);
 
@@ -1587,6 +1693,13 @@ const scrapeSeriesPageLatestChapter = async (item, curNum, host, rule) => {
       if (!/^https?:\/\//i.test(absUrl) || absUrl === finalSeriesUrl) continue;
       const linkHost = getHostname(absUrl);
       if (host && linkHost && linkHost !== host) continue;
+      if (seriesMatchSlug && seriesMatchSlug.length >= 4) {
+        try {
+          if (!new URL(absUrl).pathname.toLowerCase().includes(seriesMatchSlug)) continue;
+        } catch {
+          continue;
+        }
+      }
 
       let chapStr = extractChapterFromLinkUrl(absUrl, rule);
       if (!chapStr) {
