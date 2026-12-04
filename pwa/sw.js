@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chaptrack-pwa-v62';
+const CACHE_NAME = 'chaptrack-pwa-v63';
 const IMAGE_CACHE_NAME = 'chaptrack-pwa-images-v1';
 const ASSETS = [
   './',

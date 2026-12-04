@@ -986,16 +986,47 @@ export function NotificationsModal({
         ) : (
           notifications.map((notif) => {
             const hasUrl = Boolean(notif.url && notif.url.trim());
+            const rawType = String(notif.type || '').toLowerCase();
+            const notifMeta =
+              rawType === 'error'
+                ? { label: 'ERRO', color: colors.danger, icon: 'alert' as const }
+                : rawType === 'chapter' || rawType === 'new_chapter'
+                  ? { label: 'NOVO CAP.', color: colors.success, icon: 'sparkles' as const }
+                  : { label: 'AVISO', color: colors.warning, icon: 'info' as const };
             const cardStyle = [
               styles.card,
               {
-                backgroundColor: notif.isRead ? colors.surfaceAlt : colors.accent + '14',
-                borderColor: notif.isRead ? colors.border : colors.accent,
+                backgroundColor: notif.isRead
+                  ? notifMeta.color + '0F'
+                  : notifMeta.color + '22',
+                borderColor: notif.isRead ? colors.border : notifMeta.color + '88',
+                borderLeftWidth: 4,
+                borderLeftColor: notifMeta.color,
               },
             ];
             const cardInner = (
               <>
                 <View style={styles.notifContent}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      alignSelf: 'flex-start',
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                      borderRadius: 999,
+                      backgroundColor: notifMeta.color + '24',
+                      borderWidth: 1,
+                      borderColor: notifMeta.color + '55',
+                      marginBottom: 4,
+                    }}
+                  >
+                    <AppIcon name={notifMeta.icon} size={11} color={notifMeta.color} />
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: notifMeta.color }}>
+                      {notifMeta.label}
+                    </Text>
+                  </View>
                   <View style={styles.notifHeaderRow}>
                     <Text
                       style={[
