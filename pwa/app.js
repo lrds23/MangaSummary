@@ -140,6 +140,7 @@
   const notificationsModal = $('notificationsModal');
   const closeNotificationsBtn = $('closeNotificationsBtn');
   const markAllNotifsReadBtn = $('markAllNotifsReadBtn');
+  const clearAllNotifsBtn = $('clearAllNotifsBtn');
   const notificationsList = $('notificationsList');
 
   // Tabs & Search Engines Elements
@@ -2408,6 +2409,24 @@
       renderNotificationsModal();
       for (const n of updated) {
         syncSingleNotification(n);
+      }
+    });
+  }
+  if (clearAllNotifsBtn) {
+    clearAllNotifsBtn.addEventListener('click', () => {
+      if (!notifications.length) return;
+      const oldIds = notifications.map((n) => n.id).filter(Boolean);
+      notifications = [];
+      saveNotifications();
+      renderNotificationsModal();
+      if (typeof window.SupabaseSync?.deleteNotification === 'function') {
+        for (const id of oldIds) {
+          syncCloudAction(
+            () => window.SupabaseSync.deleteNotification(id),
+            'pwa:notifDelete',
+            'notifications'
+          );
+        }
       }
     });
   }

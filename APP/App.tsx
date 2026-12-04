@@ -1235,6 +1235,16 @@ export default function App() {
     [notifications, persistNotifications]
   );
 
+  const handleClearAllNotifs = useCallback(async () => {
+    const oldIds = notifications.map((n) => n.id).filter(Boolean);
+    await persistNotifications([]);
+    if (session) {
+      for (const id of oldIds) {
+        deleteNotification(id).catch(() => {});
+      }
+    }
+  }, [notifications, persistNotifications, session]);
+
   // Filter & Sort logic
   const availableTags = useMemo(() => {
     const set = new Set<string>();
@@ -3052,6 +3062,7 @@ export default function App() {
         onClose={() => setNotificationsVisible(false)}
         notifications={notifications}
         onMarkAllRead={handleMarkAllRead}
+        onClearAll={handleClearAllNotifs}
         onToggleRead={handleToggleNotifRead}
         onDelete={handleDeleteNotif}
         onOpenUrl={openUrl}

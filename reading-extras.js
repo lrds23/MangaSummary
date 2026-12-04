@@ -514,14 +514,82 @@
     }
   };
 
+  const fetchJikanMetadata = async (cleanTitle) => {
+    try {
+      const url = `https://api.jikan.moe/v4/manga?q=${encodeURIComponent(cleanTitle)}&limit=3`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const list = Array.isArray(json?.data) ? json.data : [];
+      if (!list.length) return null;
+
+      const targetNorm = normForDup(cleanTitle);
+      const best =
+        list.find((item) => {
+          const candidates = [item.title, item.title_english, ...(item.title_synonyms || [])].filter(Boolean);
+          return candidates.some((t) => normForDup(t) === targetNorm);
+        }) || list[0];
+
+      const authors = (best.authors || []).map((a) => a?.name).filter(Boolean);
+      const genres = [...(best.genres || []), ...(best.themes || [])]
+        .map((g) => g?.name)
+        .filter(Boolean)
+        .slice(0, 6)
+        .join(', ');
+      const rawType = String(best.type || '').toLowerCase();
+      const mappedType =
+        rawType === 'manhwa' ? 'Manhwa' : rawType === 'manhua' ? 'Manhua' : rawType === 'novel' || rawType === 'light novel' ? 'Novel' : 'Mangá';
+
+      return {
+        title: best.title_english || best.title || cleanTitle,
+        type: mappedType,
+        author: Array.from(new Set(authors)).slice(0, 3).join(', '),
+        genres,
+        coverUrl: best.images?.jpg?.large_image_url || best.images?.jpg?.image_url || '',
+        publisher: 'MyAnimeList',
+        siteStatus: normalizeSiteStatus(best.status),
+        siteRating: best.score ? Number(Number(best.score).toFixed(1)) : 0,
+        sourceUrl: best.url || ''
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const mergeMetaResult = (base, extra) => {
+    if (!base) return extra;
+    if (!extra) return base;
+    return {
+      title: base.title || extra.title || '',
+      type: base.type || extra.type || '',
+      author: base.author || extra.author || '',
+      genres: base.genres || extra.genres || '',
+      coverUrl: base.coverUrl || extra.coverUrl || '',
+      publisher: base.publisher || extra.publisher || '',
+      siteStatus: base.siteStatus || extra.siteStatus || '',
+      siteRating: base.siteRating || extra.siteRating || 0,
+      sourceUrl: base.sourceUrl || extra.sourceUrl || ''
+    };
+  };
+
   const fetchMetadataByTitle = async (title, currentUrl = '') => {
     const cleanTitle = String(title || '').trim();
     if (!cleanTitle) return null;
     const preferMangaDex = /mangadex\.org/i.test(String(currentUrl || ''));
-    if (preferMangaDex) {
-      return (await fetchMangaDexMetadata(cleanTitle)) || (await fetchAniListMetadata(cleanTitle));
+    let combined = preferMangaDex
+      ? await fetchMangaDexMetadata(cleanTitle)
+      : await fetchAniListMetadata(cleanTitle);
+    if (!combined || !combined.author || !combined.coverUrl || !combined.genres) {
+      const secondary = preferMangaDex
+        ? await fetchAniListMetadata(cleanTitle)
+        : await fetchMangaDexMetadata(cleanTitle);
+      combined = mergeMetaResult(combined, secondary);
     }
-    return (await fetchAniListMetadata(cleanTitle)) || (await fetchMangaDexMetadata(cleanTitle));
+    if (!combined || !combined.author || !combined.coverUrl || !combined.genres) {
+      const jikan = await fetchJikanMetadata(cleanTitle);
+      combined = mergeMetaResult(combined, jikan);
+    }
+    return combined;
   };
 
   const checkMangaDexChapter = async (reading) => {

@@ -216,6 +216,7 @@
   const notificationsModal = $('notificationsModal');
   const closeNotificationsBtn = $('closeNotificationsBtn');
   const markAllNotifsReadBtn = $('markAllNotifsReadBtn');
+  const clearAllNotifsBtn = $('clearAllNotifsBtn');
   const notificationsList = $('notificationsList');
   const notificationsEmpty = $('notificationsEmpty');
   const coverRecoveryModal = $('coverRecoveryModal');
@@ -873,13 +874,27 @@
       showImg(coverPreviewImg);
       showImg(coverUrlThumbImg);
       coverPlaceholder.classList.add('hidden');
+      let triedWarmFallback = srcUrl.startsWith('blob:');
       coverPreviewImg.onload = () => {
         if (srcUrl && !srcUrl.startsWith('blob:')) {
           warmExtCoverCache(rawUrl, false);
         }
       };
-      coverPreviewImg.onerror = () => {
+      coverPreviewImg.onerror = async () => {
         if (seq !== coverPreviewSeq) return;
+        if (!triedWarmFallback) {
+          triedWarmFallback = true;
+          const fallbackUrl = await warmExtCoverCache(rawUrl, false);
+          if (seq !== coverPreviewSeq) return;
+          if (fallbackUrl) {
+            coverPreviewImg.src = fallbackUrl;
+            if (coverUrlThumbImg) {
+              coverUrlThumbImg.src = fallbackUrl;
+              coverUrlThumbImg.classList.remove('hidden');
+            }
+            return;
+          }
+        }
         coverPreviewImg.classList.add('hidden');
         if (coverUrlThumbImg) coverUrlThumbImg.classList.add('hidden');
         coverPlaceholder.classList.remove('hidden');
@@ -1977,7 +1992,39 @@
   };
 
   // Extract metadata from active tab
-  const extractFromActiveTab = async () => {
+  const isSiteOrInvalidAuthor = (val, rawUrl = '', publisher = '') => {
+    const clean = String(val || '').replace(/\s+/g, ' ').trim();
+    if (!clean || /^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?)$/i.test(clean)) return true;
+    const compact = (s) =>
+      String(s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
+    const norm = compact(clean);
+    if (!norm || norm.length < 2) return true;
+    if (/^(?:admin|staff|team|editor|redacao|scan|scans|uploader|unknown|anonimo|anonymous)$/i.test(norm)) {
+      return true;
+    }
+    try {
+      const hostCompact = new URL(rawUrl).hostname
+        .replace(/^www\./i, '')
+        .replace(/\.[a-z]{2,}$/i, '')
+        .replace(/[^a-z0-9]/g, '')
+        .toLowerCase();
+      if (hostCompact && hostCompact.length >= 4 && (norm === hostCompact || norm.includes(hostCompact))) {
+        return true;
+      }
+    } catch {
+      // Ignore invalid URL
+    }
+    const pubCompact = compact(publisher);
+    if (pubCompact && pubCompact.length >= 4 && norm === pubCompact) return true;
+    return false;
+  };
+
+  const extractFromActiveTab = async (options = {}) => {
+    const preferExtractedTitle = Boolean(options && options.preferExtractedTitle);
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab || !tab.id || !tab.url) {
@@ -2079,14 +2126,29 @@
         const cleanExistingUrl = globalThis.SiteRules
           ? globalThis.SiteRules.getSeriesUrl(existing.url || baseSeriesUrl)
           : existing.url || baseSeriesUrl;
+        const existingTitleClean = String(existing.title || '').trim();
+        const extractedTitleClean = String(data.title || '').trim();
+        const isCleanerPrefix =
+          Boolean(extractedTitleClean) &&
+          existingTitleClean.length > extractedTitleClean.length &&
+          existingTitleClean.toLowerCase().startsWith(extractedTitleClean.toLowerCase()) &&
+          /^\s*[-–—\|•·:]/.test(existingTitleClean.slice(extractedTitleClean.length));
+        const nextTitle =
+          (preferExtractedTitle || isCleanerPrefix) && extractedTitleClean
+            ? extractedTitleClean
+            : existingTitleClean || extractedTitleClean;
         populateForm({
           ...existing,
+          title: nextTitle,
           url: baseSeriesUrl || cleanExistingUrl,
           chapter: data.chapter || existing.chapter,
           latestChapter: data.latestChapter || existing.latestChapter || '',
           publisher: existing.publisher || data.publisher,
           siteStatus: existing.siteStatus || data.siteStatus || '',
-          author: existing.author || data.author,
+          author:
+            isSiteOrInvalidAuthor(existing.author, baseSeriesUrl || cleanExistingUrl, existing.publisher || data.publisher) && data.author
+              ? data.author
+              : existing.author || data.author,
           genres: existing.genres || data.genres,
           coverUrl: existing.coverUrl || data.coverUrl
         });
@@ -2159,7 +2221,7 @@
           updateCoverPreview(meta.coverUrl);
           filled++;
         }
-        if (!authorInput.value.trim() && meta.author) {
+        if ((!authorInput.value.trim() || isSiteOrInvalidAuthor(authorInput.value, urlInput.value.trim(), publisherInput.value.trim())) && meta.author) {
           authorInput.value = meta.author;
           filled++;
         }
@@ -2271,7 +2333,7 @@
   });
   reExtractBtn.addEventListener('click', () => {
     switchTab('save');
-    extractFromActiveTab();
+    extractFromActiveTab({ preferExtractedTitle: true });
   });
 
   if (refreshAllCoversBtn) {
@@ -2755,23 +2817,37 @@
           });
           coverDiv.appendChild(recoverBtn);
         };
-        img.onerror = showCoverRecoverFallback;
+        let triedWarmFallback = false;
+        const retryNonce = coverRetryNonces.get(item.id) || 0;
+        img.onerror = async () => {
+          if (!triedWarmFallback) {
+            triedWarmFallback = true;
+            const fallbackUrl = await warmExtCoverCache(item.coverUrl, retryNonce > 0);
+            if (!coverDiv.contains(img)) return;
+            if (fallbackUrl) {
+              img.src = fallbackUrl;
+              return;
+            }
+          }
+          showCoverRecoverFallback();
+        };
         img.onload = () => {
           removeSpinner();
           if (img.src && !img.src.startsWith('blob:')) {
             warmExtCoverCache(item.coverUrl, false);
           }
         };
-        const retryNonce = coverRetryNonces.get(item.id) || 0;
         if (!retryNonce && coverBlobUrlMap.has(item.coverUrl)) {
+          triedWarmFallback = true;
           img.src = coverBlobUrlMap.get(item.coverUrl);
         } else {
           resolveCachedExtCover(item.coverUrl, retryNonce > 0).then((resolved) => {
             if (!coverDiv.contains(img)) return;
-            const finalSrc =
-              resolved && resolved.startsWith('blob:')
-                ? resolved
-                : appendCoverRetryNonce(item.coverUrl, retryNonce);
+            const isBlob = Boolean(resolved && resolved.startsWith('blob:'));
+            if (isBlob) triedWarmFallback = true;
+            const finalSrc = isBlob
+              ? resolved
+              : appendCoverRetryNonce(item.coverUrl, retryNonce);
             img.src = finalSrc;
           });
         }
@@ -4836,6 +4912,9 @@
     if (markAllNotifsReadBtn) {
       markAllNotifsReadBtn.disabled = unreadCount === 0;
     }
+    if (clearAllNotifsBtn) {
+      clearAllNotifsBtn.disabled = notifications.length === 0;
+    }
   };
 
   const loadNotifications = async () => {
@@ -5119,6 +5198,19 @@
       renderNotifications();
       for (const item of changed) {
         await syncNotificationUpsert(item);
+      }
+    });
+  }
+  if (clearAllNotifsBtn) {
+    clearAllNotifsBtn.addEventListener('click', async () => {
+      if (notifications.length === 0) return;
+      const oldIds = notifications.map((n) => n.id).filter(Boolean);
+      notifications = [];
+      await saveNotifications();
+      updateNotificationsBadge();
+      renderNotifications();
+      for (const id of oldIds) {
+        await syncNotificationDelete(id);
       }
     });
   }

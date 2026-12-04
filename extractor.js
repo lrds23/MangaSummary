@@ -17,33 +17,87 @@
 
   const parseJsonLd = () => {
     const scripts = document.querySelectorAll('script[type="application/ld+json"]');
-    const results = [];
+    const rawNodes = [];
+    const seen = new Set();
+    const pushNode = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        node.forEach(pushNode);
+        return;
+      }
+      if (seen.has(node)) return;
+      seen.add(node);
+      if (Array.isArray(node['@graph'])) {
+        node['@graph'].forEach(pushNode);
+      }
+      rawNodes.push(node);
+      for (const nestedKey of ['mainEntity', 'mainEntityOfPage', 'about', 'isPartOf']) {
+        if (node[nestedKey] && typeof node[nestedKey] === 'object') {
+          pushNode(node[nestedKey]);
+        }
+      }
+    };
     for (const script of scripts) {
       try {
         const parsed = JSON.parse(script.textContent);
-        if (Array.isArray(parsed)) {
-          results.push(...parsed);
-        } else if (parsed && typeof parsed === 'object') {
-          if (Array.isArray(parsed['@graph'])) {
-            results.push(...parsed['@graph']);
-          } else {
-            results.push(parsed);
-          }
-        }
+        pushNode(parsed);
       } catch {
         // Ignore malformed JSON-LD
       }
     }
-    return results;
+    const byId = new Map();
+    for (const n of rawNodes) {
+      if (typeof n['@id'] === 'string' && n['@id']) {
+        byId.set(n['@id'], n);
+      }
+    }
+    const PRIORITY_TYPES = new Set([
+      'ComicSeries',
+      'Book',
+      'CreativeWork',
+      'VisualArtwork',
+      'Article',
+      'NewsArticle',
+      'BlogPosting',
+      'WebPage'
+    ]);
+    const hasPriorityType = (item) => {
+      const t = item?.['@type'];
+      if (Array.isArray(t)) return t.some((x) => PRIORITY_TYPES.has(x));
+      return PRIORITY_TYPES.has(t);
+    };
+    const ordered = [
+      ...rawNodes.filter(hasPriorityType),
+      ...rawNodes.filter((n) => !hasPriorityType(n))
+    ];
+    return { items: ordered, byId };
   };
 
-  const jsonLdItems = parseJsonLd();
-  const primaryLd =
-    jsonLdItems.find((item) =>
-      ['ComicSeries', 'Book', 'CreativeWork', 'VisualArtwork', 'Article', 'NewsArticle'].includes(
-        item['@type']
-      )
-    ) || jsonLdItems[0] || {};
+  const { items: jsonLdItems, byId: jsonLdById } = parseJsonLd();
+  const resolveLdRef = (val) => {
+    if (!val) return null;
+    if (typeof val === 'string') return jsonLdById.get(val) || val;
+    if (typeof val === 'object' && typeof val['@id'] === 'string' && jsonLdById.has(val['@id'])) {
+      const target = jsonLdById.get(val['@id']);
+      return Object.keys(val).length <= 1 ? target : { ...target, ...val };
+    }
+    return val;
+  };
+  const getLdTypes = (item) => {
+    const t = item?.['@type'];
+    return Array.isArray(t) ? t : t ? [t] : [];
+  };
+  const jsonLdSiteName = (() => {
+    for (const item of jsonLdItems) {
+      const types = getLdTypes(item);
+      if (types.includes('WebSite') || types.includes('Organization')) {
+        const n = cleanText(item.name || item.alternateName);
+        if (n) return n;
+      }
+    }
+    return '';
+  })();
+  const primaryLd = jsonLdItems[0] || {};
 
   const url = window.location.href;
   const hostname = window.location.hostname.replace(/^www\./i, '').toLowerCase();
@@ -215,14 +269,51 @@
   const chapter = extractChapter();
 
   // 2. Extract Title (Series Name)
+  const siteNameGlobal =
+    getMeta(['meta[property="og:site_name"]', 'meta[name="application-name"]']) || jsonLdSiteName;
+  const hostCompactGlobal = hostname.replace(/\.[a-z]{2,}$/i, '').replace(/[^a-z0-9]/g, '');
+
   const cleanSeriesTitle = (raw) => {
     if (!raw) return '';
     let t = cleanText(raw);
 
+    const normalizeCompact = (txt) =>
+      String(txt || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
+
     // Remove common site suffixes after | or - or —
-    t = t.replace(/\s*[\|•·—–]\s*(?:MangaDex|WEBTOON|Tapas|MANGA Plus|Bato\.to|ComicK|Read .* Online|Ler .* Online|Mangá Online|Scan).*$/i, '');
-    // Remove "Read " prefix
-    t = t.replace(/^(?:Read|Ler|Watch)\s+/i, '');
+    t = t.replace(
+      /\s*[\|•·—–-]\s*(?:MangaDex|WEBTOON|Tapas|MANGA\s*Plus|Manhua\s*Plus|ToonGod|Bato\.to|ComicK|Asura(?:\s*Scans?)?|Flame(?:\s*Scans?)?|Reaper(?:\s*Scans?)?|Read .* Online|Ler .* Online|Mangá Online|Scan).*$/i,
+      ''
+    );
+
+    // Also strip trailing " - SiteName" / " | HostName" dynamically
+    const trailingSiteMatch = t.match(/^(.*?\S)\s+[\|•·—–-]\s+([^\|•·—–-]+)$/);
+    if (trailingSiteMatch) {
+      const suffixCompact = normalizeCompact(trailingSiteMatch[2]);
+      const siteCompact = normalizeCompact(siteNameGlobal);
+      if (
+        suffixCompact &&
+        ((siteCompact && (suffixCompact === siteCompact || suffixCompact.startsWith(siteCompact))) ||
+          (hostCompactGlobal.length >= 4 && suffixCompact === hostCompactGlobal))
+      ) {
+        t = trailingSiteMatch[1];
+      }
+    }
+
+    // Remove leading "[Manga]: Manga " / "[Manhwa] " / "Read Manga " / trailing " Read"
+    const hadTypeBracket = /^\[(?:Mang[aá]|Manhwa|Manhua|Webtoon|Comic|Novel)\]/i.test(t);
+    t = t.replace(/^\[(?:Mang[aá]|Manhwa|Manhua|Webtoon|Comic|Novel)\]\s*[:\-–—]?\s*/i, '');
+    const hadTrailingRead = /\s+(?:Read|Ler)(?:\s+(?:Online|Free|Gr[áa]tis))?$/i.test(t);
+    t = t.replace(/\s+(?:Read|Ler)(?:\s+(?:Online|Free|Gr[áa]tis))?$/i, '');
+    // Remove "Read " / "Read Manga " prefix
+    t = t.replace(/^(?:Read|Ler|Watch)\s+(?:(?:Mang[aá]|Manhwa|Manhua|Webtoon|Comic)\s+)?/i, '');
+    if (hadTypeBracket || hadTrailingRead) {
+      t = t.replace(/^(?:Mang[aá]|Manhwa|Manhua|Webtoon|Comic)\s+(?=\S)/i, '');
+    }
     // Remove chapter/episode/volume suffixes
     t = t.replace(/\s*[-–—|:]?\s*(?:Vol(?:ume)?\.?\s*\d+\s*)?(?:Chapter|Cap[ií]tulo|Cap\.?|Ch\.?|Epis[oó]dio|Episode|Ep\.?)\s*\d+(?:[.,]\d+)?(?:\s*[-–—:].*)?$/i, '');
     // Remove leading "Ep. 12 - " style (common on Webtoons)
@@ -234,8 +325,8 @@
   };
 
   const extractTitle = () => {
-    const siteName = getMeta(['meta[property="og:site_name"]', 'meta[name="application-name"]']);
-    const hostCompact = hostname.replace(/\.[a-z]{2,}$/i, '').replace(/[^a-z0-9]/g, '');
+    const siteName = siteNameGlobal;
+    const hostCompact = hostCompactGlobal;
 
     const isSiteOrGenericTitle = (txt) => {
       if (!txt) return true;
@@ -315,7 +406,41 @@
       return hits >= Math.min(2, slugWords.length);
     };
 
-    // 1. Prefer main H1 and explicit series title selectors outside sidebars/trending widgets
+    // 1. JSON-LD (first data source across all ld+json blocks)
+    const SKIP_TITLE_TYPES = new Set([
+      'WebSite',
+      'Organization',
+      'Person',
+      'ImageObject',
+      'BreadcrumbList',
+      'SearchAction',
+      'ReadAction'
+    ]);
+    for (const ld of jsonLdItems) {
+      const types = getLdTypes(ld);
+      if (types.length > 0 && types.every((t) => SKIP_TITLE_TYPES.has(t))) continue;
+      for (const rawCandidate of [ld.name, ld.headline]) {
+        if (typeof rawCandidate !== 'string') continue;
+        const cleaned = cleanSeriesTitle(rawCandidate);
+        if (cleaned && !isSiteOrGenericTitle(cleaned)) return cleaned;
+      }
+    }
+    if (seriesSlug) {
+      for (const ld of jsonLdItems) {
+        if (!getLdTypes(ld).includes('BreadcrumbList') || !Array.isArray(ld.itemListElement)) continue;
+        for (const el of ld.itemListElement) {
+          const itemObj = resolveLdRef(el?.item);
+          const itemUrl = typeof itemObj === 'string' ? itemObj : itemObj?.['@id'] || itemObj?.url || '';
+          const rawName = el?.name || (typeof itemObj === 'object' ? itemObj?.name : '');
+          if (itemUrl && itemUrl.includes(seriesSlug) && !/\/(?:chapter|cap|ch|ep)\b/i.test(itemUrl) && rawName) {
+            const cleaned = cleanSeriesTitle(rawName);
+            if (cleaned && !isSiteOrGenericTitle(cleaned)) return cleaned;
+          }
+        }
+      }
+    }
+
+    // 2. Prefer main H1 and explicit series title selectors outside sidebars/trending widgets
     const seriesSelectors = [
       '.subj', // WEBTOON
       '.post-title h1',
@@ -342,16 +467,10 @@
       }
     }
 
-    // 2. Meta og:title / twitter:title (reliable for the current page's series)
+    // 3. Meta og:title / twitter:title (reliable for the current page's series)
     const metaTitle = getMeta(['meta[property="og:title"]', 'meta[name="twitter:title"]', 'meta[name="title"]']);
     if (metaTitle) {
       const cleaned = cleanSeriesTitle(metaTitle);
-      if (cleaned && !isSiteOrGenericTitle(cleaned)) return cleaned;
-    }
-
-    // 3. JSON-LD name
-    if (primaryLd && typeof primaryLd.name === 'string') {
-      const cleaned = cleanSeriesTitle(primaryLd.name);
       if (cleaned && !isSiteOrGenericTitle(cleaned)) return cleaned;
     }
 
@@ -448,6 +567,13 @@
   };
 
   const extractPublisher = () => {
+    for (const ld of jsonLdItems) {
+      if (!ld?.publisher) continue;
+      const pub = resolveLdRef(ld.publisher);
+      if (typeof pub === 'string' && cleanText(pub)) return cleanText(pub);
+      if (typeof pub?.name === 'string' && cleanText(pub.name)) return cleanText(pub.name);
+    }
+
     const infoPub = getFromInfoMap([
       'publisher',
       'publicadora',
@@ -467,14 +593,9 @@
       return infoPub;
     }
 
-    if (primaryLd && primaryLd.publisher) {
-      if (typeof primaryLd.publisher === 'string') return cleanText(primaryLd.publisher);
-      if (typeof primaryLd.publisher.name === 'string') return cleanText(primaryLd.publisher.name);
-    }
-
     if (siteInfo && siteInfo.publisher) return siteInfo.publisher;
 
-    const ogSite = getMeta(['meta[property="og:site_name"]', 'meta[name="application-name"]']);
+    const ogSite = getMeta(['meta[property="og:site_name"]', 'meta[name="application-name"]']) || jsonLdSiteName;
     if (ogSite) return ogSite;
 
     return formatHostname(hostname);
@@ -486,31 +607,86 @@
   const isValidMetaVal = (val) =>
     Boolean(val) && !/^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?)$/i.test(val.trim());
 
+  const isSiteOrInvalidAuthor = (val) => {
+    if (!isValidMetaVal(val)) return true;
+    const clean = cleanText(val);
+    const norm = clean
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]/g, '');
+    if (!norm || norm.length < 2) return true;
+    if (/^(?:admin|staff|team|editor|redacao|scan|scans|uploader|unknown|anonimo|anonymous)$/i.test(norm)) {
+      return true;
+    }
+    const compact = (s) =>
+      String(s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
+    const siteCompact = compact(siteNameGlobal);
+    const pubCompact = compact(publisher);
+    if (siteCompact && siteCompact.length >= 3 && (norm === siteCompact || norm.includes(siteCompact))) {
+      return true;
+    }
+    if (hostCompactGlobal && hostCompactGlobal.length >= 4 && (norm === hostCompactGlobal || norm.includes(hostCompactGlobal))) {
+      return true;
+    }
+    if (pubCompact && pubCompact.length >= 4 && norm === pubCompact) {
+      return true;
+    }
+    return false;
+  };
+
   const extractAuthor = () => {
+    for (const ld of jsonLdItems) {
+      const rawAuthor = ld?.author || ld?.creator;
+      if (!rawAuthor) continue;
+      const list = Array.isArray(rawAuthor) ? rawAuthor : [rawAuthor];
+      const names = list
+        .map((a) => {
+          const resolved = resolveLdRef(a);
+          return typeof resolved === 'string' ? cleanText(resolved) : cleanText(resolved?.name);
+        })
+        .filter((n) => !isSiteOrInvalidAuthor(n));
+      if (names.length > 0) return Array.from(new Set(names)).join(', ');
+    }
+
     const authorVal = getFromInfoMap(['author', 'autor', 'writer', 'roteirista', 'creator', 'criador', 'story']);
     const artistVal = getFromInfoMap(['artist', 'artista', 'illustrator', 'ilustrador', 'art']);
     const parts = [];
-    if (isValidMetaVal(authorVal)) parts.push(authorVal);
-    if (isValidMetaVal(artistVal) && artistVal.toLowerCase() !== (authorVal || '').toLowerCase()) {
+    if (!isSiteOrInvalidAuthor(authorVal)) parts.push(authorVal);
+    if (!isSiteOrInvalidAuthor(artistVal) && artistVal.toLowerCase() !== (authorVal || '').toLowerCase()) {
       parts.push(artistVal);
     }
     if (parts.length > 0) return parts.join(' / ');
 
-    if (primaryLd && primaryLd.author) {
-      if (typeof primaryLd.author === 'string') return cleanText(primaryLd.author);
-      if (Array.isArray(primaryLd.author)) {
-        return primaryLd.author.map((a) => (typeof a === 'string' ? a : a?.name)).filter(Boolean).join(', ');
-      }
-      if (typeof primaryLd.author.name === 'string') return cleanText(primaryLd.author.name);
-    }
-
-    return getMeta(['meta[name="author"]']);
+    const metaAuthor = getMeta(['meta[name="author"]']);
+    return !isSiteOrInvalidAuthor(metaAuthor) ? metaAuthor : '';
   };
 
   const author = extractAuthor();
 
   // 6. Extract Genres
   const extractGenres = () => {
+    for (const ld of jsonLdItems) {
+      const rawGenre = ld?.genre || ld?.keywords;
+      if (!rawGenre) continue;
+      if (Array.isArray(rawGenre)) {
+        const list = rawGenre.map((g) => cleanText(typeof g === 'string' ? g : g?.name)).filter(Boolean);
+        if (list.length > 0) return list.slice(0, 8).join(', ');
+      }
+      if (typeof rawGenre === 'string' && cleanText(rawGenre)) {
+        return rawGenre
+          .split(/[,;|]/)
+          .map((g) => cleanText(g))
+          .filter(Boolean)
+          .slice(0, 8)
+          .join(', ');
+      }
+    }
+
     const set = new Set();
     const addGenreCandidate = (raw) => {
       const txt = cleanText(raw);
@@ -555,10 +731,6 @@
     const infoGenres = getFromInfoMap(['genre', 'genres', 'gênero', 'gêneros', 'genero', 'generos', 'tags']);
     if (infoGenres) return infoGenres;
 
-    if (primaryLd && primaryLd.genre) {
-      if (Array.isArray(primaryLd.genre)) return primaryLd.genre.slice(0, 8).join(', ');
-      if (typeof primaryLd.genre === 'string') return cleanText(primaryLd.genre);
-    }
     return '';
   };
 
@@ -580,10 +752,55 @@
     }
   };
 
+  const pickImgUrl = (img) => {
+    if (!img) return '';
+    const candidates = [
+      img.getAttribute('data-lazy-src'),
+      img.getAttribute('data-src'),
+      img.getAttribute('data-original'),
+      img.getAttribute('data-cfsrc'),
+      img.getAttribute('data-lazy'),
+      img.getAttribute('data-srcset')?.split(',')[0]?.trim().split(/\s+/)[0],
+      img.getAttribute('srcset')?.split(',')[0]?.trim().split(/\s+/)[0],
+      img.currentSrc,
+      img.getAttribute('src')
+    ];
+    for (const raw of candidates) {
+      const resolved = resolveUrl(raw);
+      if (resolved && /^https?:\/\//i.test(resolved) && !isBadCoverUrl(resolved)) {
+        return resolved;
+      }
+    }
+    return '';
+  };
+
   const extractCover = () => {
-    // 1. Prefer explicit cover/poster DOM elements on series pages
+    // 1. JSON-LD image / primaryImageOfPage / thumbnailUrl (first data source)
+    for (const ld of jsonLdItems) {
+      const candidates = [ld?.image, ld?.primaryImageOfPage, ld?.thumbnailUrl].filter(Boolean);
+      for (const cand of candidates) {
+        const list = Array.isArray(cand) ? cand : [cand];
+        for (const item of list) {
+          const resolvedObj = resolveLdRef(item);
+          const ldImg =
+            typeof resolvedObj === 'string'
+              ? resolvedObj
+              : resolvedObj?.url || resolvedObj?.contentUrl || '';
+          const resolved = resolveUrl(ldImg);
+          if (resolved && /^https?:\/\//i.test(resolved) && !isBadCoverUrl(resolved)) {
+            return resolved;
+          }
+        }
+      }
+    }
+
+    // 2. Prefer explicit cover/poster DOM elements on series pages
     const imgSelectors = [
+      '.summary_image a img',
       '.summary_image img',
+      '.tab-summary img',
+      '.manga-info-pic img',
+      '.post-thumb img',
       '.thumb img',
       '.series-thumb img',
       '.manga-cover img',
@@ -593,22 +810,8 @@
     ];
     for (const sel of imgSelectors) {
       const img = document.querySelector(sel);
-      if (img) {
-        const rawSrc = img.getAttribute('data-src') || img.getAttribute('src');
-        const resolved = resolveUrl(rawSrc);
-        if (resolved && /^https?:\/\//i.test(resolved) && !isBadCoverUrl(resolved)) {
-          return resolved;
-        }
-      }
-    }
-
-    // 2. JSON-LD image
-    if (primaryLd && primaryLd.image) {
-      const ldImg = typeof primaryLd.image === 'string' ? primaryLd.image : primaryLd.image?.url;
-      const resolved = resolveUrl(ldImg);
-      if (resolved && /^https?:\/\//i.test(resolved) && !isBadCoverUrl(resolved)) {
-        return resolved;
-      }
+      const picked = pickImgUrl(img);
+      if (picked) return picked;
     }
 
     // 3. Fallback to og:image / twitter:image (filtering out site-wide logos/banners)
@@ -655,6 +858,16 @@
   };
 
   const extractSiteStatus = () => {
+    for (const ld of jsonLdItems) {
+      if (!ld?.creativeWorkStatus) continue;
+      const ldStatus =
+        typeof ld.creativeWorkStatus === 'string'
+          ? ld.creativeWorkStatus
+          : ld.creativeWorkStatus?.name || '';
+      const fromLd = normalizeSiteStatus(ldStatus);
+      if (fromLd) return fromLd;
+    }
+
     const infoStatus = getFromInfoMap([
       'status',
       'situação',
@@ -666,15 +879,6 @@
     ]);
     const fromInfo = normalizeSiteStatus(infoStatus);
     if (fromInfo) return fromInfo;
-
-    if (primaryLd && primaryLd.creativeWorkStatus) {
-      const ldStatus =
-        typeof primaryLd.creativeWorkStatus === 'string'
-          ? primaryLd.creativeWorkStatus
-          : primaryLd.creativeWorkStatus?.name || '';
-      const fromLd = normalizeSiteStatus(ldStatus);
-      if (fromLd) return fromLd;
-    }
 
     const badgeSelectors = [
       '.post-status .summary-content',

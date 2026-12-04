@@ -908,6 +908,7 @@ export interface NotificationsModalProps {
   onClose: () => void;
   notifications: AppNotification[];
   onMarkAllRead: () => void;
+  onClearAll?: () => void;
   onToggleRead: (id: string) => void;
   onDelete: (id: string) => void;
   onOpenUrl?: (url: string) => void;
@@ -919,6 +920,7 @@ export function NotificationsModal({
   onClose,
   notifications,
   onMarkAllRead,
+  onClearAll,
   onToggleRead,
   onDelete,
   onOpenUrl,
@@ -934,21 +936,40 @@ export function NotificationsModal({
       colors={colors}
       headerRight={
         notifications.length > 0 ? (
-          <TouchableOpacity
-            onPress={onMarkAllRead}
-            accessibilityLabel="Marcar todas como lidas"
-            style={[
-              styles.headerActionBtn,
-              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-            ]}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <AppIcon name="check" size={13} color={colors.accent} />
-              <Text style={[styles.headerActionText, { color: colors.accent }]}>
-                Todas lidas
-              </Text>
-            </View>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <TouchableOpacity
+              onPress={onMarkAllRead}
+              accessibilityLabel="Marcar todas como lidas"
+              style={[
+                styles.headerActionBtn,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <AppIcon name="check" size={13} color={colors.accent} />
+                <Text style={[styles.headerActionText, { color: colors.accent }]}>
+                  Marcar como Lidas
+                </Text>
+              </View>
+            </TouchableOpacity>
+            {onClearAll ? (
+              <TouchableOpacity
+                onPress={onClearAll}
+                accessibilityLabel="Apagar todas as notificações"
+                style={[
+                  styles.headerActionBtn,
+                  { backgroundColor: colors.surfaceAlt, borderColor: colors.danger + '66' },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <AppIcon name="trash" size={13} color={colors.danger} />
+                  <Text style={[styles.headerActionText, { color: colors.danger }]}>
+                    Apagar todas
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         ) : null
       }
     >
