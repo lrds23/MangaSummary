@@ -352,7 +352,10 @@ export function ReadingFormModal({
       coverUrl: coverUrl.trim(),
       releaseDay,
       rating,
-      siteRating: Number.isFinite(parsedSiteRating) && parsedSiteRating > 0 ? parsedSiteRating : 0,
+      siteRating:
+        Number.isFinite(parsedSiteRating) && parsedSiteRating > 0
+          ? Math.round(Math.min(10, Math.max(0, parsedSiteRating)) * 10) / 10
+          : 0,
       notes: notes.trim(),
       relatedIds,
     });
@@ -784,8 +787,8 @@ export function ReadingFormModal({
         />
 
         <Text style={[styles.label, { color: colors.textMuted }]}>Avaliação</Text>
-        <View style={styles.starsRow}>
-          {[1, 2, 3, 4, 5].map((star) => {
+        <View style={[styles.starsRow, { flexWrap: 'wrap' }]}>
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((star) => {
             const active = star <= rating;
             return (
               <TouchableOpacity
@@ -796,7 +799,7 @@ export function ReadingFormModal({
               >
                 <AppIcon
                   name={active ? 'star' : 'starOutline'}
-                  size={24}
+                  size={20}
                   color={active ? colors.warning : colors.border}
                 />
               </TouchableOpacity>
@@ -804,7 +807,7 @@ export function ReadingFormModal({
           })}
           {rating > 0 ? (
             <Text style={[styles.helperText, { color: colors.textMuted, marginLeft: 8 }]}>
-              {rating}/5
+              {rating}/10
             </Text>
           ) : null}
         </View>

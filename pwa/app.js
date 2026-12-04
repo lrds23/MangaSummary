@@ -767,7 +767,7 @@
   };
 
   const setRatingPicker = (val) => {
-    currentEditRating = Math.max(0, Math.min(5, Number(val) || 0));
+    currentEditRating = Math.max(0, Math.min(10, Number(val) || 0));
     if (!ratingPicker) return;
     ratingPicker.querySelectorAll('.star-btn').forEach((btn) => {
       const starVal = Number(btn.dataset.value);
@@ -1232,7 +1232,7 @@
       coverUrl: coverUrlInput.value.trim(),
       rating: currentEditRating,
       siteRating: editSiteRatingInput
-        ? Math.max(0, Math.min(5, Math.round((Number(editSiteRatingInput.value) || 0) * 10) / 10))
+        ? Math.max(0, Math.min(10, Math.round((Number(editSiteRatingInput.value) || 0) * 10) / 10))
         : 0,
       notes: notesInput.value.trim(),
       updatedAt: now
@@ -3888,7 +3888,7 @@
           : [],
         coverUrl: String(item.coverUrl || ''),
         rating: Math.max(0, Math.min(5, Number(item.rating) || 0)),
-        siteRating: Math.max(0, Math.min(5, Math.round((Number(item.siteRating) || 0) * 10) / 10)),
+        siteRating: Math.max(0, Math.min(10, Math.round((Number(item.siteRating) || 0) * 10) / 10)),
         notes: String(item.notes || ''),
         isFavorite: Boolean(item.isFavorite),
         relatedIds: Array.isArray(item.relatedIds) ? item.relatedIds : [],

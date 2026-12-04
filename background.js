@@ -1110,7 +1110,7 @@ const fetchAniListMetadata = async (title) => {
     if (media.chapters && Number.isFinite(Number(media.chapters)) && Number(media.chapters) > 0) {
       result.latestChapter = String(media.chapters);
     }
-    result.siteRating = media.averageScore ? Number((media.averageScore / 20).toFixed(1)) : 0;
+    result.siteRating = media.averageScore ? Number((media.averageScore / 10).toFixed(1)) : 0;
   } catch {
     // Ignore AniList API errors
   }
@@ -1307,7 +1307,7 @@ const fetchMangaUpdatesMetadata = async (title) => {
       if (normStatus) result.siteStatus = normStatus;
     }
     if (src.bayesian_rating && Number.isFinite(Number(src.bayesian_rating))) {
-      result.siteRating = Number((Number(src.bayesian_rating) / 2).toFixed(1));
+      result.siteRating = Number(Number(src.bayesian_rating).toFixed(1));
     }
   } catch {
     // Ignore MangaUpdates API errors
@@ -1347,7 +1347,7 @@ const fetchKitsuMetadata = async (title) => {
       if (normStatus) result.siteStatus = normStatus;
     }
     if (attrs.averageRating && Number.isFinite(Number(attrs.averageRating))) {
-      result.siteRating = Number((Number(attrs.averageRating) / 20).toFixed(1));
+      result.siteRating = Number((Number(attrs.averageRating) / 10).toFixed(1));
     }
   } catch {
     // Ignore Kitsu API errors

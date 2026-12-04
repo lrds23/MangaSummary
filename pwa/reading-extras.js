@@ -422,7 +422,7 @@
       const m = json?.data?.Media;
       if (!m) return null;
       const rawScore = Number(m.averageScore || m.meanScore) || 0;
-      const siteRating = rawScore > 0 ? Math.round((rawScore / 20) * 10) / 10 : 0;
+      const siteRating = rawScore > 0 ? Math.round((rawScore / 10) * 10) / 10 : 0;
       return {
         title: m.title?.english || m.title?.romaji || m.title?.native || cleanTitle,
         type: mapAniListType(m),

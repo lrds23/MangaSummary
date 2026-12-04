@@ -1739,7 +1739,7 @@
 
   // Form Population & Reset
   const setRatingUI = (val) => {
-    currentRating = Math.max(0, Math.min(5, Number(val) || 0));
+    currentRating = Math.max(0, Math.min(10, Number(val) || 0));
     starBtns.forEach((btn) => {
       const v = Number(btn.dataset.value);
       btn.classList.toggle('active', v <= currentRating);
@@ -5132,9 +5132,12 @@
   }
 
   // Cover Recovery Modal
+  let coverApiSearchSeq = 0;
+
   const runCoverApiSearch = async (title) => {
     const cleanTitle = String(title || '').trim();
     if (!cleanTitle || !globalThis.ReadingExtras?.fetchCoversByTitle) return;
+    const seq = ++coverApiSearchSeq;
     if (coverRecoveryApiBtn) coverRecoveryApiBtn.disabled = true;
     if (coverRecoveryApiStatus) {
       coverRecoveryApiStatus.textContent = 'Buscando capas nas APIs...';
@@ -5146,6 +5149,7 @@
     }
     try {
       const covers = await globalThis.ReadingExtras.fetchCoversByTitle(cleanTitle);
+      if (seq !== coverApiSearchSeq) return;
       if (!covers.length) {
         if (coverRecoveryApiStatus) {
           coverRecoveryApiStatus.textContent = 'Nenhuma capa encontrada nas APIs para este título.';
@@ -5156,6 +5160,7 @@
         coverRecoveryApiStatus.textContent = `${covers.length} capa(s) encontrada(s) — clique para selecionar:`;
       }
       if (coverRecoveryApiGrid) {
+        coverRecoveryApiGrid.innerHTML = '';
         for (const c of covers) {
           const optBtn = document.createElement('button');
           optBtn.type = 'button';
@@ -5214,6 +5219,7 @@
   };
 
   const closeCoverRecoveryModal = () => {
+    coverApiSearchSeq++;
     if (coverRecoveryModal) coverRecoveryModal.classList.add('hidden');
     activeCoverRecoveryId = null;
     activeCoverRecoveryFormMode = false;

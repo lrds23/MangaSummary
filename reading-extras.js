@@ -456,7 +456,7 @@
         coverUrl: m.coverImage?.large || m.coverImage?.medium || '',
         publisher: 'AniList',
         siteStatus: normalizeSiteStatus(m.status),
-        siteRating: m.averageScore ? Number((m.averageScore / 20).toFixed(1)) : 0,
+        siteRating: m.averageScore ? Number((m.averageScore / 10).toFixed(1)) : 0,
         sourceUrl: m.siteUrl || ''
       };
     } catch {
@@ -594,7 +594,7 @@
           '',
         publisher: 'Kitsu',
         siteStatus: normalizeSiteStatus(attrs.status),
-        siteRating: attrs.averageRating ? Number((Number(attrs.averageRating) / 20).toFixed(1)) : 0,
+        siteRating: attrs.averageRating ? Number((Number(attrs.averageRating) / 10).toFixed(1)) : 0,
         sourceUrl: best.id ? `https://kitsu.io/manga/${best.id}` : ''
       };
     } catch {
@@ -655,58 +655,8 @@
         coverUrl: src.image?.url?.original || src.image?.url?.thumb || '',
         publisher: 'MangaUpdates',
         siteStatus: normalizeSiteStatus(src.status),
-        siteRating: src.bayesian_rating ? Number((Number(src.bayesian_rating) / 2).toFixed(1)) : 0,
+        siteRating: src.bayesian_rating ? Number(Number(src.bayesian_rating).toFixed(1)) : 0,
         sourceUrl: src.url || ''
-      };
-    } catch {
-      return null;
-    }
-  };
-
-  const fetchMetronMetadata = async (cleanTitle) => {
-    try {
-      if (typeof chrome === 'undefined' || !chrome.storage?.local) return null;
-      const stored = await chrome.storage.local.get('metron_creds');
-      const creds = stored?.metron_creds;
-      if (!creds) return null;
-      const headers = { Accept: 'application/json' };
-      if (creds.token) {
-        headers.Authorization = `Bearer ${creds.token}`;
-      } else if (creds.username && creds.password) {
-        headers.Authorization = `Basic ${btoa(`${creds.username}:${creds.password}`)}`;
-      } else {
-        return null;
-      }
-      const res = await fetch(`https://metron.cloud/api/series/?name=${encodeURIComponent(cleanTitle)}`, {
-        headers
-      });
-      if (!res.ok) return null;
-      const json = await res.json();
-      const list = Array.isArray(json?.results) ? json.results : [];
-      if (!list.length) return null;
-      const first = list[0];
-      let coverUrl = first.image || '';
-      if (!coverUrl && first.id) {
-        try {
-          const issRes = await fetch(`https://metron.cloud/api/issue/?series_id=${first.id}`, { headers });
-          if (issRes.ok) {
-            const issJson = await issRes.json();
-            coverUrl = issJson?.results?.[0]?.image || '';
-          }
-        } catch {
-          // Ignore Metron issue cover lookup errors
-        }
-      }
-      return {
-        title: first.name || cleanTitle,
-        type: 'HQ / Comic',
-        author: '',
-        genres: '',
-        coverUrl,
-        publisher: first.publisher?.name || 'Metron',
-        siteStatus: '',
-        siteRating: 0,
-        sourceUrl: first.resource_url || ''
       };
     } catch {
       return null;
@@ -751,9 +701,6 @@
     if (!combined || !combined.coverUrl) {
       combined = mergeMetaResult(combined, await fetchKitsuMetadata(cleanTitle));
     }
-    if (!combined || !combined.coverUrl) {
-      combined = mergeMetaResult(combined, await fetchMetronMetadata(cleanTitle));
-    }
     return combined;
   };
 
@@ -765,8 +712,7 @@
       { source: 'MangaDex', fn: fetchMangaDexMetadata },
       { source: 'MyAnimeList', fn: fetchJikanMetadata },
       { source: 'Kitsu', fn: fetchKitsuMetadata },
-      { source: 'MangaUpdates', fn: fetchMangaUpdatesMetadata },
-      { source: 'Metron', fn: fetchMetronMetadata }
+      { source: 'MangaUpdates', fn: fetchMangaUpdatesMetadata }
     ];
     const settled = await Promise.allSettled(providers.map((p) => p.fn(cleanTitle)));
     const seen = new Set();
