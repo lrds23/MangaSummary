@@ -1,6 +1,6 @@
 {
-  "name": "Leituras HQ — Mangá e HQ Tracker",
-  "short_name": "Leituras HQ",
+  "name": "ChapTrack — Mangá e HQ Tracker",
+  "short_name": "ChapTrack",
   "description": "Sua lista sincronizada de mangás, manhwas, manhuas, webtoons e HQs.",
   "start_url": "./",
   "scope": "./",

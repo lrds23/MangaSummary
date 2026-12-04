@@ -1,7 +1,7 @@
 (() => {
   const STORAGE_KEY = 'readings';
   const NOTIFICATIONS_KEY = 'app_notifications';
-  const EXT_COVER_CACHE = 'leituras-hq-ext-covers-v1';
+  const EXT_COVER_CACHE = 'chaptrack-ext-covers-v1';
 
   // State
   let readings = [];
@@ -225,6 +225,11 @@
   const coverRecoveryRetryBtn = $('coverRecoveryRetryBtn');
   const coverRecoveryUrlInput = $('coverRecoveryUrlInput');
   const coverRecoverySaveBtn = $('coverRecoverySaveBtn');
+  const coverRecoveryApiBtn = $('coverRecoveryApiBtn');
+  const coverRecoveryApiStatus = $('coverRecoveryApiStatus');
+  const coverRecoveryApiGrid = $('coverRecoveryApiGrid');
+  const pickCoverApiBtn = $('pickCoverApiBtn');
+  let activeCoverRecoveryFormMode = false;
   const letterFilterBar = $('letterFilterBar');
   const letterScrollRightBtn = $('letterScrollRightBtn');
   let batchCandidates = [];
@@ -1542,7 +1547,7 @@
     if (!globalThis.AppLogger) return;
     const text = await globalThis.AppLogger.formatLogs();
     const date = new Date().toISOString().slice(0, 10);
-    downloadFile(`leituras-hq-logs-${date}.txt`, text, 'text/plain;charset=utf-8');
+    downloadFile(`chaptrack-logs-${date}.txt`, text, 'text/plain;charset=utf-8');
     showToast('Arquivo de log baixado!');
   });
 
@@ -2268,6 +2273,25 @@
   coverUrlInput.addEventListener('input', () => {
     updateCoverPreview(coverUrlInput.value.trim());
   });
+
+  if (pickCoverApiBtn) {
+    pickCoverApiBtn.addEventListener('click', () => {
+      const title = titleInput.value.trim();
+      if (!title) {
+        showToast('Digite o nome da obra antes de buscar capas.');
+        titleInput.focus();
+        return;
+      }
+      openCoverRecoveryModal(
+        {
+          id: entryIdInput?.value || '',
+          title,
+          coverUrl: coverUrlInput.value.trim()
+        },
+        { formMode: true, autoSearch: true }
+      );
+    });
+  }
 
   if (refreshCoverBtn) {
     refreshCoverBtn.addEventListener('click', async () => {
@@ -4101,7 +4125,7 @@
 
       const downloadLink = document.createElement('a');
       downloadLink.className = 'btn btn-primary btn-sm stats-png-download hidden';
-      downloadLink.download = 'leituras-hq-resumo.png';
+      downloadLink.download = 'chaptrack-resumo.png';
       downloadLink.innerHTML = `${heroIcon('download', 14)} Baixar PNG`;
 
       actionsRow.append(genBtn, downloadLink);
@@ -5108,18 +5132,103 @@
   }
 
   // Cover Recovery Modal
-  const openCoverRecoveryModal = (item) => {
+  const runCoverApiSearch = async (title) => {
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle || !globalThis.ReadingExtras?.fetchCoversByTitle) return;
+    if (coverRecoveryApiBtn) coverRecoveryApiBtn.disabled = true;
+    if (coverRecoveryApiStatus) {
+      coverRecoveryApiStatus.textContent = 'Buscando capas nas APIs...';
+      coverRecoveryApiStatus.classList.remove('hidden');
+    }
+    if (coverRecoveryApiGrid) {
+      coverRecoveryApiGrid.innerHTML = '';
+      coverRecoveryApiGrid.classList.add('hidden');
+    }
+    try {
+      const covers = await globalThis.ReadingExtras.fetchCoversByTitle(cleanTitle);
+      if (!covers.length) {
+        if (coverRecoveryApiStatus) {
+          coverRecoveryApiStatus.textContent = 'Nenhuma capa encontrada nas APIs para este título.';
+        }
+        return;
+      }
+      if (coverRecoveryApiStatus) {
+        coverRecoveryApiStatus.textContent = `${covers.length} capa(s) encontrada(s) — clique para selecionar:`;
+      }
+      if (coverRecoveryApiGrid) {
+        for (const c of covers) {
+          const optBtn = document.createElement('button');
+          optBtn.type = 'button';
+          optBtn.className = 'cover-api-option';
+          optBtn.title = `${c.source}: ${c.title || cleanTitle}`;
+          const imgEl = document.createElement('img');
+          imgEl.src = c.coverUrl;
+          imgEl.alt = c.source;
+          imgEl.referrerPolicy = 'no-referrer';
+          const badge = document.createElement('span');
+          badge.className = 'cover-api-source';
+          badge.textContent = c.source;
+          optBtn.appendChild(imgEl);
+          optBtn.appendChild(badge);
+          optBtn.addEventListener('click', () => {
+            coverRecoveryApiGrid
+              .querySelectorAll('.cover-api-option.selected')
+              .forEach((el) => el.classList.remove('selected'));
+            optBtn.classList.add('selected');
+            if (coverRecoveryUrlInput) coverRecoveryUrlInput.value = c.coverUrl;
+          });
+          coverRecoveryApiGrid.appendChild(optBtn);
+        }
+        coverRecoveryApiGrid.classList.remove('hidden');
+      }
+    } catch {
+      if (coverRecoveryApiStatus) {
+        coverRecoveryApiStatus.textContent = 'Erro ao consultar as APIs de capas.';
+      }
+    } finally {
+      if (coverRecoveryApiBtn) coverRecoveryApiBtn.disabled = false;
+    }
+  };
+
+  const openCoverRecoveryModal = (item, options = {}) => {
     if (!coverRecoveryModal || !item) return;
-    activeCoverRecoveryId = item.id;
+    activeCoverRecoveryFormMode = Boolean(options.formMode);
+    activeCoverRecoveryId = activeCoverRecoveryFormMode ? null : item.id;
     if (coverRecoveryTitle) coverRecoveryTitle.textContent = item.title || 'Obra sem título';
     if (coverRecoveryUrlInput) coverRecoveryUrlInput.value = item.coverUrl || '';
+    if (coverRecoveryRetryBtn) {
+      coverRecoveryRetryBtn.classList.toggle('hidden', activeCoverRecoveryFormMode);
+    }
+    if (coverRecoveryApiGrid) {
+      coverRecoveryApiGrid.innerHTML = '';
+      coverRecoveryApiGrid.classList.add('hidden');
+    }
+    if (coverRecoveryApiStatus) {
+      coverRecoveryApiStatus.textContent = '';
+      coverRecoveryApiStatus.classList.add('hidden');
+    }
     coverRecoveryModal.classList.remove('hidden');
+    if (options.autoSearch && item.title) {
+      runCoverApiSearch(item.title);
+    }
   };
 
   const closeCoverRecoveryModal = () => {
     if (coverRecoveryModal) coverRecoveryModal.classList.add('hidden');
     activeCoverRecoveryId = null;
+    activeCoverRecoveryFormMode = false;
   };
+
+  if (coverRecoveryApiBtn) {
+    coverRecoveryApiBtn.addEventListener('click', () => {
+      const title = coverRecoveryTitle ? coverRecoveryTitle.textContent.trim() : '';
+      if (title && title !== 'Obra sem título') {
+        runCoverApiSearch(title);
+      } else {
+        showToast('Título da obra não informado.');
+      }
+    });
+  }
 
   if (closeCoverRecoveryModalBtn) {
     closeCoverRecoveryModalBtn.addEventListener('click', closeCoverRecoveryModal);
@@ -5147,14 +5256,23 @@
   }
   if (coverRecoverySaveBtn) {
     coverRecoverySaveBtn.addEventListener('click', async () => {
-      const item = readings.find((r) => r.id === activeCoverRecoveryId);
-      if (!item) {
-        closeCoverRecoveryModal();
-        return;
-      }
       const newUrl = coverRecoveryUrlInput ? coverRecoveryUrlInput.value.trim() : '';
       if (!newUrl || !/^https?:\/\//i.test(newUrl)) {
         showToast('Informe uma URL de imagem válida (http/https).');
+        return;
+      }
+      if (activeCoverRecoveryFormMode) {
+        if (coverUrlInput) {
+          coverUrlInput.value = newUrl;
+          updateCoverPreview(newUrl);
+        }
+        closeCoverRecoveryModal();
+        showToast('Capa selecionada no formulário!');
+        return;
+      }
+      const item = readings.find((r) => r.id === activeCoverRecoveryId);
+      if (!item) {
+        closeCoverRecoveryModal();
         return;
       }
       if (item.coverUrl) {
@@ -5604,7 +5722,7 @@
       return;
     }
     const date = new Date().toISOString().slice(0, 10);
-    downloadFile(`leituras-hq-${date}.json`, JSON.stringify(readings, null, 2), 'application/json');
+    downloadFile(`chaptrack-${date}.json`, JSON.stringify(readings, null, 2), 'application/json');
     showToast('JSON exportado!');
   });
 
@@ -5620,7 +5738,7 @@
     );
     const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\r\n');
     const date = new Date().toISOString().slice(0, 10);
-    downloadFile(`leituras-hq-${date}.csv`, csv, 'text/csv;charset=utf-8');
+    downloadFile(`chaptrack-${date}.csv`, csv, 'text/csv;charset=utf-8');
     showToast('CSV exportado!');
   });
 
@@ -5636,7 +5754,7 @@
       }
       const md = globalThis.ReadingExtras.generateMarkdownExport(readings);
       const date = new Date().toISOString().slice(0, 10);
-      downloadFile(`leituras-hq-${date}.md`, md, 'text/markdown;charset=utf-8');
+      downloadFile(`chaptrack-${date}.md`, md, 'text/markdown;charset=utf-8');
       showToast('Markdown exportado!');
     });
   }

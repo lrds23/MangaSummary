@@ -1253,6 +1253,108 @@ const fetchJikanMetadata = async (title) => {
   return result;
 };
 
+const fetchMangaUpdatesMetadata = async (title) => {
+  const result = {
+    type: '',
+    author: '',
+    genres: '',
+    coverUrl: '',
+    siteStatus: '',
+    siteRating: 0
+  };
+  if (!title) return result;
+  try {
+    const res = await fetchWithTimeout(
+      'https://api.mangaupdates.com/v1/series/search',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ search: title, perpage: 3 })
+      },
+      6000
+    );
+    if (!res.ok) return result;
+    const json = await res.json();
+    const list = Array.isArray(json?.results) ? json.results : [];
+    if (!list.length) return result;
+    const rec = list[0]?.record || {};
+    let src = rec;
+    if (rec.series_id) {
+      try {
+        const dRes = await fetchWithTimeout(
+          `https://api.mangaupdates.com/v1/series/${rec.series_id}`,
+          { headers: { Accept: 'application/json' } },
+          5000
+        );
+        if (dRes.ok) src = await dRes.json();
+      } catch {
+        // Ignore detail fetch errors
+      }
+    }
+    const authors = Array.isArray(src.authors) ? src.authors.map((a) => a?.name).filter(Boolean) : [];
+    if (authors.length) result.author = Array.from(new Set(authors)).slice(0, 3).join(', ');
+    const genres = Array.isArray(src.genres)
+      ? src.genres.map((g) => g?.genre).filter(Boolean).slice(0, 8)
+      : [];
+    if (genres.length) result.genres = genres.join(', ');
+    result.coverUrl = src.image?.url?.original || src.image?.url?.thumb || '';
+    const rawType = String(src.type || '').toLowerCase();
+    if (rawType.includes('manhwa')) result.type = 'Manhwa';
+    else if (rawType.includes('manhua')) result.type = 'Manhua';
+    else if (rawType.includes('novel')) result.type = 'Novel';
+    if (src.status) {
+      const normStatus = normalizeSiteStatus(src.status);
+      if (normStatus) result.siteStatus = normStatus;
+    }
+    if (src.bayesian_rating && Number.isFinite(Number(src.bayesian_rating))) {
+      result.siteRating = Number((Number(src.bayesian_rating) / 2).toFixed(1));
+    }
+  } catch {
+    // Ignore MangaUpdates API errors
+  }
+  return result;
+};
+
+const fetchKitsuMetadata = async (title) => {
+  const result = {
+    type: '',
+    coverUrl: '',
+    siteStatus: '',
+    siteRating: 0
+  };
+  if (!title) return result;
+  try {
+    const res = await fetchWithTimeout(
+      `https://kitsu.io/api/edge/manga?filter[text]=${encodeURIComponent(title)}&page[limit]=3`,
+      { headers: { Accept: 'application/vnd.api+json' } },
+      6000
+    );
+    if (!res.ok) return result;
+    const json = await res.json();
+    const attrs = json?.data?.[0]?.attributes;
+    if (!attrs) return result;
+    result.coverUrl =
+      attrs.posterImage?.large ||
+      attrs.posterImage?.medium ||
+      attrs.posterImage?.original ||
+      '';
+    const subtype = String(attrs.subtype || '').toLowerCase();
+    if (subtype === 'manhwa') result.type = 'Manhwa';
+    else if (subtype === 'manhua') result.type = 'Manhua';
+    else if (subtype === 'novel') result.type = 'Novel';
+    if (attrs.status) {
+      const normStatus = normalizeSiteStatus(attrs.status);
+      if (normStatus) result.siteStatus = normStatus;
+    }
+    if (attrs.averageRating && Number.isFinite(Number(attrs.averageRating))) {
+      result.siteRating = Number((Number(attrs.averageRating) / 20).toFixed(1));
+    }
+  } catch {
+    // Ignore Kitsu API errors
+  }
+  return result;
+};
+
 const mergeMetaFields = (target, source) => {
   if (!source) return target;
   if (!target.title && source.title) target.title = source.title;
@@ -1369,6 +1471,22 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
       if (afterMdMissing) {
         const jikanMeta = await fetchJikanMetadata(searchTitle);
         meta = mergeMetaFields(meta, jikanMeta);
+      }
+
+      const afterJikanMissing =
+        (!item.coverUrl && !meta.coverUrl) ||
+        (currentAuthorInvalid && !meta.author) ||
+        (!item.genres && !meta.genres) ||
+        (!item.siteStatus && !meta.siteStatus);
+
+      if (afterJikanMissing) {
+        const muMeta = await fetchMangaUpdatesMetadata(searchTitle);
+        meta = mergeMetaFields(meta, muMeta);
+      }
+
+      if (!item.coverUrl && !meta.coverUrl) {
+        const kitsuMeta = await fetchKitsuMetadata(searchTitle);
+        meta = mergeMetaFields(meta, kitsuMeta);
       }
     }
 
@@ -2192,7 +2310,7 @@ const checkNewChapters = async (forceNotify = false) => {
     chrome.notifications.create(`no-new-chapters-${Date.now()}`, {
       type: 'basic',
       iconUrl: 'icons/icon128.png',
-      title: 'Leituras HQ',
+      title: 'ChapTrack',
       message: 'Nenhum capítulo novo encontrado no momento.'
     });
   }
@@ -2270,7 +2388,7 @@ const showFeedbackOnTab = async (tabId, message, isError = false) => {
     chrome.notifications.create(`ctx-feedback-${Date.now()}`, {
       type: 'basic',
       iconUrl: 'icons/icon128.png',
-      title: 'Leituras HQ',
+      title: 'ChapTrack',
       message
     });
   }
@@ -2401,18 +2519,18 @@ const ensureContextMenus = () => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: CTX_SAVE_PAGE_ID,
-      title: 'Salvar / Atualizar página no Leituras HQ',
+      title: 'Salvar / Atualizar página no ChapTrack',
       contexts: ['page', 'selection']
     });
     chrome.contextMenus.create({
       id: CTX_SAVE_LINK_ID,
-      title: 'Salvar / Atualizar link no Leituras HQ',
+      title: 'Salvar / Atualizar link no ChapTrack',
       contexts: ['link']
     });
   });
 };
 
-const EXT_COVER_CACHE = 'leituras-hq-ext-covers-v1';
+const EXT_COVER_CACHE = 'chaptrack-ext-covers-v1';
 
 const prewarmExtensionCovers = async () => {
   if (typeof caches === 'undefined') return;

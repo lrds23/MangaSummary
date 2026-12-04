@@ -20,7 +20,7 @@ Siga estes passos (leva cerca de 5 minutos, 100% gratuito):
    - Ative o Google e cole o **Client ID** e o **Client Secret**.
    - Vá em **Authentication** -> **URL Configuration** -> **Redirect URLs** e adicione:
      - A URL de redirect da extensão (aparece na janela de **Configurações** dentro da extensão, no formato `https://<ID-DA-EXTENSAO>.chromiumapp.org/`).
-     - A URL onde você hospedar a pasta `pwa/` (ex: `https://seu-usuario.github.io/leituras-hq/` ou `http://localhost:8080/` para testes locais).
+     - A URL onde você hospedar a pasta `pwa/` (ex: `https://seu-usuario.github.io/chaptrack/` ou `http://localhost:8080/` para testes locais).
 
 ## 3. Conectar a Extensão e o PWA
 1. No Supabase, vá em **Project Settings** -> **API** e copie:

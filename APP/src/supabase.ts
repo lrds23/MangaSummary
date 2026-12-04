@@ -345,7 +345,7 @@ export function getOAuthRedirectUri(): string {
     return window.location.origin + window.location.pathname;
   }
 
-  // Inside Expo Go, custom schemes (leiturashq://) are not registered by Android/iOS;
+  // Inside Expo Go, custom schemes (chaptrack://) are not registered by Android/iOS;
   // we must use the exp://<hostUri>/--/auth URL so Expo Go intercepts the OAuth callback.
   const c = Constants as unknown as {
     executionEnvironment?: string;
@@ -377,7 +377,7 @@ export function getOAuthRedirectUri(): string {
   if (expoUrl && /^exp:\/\//i.test(expoUrl)) {
     return expoUrl;
   }
-  return AuthSession.makeRedirectUri({ scheme: 'leiturashq', path: 'auth' });
+  return AuthSession.makeRedirectUri({ scheme: 'chaptrack', path: 'auth' });
 }
 
 let authInProgress = false;

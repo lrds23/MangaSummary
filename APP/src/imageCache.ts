@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image, Platform } from 'react-native';
 
 const STRATEGY_CACHE_KEY = 'app_cover_strategy_cache_v1';
-const WEB_CACHE_NAME = 'leituras-hq-covers-v1';
+const WEB_CACHE_NAME = 'chaptrack-covers-v1';
 const MAX_CACHED_STRATEGIES = 500;
 
 export type CoverStrategy = 'direct' | 'referer' | 'pcProxy' | 'wsrv';

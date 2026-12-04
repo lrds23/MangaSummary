@@ -1781,7 +1781,7 @@ export default function App() {
         <View style={styles.brandRow}>
           <Image source={require('./assets/icon.png')} style={styles.sidebarBrandIcon} />
           <View style={styles.brandCol}>
-            <Text style={[styles.brandTitle, { color: colors.text }]}>Leituras HQ</Text>
+            <Text style={[styles.brandTitle, { color: colors.text }]}>ChapTrack</Text>
             <Text style={[styles.brandSub, { color: colors.textMuted }]}>
               {readings.length} {readings.length === 1 ? 'obra' : 'obras'}
             </Text>
@@ -2864,7 +2864,7 @@ export default function App() {
             <View style={styles.brandRow}>
               <Image source={require('./assets/icon.png')} style={styles.brandIcon} />
               <View style={styles.brandCol}>
-                <Text style={[styles.brandTitle, { color: colors.text }]}>Leituras HQ</Text>
+                <Text style={[styles.brandTitle, { color: colors.text }]}>ChapTrack</Text>
                 <Text style={[styles.brandSub, { color: colors.textMuted }]}>
                   {readings.length} {readings.length === 1 ? 'obra' : 'obras'}
                 </Text>

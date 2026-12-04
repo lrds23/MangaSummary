@@ -556,6 +556,163 @@
     }
   };
 
+  const fetchKitsuMetadata = async (cleanTitle) => {
+    try {
+      const url = `https://kitsu.io/api/edge/manga?filter[text]=${encodeURIComponent(cleanTitle)}&page[limit]=3`;
+      const res = await fetch(url, { headers: { Accept: 'application/vnd.api+json' } });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const list = Array.isArray(json?.data) ? json.data : [];
+      if (!list.length) return null;
+
+      const targetNorm = normForDup(cleanTitle);
+      const best =
+        list.find((item) => {
+          const attrs = item?.attributes || {};
+          const candidates = [
+            attrs.canonicalTitle,
+            ...Object.values(attrs.titles || {}),
+            ...(attrs.abbreviatedTitles || [])
+          ].filter(Boolean);
+          return candidates.some((t) => normForDup(t) === targetNorm);
+        }) || list[0];
+
+      const attrs = best.attributes || {};
+      const subtype = String(attrs.subtype || '').toLowerCase();
+      const mappedType =
+        subtype === 'manhwa' ? 'Manhwa' : subtype === 'manhua' ? 'Manhua' : subtype === 'novel' ? 'Novel' : 'Mangá';
+      return {
+        title: attrs.canonicalTitle || attrs.titles?.en || cleanTitle,
+        type: mappedType,
+        author: '',
+        genres: '',
+        coverUrl:
+          attrs.posterImage?.large ||
+          attrs.posterImage?.medium ||
+          attrs.posterImage?.original ||
+          attrs.posterImage?.small ||
+          '',
+        publisher: 'Kitsu',
+        siteStatus: normalizeSiteStatus(attrs.status),
+        siteRating: attrs.averageRating ? Number((Number(attrs.averageRating) / 20).toFixed(1)) : 0,
+        sourceUrl: best.id ? `https://kitsu.io/manga/${best.id}` : ''
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const fetchMangaUpdatesMetadata = async (cleanTitle) => {
+    try {
+      const res = await fetch('https://api.mangaupdates.com/v1/series/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ search: cleanTitle, perpage: 3 })
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const list = Array.isArray(json?.results) ? json.results : [];
+      if (!list.length) return null;
+
+      const targetNorm = normForDup(cleanTitle);
+      const hit =
+        list.find((r) => normForDup(r?.record?.title || r?.hit_title || '') === targetNorm) || list[0];
+      const rec = hit?.record || {};
+      const seriesId = rec.series_id;
+
+      let detail = null;
+      if (seriesId) {
+        try {
+          const dRes = await fetch(`https://api.mangaupdates.com/v1/series/${seriesId}`, {
+            headers: { Accept: 'application/json' }
+          });
+          if (dRes.ok) detail = await dRes.json();
+        } catch {
+          // Ignore detail fetch errors
+        }
+      }
+
+      const src = detail || rec;
+      const authors = Array.isArray(src.authors) ? src.authors.map((a) => a?.name).filter(Boolean) : [];
+      const genres = Array.isArray(src.genres)
+        ? src.genres.map((g) => g?.genre).filter(Boolean).slice(0, 8).join(', ')
+        : '';
+      const rawType = String(src.type || '').toLowerCase();
+      const mappedType =
+        rawType.includes('manhwa')
+          ? 'Manhwa'
+          : rawType.includes('manhua')
+          ? 'Manhua'
+          : rawType.includes('novel')
+          ? 'Novel'
+          : 'Mangá';
+
+      return {
+        title: src.title || cleanTitle,
+        type: mappedType,
+        author: Array.from(new Set(authors)).slice(0, 3).join(', '),
+        genres,
+        coverUrl: src.image?.url?.original || src.image?.url?.thumb || '',
+        publisher: 'MangaUpdates',
+        siteStatus: normalizeSiteStatus(src.status),
+        siteRating: src.bayesian_rating ? Number((Number(src.bayesian_rating) / 2).toFixed(1)) : 0,
+        sourceUrl: src.url || ''
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const fetchMetronMetadata = async (cleanTitle) => {
+    try {
+      if (typeof chrome === 'undefined' || !chrome.storage?.local) return null;
+      const stored = await chrome.storage.local.get('metron_creds');
+      const creds = stored?.metron_creds;
+      if (!creds) return null;
+      const headers = { Accept: 'application/json' };
+      if (creds.token) {
+        headers.Authorization = `Bearer ${creds.token}`;
+      } else if (creds.username && creds.password) {
+        headers.Authorization = `Basic ${btoa(`${creds.username}:${creds.password}`)}`;
+      } else {
+        return null;
+      }
+      const res = await fetch(`https://metron.cloud/api/series/?name=${encodeURIComponent(cleanTitle)}`, {
+        headers
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const list = Array.isArray(json?.results) ? json.results : [];
+      if (!list.length) return null;
+      const first = list[0];
+      let coverUrl = first.image || '';
+      if (!coverUrl && first.id) {
+        try {
+          const issRes = await fetch(`https://metron.cloud/api/issue/?series_id=${first.id}`, { headers });
+          if (issRes.ok) {
+            const issJson = await issRes.json();
+            coverUrl = issJson?.results?.[0]?.image || '';
+          }
+        } catch {
+          // Ignore Metron issue cover lookup errors
+        }
+      }
+      return {
+        title: first.name || cleanTitle,
+        type: 'HQ / Comic',
+        author: '',
+        genres: '',
+        coverUrl,
+        publisher: first.publisher?.name || 'Metron',
+        siteStatus: '',
+        siteRating: 0,
+        sourceUrl: first.resource_url || ''
+      };
+    } catch {
+      return null;
+    }
+  };
+
   const mergeMetaResult = (base, extra) => {
     if (!base) return extra;
     if (!extra) return base;
@@ -586,10 +743,46 @@
       combined = mergeMetaResult(combined, secondary);
     }
     if (!combined || !combined.author || !combined.coverUrl || !combined.genres) {
-      const jikan = await fetchJikanMetadata(cleanTitle);
-      combined = mergeMetaResult(combined, jikan);
+      combined = mergeMetaResult(combined, await fetchJikanMetadata(cleanTitle));
+    }
+    if (!combined || !combined.author || !combined.coverUrl || !combined.genres) {
+      combined = mergeMetaResult(combined, await fetchMangaUpdatesMetadata(cleanTitle));
+    }
+    if (!combined || !combined.coverUrl) {
+      combined = mergeMetaResult(combined, await fetchKitsuMetadata(cleanTitle));
+    }
+    if (!combined || !combined.coverUrl) {
+      combined = mergeMetaResult(combined, await fetchMetronMetadata(cleanTitle));
     }
     return combined;
+  };
+
+  const fetchCoversByTitle = async (title) => {
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) return [];
+    const providers = [
+      { source: 'AniList', fn: fetchAniListMetadata },
+      { source: 'MangaDex', fn: fetchMangaDexMetadata },
+      { source: 'MyAnimeList', fn: fetchJikanMetadata },
+      { source: 'Kitsu', fn: fetchKitsuMetadata },
+      { source: 'MangaUpdates', fn: fetchMangaUpdatesMetadata },
+      { source: 'Metron', fn: fetchMetronMetadata }
+    ];
+    const settled = await Promise.allSettled(providers.map((p) => p.fn(cleanTitle)));
+    const seen = new Set();
+    const covers = [];
+    settled.forEach((res, idx) => {
+      if (res.status !== 'fulfilled' || !res.value?.coverUrl) return;
+      const url = String(res.value.coverUrl).trim();
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      covers.push({
+        source: providers[idx].source,
+        title: res.value.title || cleanTitle,
+        coverUrl: url
+      });
+    });
+    return covers;
   };
 
   const checkMangaDexChapter = async (reading) => {
@@ -1254,7 +1447,7 @@
     // Header
     ctx.fillStyle = palette.title;
     ctx.font = '700 28px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.fillText('Leituras HQ — Resumo da Biblioteca', 48, 56);
+    ctx.fillText('ChapTrack — Resumo da Biblioteca', 48, 56);
 
     ctx.fillStyle = palette.subtitle;
     ctx.font = '500 15px system-ui, -apple-system, Segoe UI, sans-serif';
@@ -1440,7 +1633,7 @@
     ctx.font = '500 14px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillText(`Atualizado em ${dateStr}`, 48, 566);
 
-    const brand = 'leituras-hq';
+    const brand = 'chaptrack';
     const bw = ctx.measureText(brand).width;
     ctx.fillStyle = palette.brandText;
     ctx.font = '600 14px system-ui, -apple-system, Segoe UI, sans-serif';
@@ -1460,6 +1653,7 @@
     fetchAniListMangaList,
     mergeImportedReading,
     fetchMetadataByTitle,
+    fetchCoversByTitle,
     checkMangaDexChapter,
     getAutoBackups,
     saveAutoBackup,

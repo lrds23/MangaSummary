@@ -129,7 +129,7 @@ function startStaticServer() {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(`<!doctype html>
 <html lang="pt-BR">
-<head><meta charset="utf-8"><title>Login Leituras HQ</title></head>
+<head><meta charset="utf-8"><title>Login ChapTrack</title></head>
 <body style="font-family:sans-serif;background:#0f1117;color:#eef1f7;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
   <div style="text-align:center;max-width:360px;padding:24px;background:#181b24;border:1px solid #2e3446;border-radius:12px">
     <h2 style="margin-top:0">Concluindo login...</h2>
@@ -145,7 +145,7 @@ function startStaticServer() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ hash, query })
         });
-        document.getElementById('msg').textContent = 'Login concluído! Você já pode voltar para o app Leituras HQ e fechar esta aba.';
+        document.getElementById('msg').textContent = 'Login concluído! Você já pode voltar para o app ChapTrack e fechar esta aba.';
         setTimeout(() => window.close(), 1200);
       } catch (err) {
         document.getElementById('msg').textContent = 'Erro ao enviar sessão: ' + err.message;
@@ -336,7 +336,7 @@ async function main() {
 
   const { srv, port } = await startStaticServer();
   const appUrl = `http://127.0.0.1:${port}/`;
-  console.log(`Leituras HQ Desktop rodando em ${appUrl}`);
+  console.log(`ChapTrack Desktop rodando em ${appUrl}`);
 
   const browserExe = findDesktopBrowserApp();
   if (browserExe) {

@@ -1,18 +1,18 @@
 {
   "expo": {
-    "name": "Leituras HQ",
-    "slug": "leituras-hq",
-    "scheme": "leiturashq",
+    "name": "ChapTrack",
+    "slug": "chaptrack",
+    "scheme": "chaptrack",
     "version": "1.6.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.leiturashq.app"
+      "bundleIdentifier": "com.chaptrack.app"
     },
     "android": {
-      "package": "com.leiturashq.app",
+      "package": "com.chaptrack.app",
       "adaptiveIcon": {
         "backgroundColor": "#0f1117",
         "foregroundImage": "./assets/android-icon-foreground.png",

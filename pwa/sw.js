@@ -1,5 +1,5 @@
-const CACHE_NAME = 'leituras-hq-pwa-v60';
-const IMAGE_CACHE_NAME = 'leituras-hq-pwa-images-v1';
+const CACHE_NAME = 'chaptrack-pwa-v61';
+const IMAGE_CACHE_NAME = 'chaptrack-pwa-images-v1';
 const ASSETS = [
   './',
   './index.html',

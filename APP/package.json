@@ -1,5 +1,5 @@
 {
-  "name": "leituras-hq-app",
+  "name": "chaptrack-app",
   "version": "1.6.0",
   "main": "index.ts",
   "scripts": {

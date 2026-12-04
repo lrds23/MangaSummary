@@ -1,4 +1,4 @@
-# Leituras HQ — Manga Summary
+# ChapTrack — Manga Summary
 
 Extensão para navegadores Chromium (**Chrome, Edge, Brave, Opera** e navegadores mobile compatíveis como **Kiwi / Lemur / Edge Android**) + **Web App / PWA** para salvar, organizar e sincronizar suas leituras de **mangás, manhwas, manhuas, webtoons, novels e HQs**.
 

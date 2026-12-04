@@ -1,4 +1,4 @@
-# Leituras HQ — App Mobile & PC
+# ChapTrack — App Mobile & PC
 
 Aplicativo multiplataforma (Android, iOS e Desktop PC) construído em **React Native + Expo + Electron**, conectado ao mesmo projeto **Supabase** e ao mesmo **Login Google** da Extensão e do PWA.
 
@@ -36,5 +36,5 @@ Para o Login Google funcionar em todas as plataformas, adicione estas **Redirect
 - `http://127.0.0.1:48723/` *(App Desktop PC — janela app)*
 - `http://127.0.0.1:48723/auth/callback` *(App Desktop PC — Electron)*
 - `http://localhost:8081` *(Modo Web local)*
-- `leiturashq://*` *(App Mobile nativo)*
+- `chaptrack://*` *(App Mobile nativo)*
 - Opcional (Expo Go): a URL `exp://...` exibida no terminal do `npm run mobile`.

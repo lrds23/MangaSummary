@@ -1125,7 +1125,7 @@
     // Header
     ctx.fillStyle = palette.title;
     ctx.font = '700 28px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.fillText('Leituras HQ — Resumo da Biblioteca', 48, 56);
+    ctx.fillText('ChapTrack — Resumo da Biblioteca', 48, 56);
 
     ctx.fillStyle = palette.subtitle;
     ctx.font = '500 15px system-ui, -apple-system, Segoe UI, sans-serif';
@@ -1311,7 +1311,7 @@
     ctx.font = '500 14px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillText(`Atualizado em ${dateStr}`, 48, 566);
 
-    const brand = 'leituras-hq';
+    const brand = 'chaptrack';
     const bw = ctx.measureText(brand).width;
     ctx.fillStyle = palette.brandText;
     ctx.font = '600 14px system-ui, -apple-system, Segoe UI, sans-serif';

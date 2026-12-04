@@ -464,7 +464,7 @@
 
   // Cover Cache & Strategy Helpers
   const COVER_STRATEGY_KEY = 'pwa_cover_strategy_v1';
-  const IMAGE_CACHE_NAME = 'leituras-hq-pwa-images-v1';
+  const IMAGE_CACHE_NAME = 'chaptrack-pwa-images-v1';
   const coverRetryNonces = new Map();
 
   const normalizeCoverUrl = (rawUrl) => {
@@ -1935,7 +1935,7 @@
 
       const downloadLink = document.createElement('a');
       downloadLink.className = 'btn btn-primary btn-sm summary-card-download';
-      downloadLink.download = 'leituras-hq-resumo.png';
+      downloadLink.download = 'chaptrack-resumo.png';
       downloadLink.innerHTML = `${heroIcon('download', 14)} Baixar PNG`;
 
       genBtn.addEventListener('click', () => {
@@ -3825,7 +3825,7 @@
   exportJsonBtn.addEventListener('click', () => {
     if (!readings.length) return showToast('Lista vazia.');
     const date = new Date().toISOString().slice(0, 10);
-    downloadFile(`leituras-hq-${date}.json`, JSON.stringify(readings, null, 2), 'application/json');
+    downloadFile(`chaptrack-${date}.json`, JSON.stringify(readings, null, 2), 'application/json');
     showToast('JSON exportado!');
   });
 
@@ -3838,7 +3838,7 @@
     );
     const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\r\n');
     const date = new Date().toISOString().slice(0, 10);
-    downloadFile(`leituras-hq-${date}.csv`, csv, 'text/csv;charset=utf-8');
+    downloadFile(`chaptrack-${date}.csv`, csv, 'text/csv;charset=utf-8');
     showToast('CSV exportado!');
   });
 
@@ -3848,7 +3848,7 @@
       if (!globalThis.ReadingExtras?.generateMarkdownExport) return;
       const md = globalThis.ReadingExtras.generateMarkdownExport(readings);
       const date = new Date().toISOString().slice(0, 10);
-      downloadFile(`leituras-hq-${date}.md`, md, 'text/markdown;charset=utf-8');
+      downloadFile(`chaptrack-${date}.md`, md, 'text/markdown;charset=utf-8');
       showToast('Markdown exportado!');
     });
   }
@@ -4559,7 +4559,7 @@
     downloadLogsBtn.addEventListener('click', async () => {
       if (!globalThis.AppLogger?.formatLogs) return;
       const text = await globalThis.AppLogger.formatLogs();
-      downloadFile('leituras-hq-logs.txt', text, 'text/plain;charset=utf-8');
+      downloadFile('chaptrack-logs.txt', text, 'text/plain;charset=utf-8');
       showToast('Logs baixados!');
     });
   }

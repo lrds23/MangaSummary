@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Concluindo Login — Leituras HQ</title>
+  <title>Concluindo Login — ChapTrack</title>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -42,14 +42,14 @@
 </head>
 <body>
   <div class="card">
-    <h1>Leituras HQ</h1>
+    <h1>ChapTrack</h1>
     <p id="status">Redirecionando de volta para o aplicativo...</p>
-    <a id="openAppBtn" class="btn" href="#">Abrir Leituras HQ</a>
+    <a id="openAppBtn" class="btn" href="#">Abrir ChapTrack</a>
   </div>
   <script>
     (function () {
       var params = new URLSearchParams(window.location.search);
-      var target = params.get('target') || 'leiturashq://auth';
+      var target = params.get('target') || 'chaptrack://auth';
       var hash = window.location.hash || '';
       var statusEl = document.getElementById('status');
       var btnEl = document.getElementById('openAppBtn');
