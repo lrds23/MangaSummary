@@ -5,6 +5,8 @@ import * as AuthSession from 'expo-auth-session';
 import Constants from 'expo-constants';
 import * as ExpoLinking from 'expo-linking';
 import { addAppLog } from './logger';
+import { mergeAltTitles, normalizeAltTitles } from './helpers';
+import type { AltTitle } from './types';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -68,6 +70,7 @@ export interface ReadingItem {
   siteRating?: number;
   releaseDay?: string | number;
   altUrls?: string[];
+  altTitles?: AltTitle[];
   isFavorite?: boolean;
   history?: ReadingHistoryEntry[];
   relatedIds?: string[];
@@ -97,6 +100,7 @@ export interface ReadingDbRow {
   site_rating: number;
   release_day: string;
   alt_urls: string[];
+  alt_titles: AltTitle[];
   is_favorite: boolean;
   history: ReadingHistoryEntry[];
   related_ids: string[];
@@ -624,6 +628,7 @@ export function toDbRow(item: ReadingItem, userId: string): ReadingDbRow {
     release_day:
       item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '',
     alt_urls: Array.isArray(item.altUrls) ? item.altUrls : [],
+    alt_titles: normalizeAltTitles(item.altTitles),
     is_favorite: Boolean(item.isFavorite),
     history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
     related_ids: Array.isArray(item.relatedIds) ? item.relatedIds : [],
@@ -655,6 +660,7 @@ export function fromDbRow(row: ReadingDbRow): ReadingItem {
     releaseDay:
       row.release_day !== undefined && row.release_day !== null ? String(row.release_day) : '',
     altUrls: Array.isArray(row.alt_urls) ? row.alt_urls : [],
+    altTitles: normalizeAltTitles(row.alt_titles),
     isFavorite: Boolean(row.is_favorite),
     history: Array.isArray(row.history) ? row.history : [],
     relatedIds: Array.isArray(row.related_ids) ? row.related_ids : [],
@@ -761,8 +767,11 @@ function mergeLatestChapter(
     }
   }
 
+  const mergedAltTitles = mergeAltTitles(winnerItem.altTitles, otherItem.altTitles);
+
   return {
     ...winnerItem,
+    altTitles: mergedAltTitles,
     latestChapter,
     latestChapterUrl,
   };
@@ -834,7 +843,13 @@ export async function syncReadings(localReadings: ReadingItem[]): Promise<SyncRe
       mergedMap.set(localItem.id, mergedItem);
       toPush.push(mergedItem);
     } else {
-      mergedMap.set(localItem.id, mergeLatestChapter(remoteItem, localItem, remoteItem));
+      const mergedItem = mergeLatestChapter(remoteItem, localItem, remoteItem);
+      mergedMap.set(localItem.id, mergedItem);
+      if (
+        (mergedItem.altTitles?.length || 0) > normalizeAltTitles(remoteItem.altTitles).length
+      ) {
+        toPush.push(mergedItem);
+      }
     }
   }
 

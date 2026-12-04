@@ -1,4 +1,8 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RELEASE_DAYS, RELEASE_SPECIAL_SCHEDULES } from './config';
+import type { AltTitle } from './types';
+
+export type { AltTitle };
 
 export interface HistoryEntry {
   chapter: string;
@@ -16,16 +20,25 @@ export interface ReadingItem {
   title?: string;
   url?: string;
   altUrls?: AltUrlEntry[];
+  altTitles?: AltTitle[];
   chapter?: string | number;
   type?: string;
   status?: string;
   siteStatus?: string;
   publisher?: string;
+  author?: string;
   genres?: string;
+  coverUrl?: string;
+  notes?: string;
+  tags?: string;
+  rating?: number;
   siteRating?: number;
+  releaseDay?: string;
   isFavorite?: boolean;
   history?: HistoryEntry[];
   relatedIds?: string[];
+  latestChapter?: string;
+  latestChapterUrl?: string;
   updatedAt?: number | string;
   createdAt?: number | string;
 }
@@ -73,6 +86,7 @@ export interface MetadataResult {
   siteStatus?: string;
   siteRating?: number;
   latestChapter?: string;
+  altTitles?: AltTitle[];
 }
 
 export interface MangaDexChapterResult {
@@ -89,6 +103,66 @@ export function normalizeCoverUrl(rawUrl?: string | null): string {
   if (!trimmed) return '';
   if (trimmed.startsWith('//')) return `https:${trimmed.replace(/ /g, '%20')}`;
   return trimmed.replace(/ /g, '%20');
+}
+
+const ALLOWED_ALT_TITLE_SOURCES = new Set([
+  'site',
+  'anilist',
+  'mangadex',
+  'jikan',
+  'mangaupdates',
+  'kitsu',
+  'metron',
+  'manual',
+]);
+
+export function normalizeAltTitles(raw: unknown): AltTitle[] {
+  if (!Array.isArray(raw)) return [];
+  const map = new Map<string, AltTitle>();
+  for (const entry of raw) {
+    let title = '';
+    let source = 'manual';
+    let lang = '';
+    if (typeof entry === 'string') {
+      title = entry.trim();
+    } else if (entry && typeof entry === 'object') {
+      const obj = entry as Record<string, unknown>;
+      title = String(obj.title ?? '').trim();
+      const rawSource = String(obj.source ?? '').trim().toLowerCase();
+      source = ALLOWED_ALT_TITLE_SOURCES.has(rawSource) ? rawSource : 'manual';
+      lang = String(obj.lang ?? '').trim();
+    }
+    if (!title) continue;
+    const key = title.toLowerCase();
+    const existing = map.get(key);
+    if (existing) {
+      if (!existing.lang && lang) {
+        existing.lang = lang;
+      }
+      continue;
+    }
+    map.set(key, lang ? { title, source, lang } : { title, source });
+  }
+  return Array.from(map.values());
+}
+
+export function mergeAltTitles(...lists: Array<AltTitle[] | undefined>): AltTitle[] {
+  const combined: unknown[] = [];
+  for (const list of lists) {
+    if (Array.isArray(list)) {
+      combined.push(...list);
+    }
+  }
+  return normalizeAltTitles(combined);
+}
+
+export function normalizeSearchText(str?: string | null): string {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function normalizeText(str?: string | null): string {
@@ -607,6 +681,7 @@ interface AniListMedia {
   countryOfOrigin?: string;
   averageScore?: number;
   genres?: string[];
+  synonyms?: string[];
   title?: { english?: string; romaji?: string; native?: string };
   coverImage?: { large?: string; medium?: string };
   staff?: {
@@ -648,6 +723,7 @@ async function fetchAniListMetadata(cleanTitle: string): Promise<MetadataResult 
           countryOfOrigin
           averageScore
           genres
+          synonyms
           title { english romaji native }
           coverImage { large medium }
           staff(perPage: 3, sort: RELEVANCE) {
@@ -670,6 +746,23 @@ async function fetchAniListMetadata(cleanTitle: string): Promise<MetadataResult 
     const json = (await res.json()) as { data?: { Media?: AniListMedia } };
     const m = json?.data?.Media;
     if (!m) return null;
+
+    const nativeLang =
+      m.countryOfOrigin === 'KR'
+        ? 'ko'
+        : m.countryOfOrigin === 'CN' || m.countryOfOrigin === 'TW'
+        ? 'zh'
+        : 'ja';
+    const rawAlts: AltTitle[] = [];
+    if (m.title?.english) rawAlts.push({ title: m.title.english, source: 'anilist', lang: 'en' });
+    if (m.title?.romaji) rawAlts.push({ title: m.title.romaji, source: 'anilist', lang: 'romaji' });
+    if (m.title?.native) rawAlts.push({ title: m.title.native, source: 'anilist', lang: nativeLang });
+    if (Array.isArray(m.synonyms)) {
+      for (const syn of m.synonyms) {
+        if (syn) rawAlts.push({ title: syn, source: 'anilist' });
+      }
+    }
+
     return {
       title: m.title?.english || m.title?.romaji || m.title?.native || cleanTitle,
       type: mapAniListType(m),
@@ -679,8 +772,9 @@ async function fetchAniListMetadata(cleanTitle: string): Promise<MetadataResult 
       publisher: 'AniList',
       sourceUrl: m.siteUrl || '',
       siteStatus: normalizeSiteStatus(m.status),
-      siteRating: m.averageScore && m.averageScore > 0 ? Number((m.averageScore / 20).toFixed(1)) : 0,
-      latestChapter: m.chapters && m.chapters > 0 ? String(m.chapters) : undefined
+      siteRating: m.averageScore && m.averageScore > 0 ? Number((m.averageScore / 10).toFixed(1)) : 0,
+      latestChapter: m.chapters && m.chapters > 0 ? String(m.chapters) : undefined,
+      altTitles: normalizeAltTitles(rawAlts)
     };
   } catch {
     return null;
@@ -716,6 +810,7 @@ interface MangaDexMangaItem {
   id: string;
   attributes?: {
     title?: Record<string, string>;
+    altTitles?: Array<Record<string, string>>;
     originalLanguage?: string;
     status?: string;
     lastChapter?: string | null;
@@ -741,7 +836,12 @@ async function fetchMangaDexMetadata(cleanTitle: string): Promise<MetadataResult
     const targetNorm = normForDup(cleanTitle);
     const best =
       list.find((item) => {
-        const titles = Object.values(item?.attributes?.title || {});
+        const titles = [
+          ...Object.values(item?.attributes?.title || {}),
+          ...(Array.isArray(item?.attributes?.altTitles)
+            ? item.attributes!.altTitles!.flatMap((obj) => Object.values(obj || {}))
+            : [])
+        ];
         return titles.some((t) => normForDup(t) === targetNorm);
       }) || list[0];
 
@@ -759,6 +859,19 @@ async function fetchMangaDexMetadata(cleanTitle: string): Promise<MetadataResult
       .slice(0, 6)
       .join(', ');
 
+    const rawAlts: AltTitle[] = [];
+    for (const [lang, t] of Object.entries(titleObj)) {
+      if (t) rawAlts.push({ title: t, source: 'mangadex', lang });
+    }
+    if (Array.isArray(attrs.altTitles)) {
+      for (const altObj of attrs.altTitles) {
+        if (!altObj || typeof altObj !== 'object') continue;
+        for (const [lang, t] of Object.entries(altObj)) {
+          if (t) rawAlts.push({ title: t, source: 'mangadex', lang });
+        }
+      }
+    }
+
     return {
       title: resolvedTitle,
       type: mapMangaDexType(attrs.originalLanguage),
@@ -771,7 +884,426 @@ async function fetchMangaDexMetadata(cleanTitle: string): Promise<MetadataResult
       sourceUrl: `https://mangadex.org/title/${best.id}`,
       siteStatus: normalizeSiteStatus(attrs.status),
       siteRating: 0,
-      latestChapter: attrs.lastChapter ? String(attrs.lastChapter).trim() || undefined : undefined
+      latestChapter: attrs.lastChapter ? String(attrs.lastChapter).trim() || undefined : undefined,
+      altTitles: normalizeAltTitles(rawAlts)
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface JikanMangaItem {
+  url?: string;
+  type?: string;
+  status?: string;
+  chapters?: number | null;
+  score?: number | null;
+  title?: string;
+  title_english?: string;
+  title_japanese?: string;
+  title_synonyms?: string[];
+  titles?: Array<{ type?: string; title?: string }>;
+  authors?: Array<{ name?: string }>;
+  genres?: Array<{ name?: string }>;
+  themes?: Array<{ name?: string }>;
+  images?: { jpg?: { large_image_url?: string; image_url?: string } };
+}
+
+async function fetchJikanMetadata(cleanTitle: string): Promise<MetadataResult | null> {
+  try {
+    const url = `https://api.jikan.moe/v4/manga?q=${encodeURIComponent(cleanTitle)}&limit=3`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { data?: JikanMangaItem[] };
+    const list = Array.isArray(json?.data) ? json.data : [];
+    if (!list.length) return null;
+
+    const targetNorm = normForDup(cleanTitle);
+    const best =
+      list.find((item) => {
+        const candidates = [
+          item.title,
+          item.title_english,
+          item.title_japanese,
+          ...(item.title_synonyms || []),
+          ...(item.titles || []).map((t) => t?.title)
+        ].filter((t): t is string => Boolean(t));
+        return candidates.some((t) => normForDup(t) === targetNorm);
+      }) || list[0];
+
+    const authors = (best.authors || []).map((a) => a?.name).filter((n): n is string => Boolean(n));
+    const genres = [...(best.genres || []), ...(best.themes || [])]
+      .map((g) => g?.name)
+      .filter((n): n is string => Boolean(n))
+      .slice(0, 6)
+      .join(', ');
+    const rawType = String(best.type || '').toLowerCase();
+    const mappedType =
+      rawType === 'manhwa'
+        ? 'Manhwa'
+        : rawType === 'manhua'
+        ? 'Manhua'
+        : rawType === 'novel' || rawType === 'light novel'
+        ? 'Novel'
+        : 'Mangá';
+
+    const rawAlts: AltTitle[] = [];
+    if (best.title_english) rawAlts.push({ title: best.title_english, source: 'jikan', lang: 'en' });
+    if (best.title) rawAlts.push({ title: best.title, source: 'jikan', lang: 'romaji' });
+    if (best.title_japanese) rawAlts.push({ title: best.title_japanese, source: 'jikan', lang: 'ja' });
+    if (Array.isArray(best.titles)) {
+      for (const t of best.titles) {
+        if (!t?.title) continue;
+        const typeLower = String(t.type || '').toLowerCase();
+        const lang =
+          typeLower === 'english'
+            ? 'en'
+            : typeLower === 'japanese'
+            ? 'ja'
+            : typeLower === 'default'
+            ? 'romaji'
+            : undefined;
+        rawAlts.push(lang ? { title: t.title, source: 'jikan', lang } : { title: t.title, source: 'jikan' });
+      }
+    }
+    if (Array.isArray(best.title_synonyms)) {
+      for (const syn of best.title_synonyms) {
+        if (syn) rawAlts.push({ title: syn, source: 'jikan' });
+      }
+    }
+
+    return {
+      title: best.title_english || best.title || cleanTitle,
+      type: mappedType,
+      author: Array.from(new Set(authors)).slice(0, 3).join(', '),
+      genres,
+      coverUrl: best.images?.jpg?.large_image_url || best.images?.jpg?.image_url || '',
+      publisher: 'MyAnimeList',
+      sourceUrl: best.url || '',
+      siteStatus: normalizeSiteStatus(best.status),
+      siteRating: best.score && Number(best.score) > 0 ? Number(Number(best.score).toFixed(1)) : 0,
+      latestChapter: best.chapters && Number(best.chapters) > 0 ? String(best.chapters) : undefined,
+      altTitles: normalizeAltTitles(rawAlts)
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface MangaUpdatesSeries {
+  series_id?: number;
+  title?: string;
+  url?: string;
+  type?: string;
+  status?: string;
+  bayesian_rating?: number | null;
+  latest_chapter?: number | null;
+  authors?: Array<{ name?: string }>;
+  genres?: Array<{ genre?: string }>;
+  associated?: Array<{ title?: string }>;
+  image?: { url?: { original?: string; thumb?: string } };
+}
+
+async function fetchMangaUpdatesMetadata(cleanTitle: string): Promise<MetadataResult | null> {
+  try {
+    const res = await fetch('https://api.mangaupdates.com/v1/series/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ search: cleanTitle, perpage: 3 })
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      results?: Array<{ hit_title?: string; record?: MangaUpdatesSeries }>;
+    };
+    const list = Array.isArray(json?.results) ? json.results : [];
+    if (!list.length) return null;
+
+    const targetNorm = normForDup(cleanTitle);
+    const hit =
+      list.find((r) => normForDup(r?.record?.title || r?.hit_title || '') === targetNorm) || list[0];
+    const rec = hit?.record || {};
+    const seriesId = rec.series_id;
+
+    let detail: MangaUpdatesSeries | null = null;
+    if (seriesId) {
+      try {
+        const dRes = await fetch(`https://api.mangaupdates.com/v1/series/${seriesId}`, {
+          headers: { Accept: 'application/json' }
+        });
+        if (dRes.ok) detail = (await dRes.json()) as MangaUpdatesSeries;
+      } catch {
+        // Ignore detail fetch errors
+      }
+    }
+
+    const src = detail || rec;
+    const authors = Array.isArray(src.authors)
+      ? src.authors.map((a) => a?.name).filter((n): n is string => Boolean(n))
+      : [];
+    const genres = Array.isArray(src.genres)
+      ? src.genres
+          .map((g) => g?.genre)
+          .filter((g): g is string => Boolean(g))
+          .slice(0, 8)
+          .join(', ')
+      : '';
+    const rawType = String(src.type || '').toLowerCase();
+    const mappedType = rawType.includes('manhwa')
+      ? 'Manhwa'
+      : rawType.includes('manhua')
+      ? 'Manhua'
+      : rawType.includes('novel')
+      ? 'Novel'
+      : 'Mangá';
+
+    const rawAlts: AltTitle[] = [];
+    if (src.title) rawAlts.push({ title: src.title, source: 'mangaupdates' });
+    if (hit?.hit_title) rawAlts.push({ title: hit.hit_title, source: 'mangaupdates' });
+    if (Array.isArray(src.associated)) {
+      for (const assoc of src.associated) {
+        if (assoc?.title) rawAlts.push({ title: assoc.title, source: 'mangaupdates' });
+      }
+    }
+
+    return {
+      title: src.title || cleanTitle,
+      type: mappedType,
+      author: Array.from(new Set(authors)).slice(0, 3).join(', '),
+      genres,
+      coverUrl: src.image?.url?.original || src.image?.url?.thumb || '',
+      publisher: 'MangaUpdates',
+      sourceUrl: src.url || '',
+      siteStatus: normalizeSiteStatus(src.status),
+      siteRating:
+        src.bayesian_rating && Number(src.bayesian_rating) > 0
+          ? Number(Number(src.bayesian_rating).toFixed(1))
+          : 0,
+      latestChapter:
+        src.latest_chapter && Number(src.latest_chapter) > 0
+          ? String(src.latest_chapter)
+          : undefined,
+      altTitles: normalizeAltTitles(rawAlts)
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface KitsuMangaItem {
+  id?: string;
+  attributes?: {
+    canonicalTitle?: string;
+    titles?: Record<string, string>;
+    abbreviatedTitles?: string[];
+    subtype?: string;
+    status?: string;
+    averageRating?: string | number | null;
+    chapterCount?: number | null;
+    posterImage?: {
+      large?: string;
+      medium?: string;
+      original?: string;
+      small?: string;
+    };
+  };
+}
+
+async function fetchKitsuMetadata(cleanTitle: string): Promise<MetadataResult | null> {
+  try {
+    const url = `https://kitsu.io/api/edge/manga?filter[text]=${encodeURIComponent(cleanTitle)}&page[limit]=3`;
+    const res = await fetch(url, { headers: { Accept: 'application/vnd.api+json' } });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { data?: KitsuMangaItem[] };
+    const list = Array.isArray(json?.data) ? json.data : [];
+    if (!list.length) return null;
+
+    const targetNorm = normForDup(cleanTitle);
+    const best =
+      list.find((item) => {
+        const attrs = item?.attributes || {};
+        const candidates = [
+          attrs.canonicalTitle,
+          ...Object.values(attrs.titles || {}),
+          ...(attrs.abbreviatedTitles || [])
+        ].filter((t): t is string => Boolean(t));
+        return candidates.some((t) => normForDup(t) === targetNorm);
+      }) || list[0];
+
+    const attrs = best.attributes || {};
+    const subtype = String(attrs.subtype || '').toLowerCase();
+    const mappedType =
+      subtype === 'manhwa'
+        ? 'Manhwa'
+        : subtype === 'manhua'
+        ? 'Manhua'
+        : subtype === 'novel'
+        ? 'Novel'
+        : 'Mangá';
+
+    const rawAlts: AltTitle[] = [];
+    if (attrs.canonicalTitle) rawAlts.push({ title: attrs.canonicalTitle, source: 'kitsu' });
+    if (attrs.titles && typeof attrs.titles === 'object') {
+      for (const [k, v] of Object.entries(attrs.titles)) {
+        if (!v) continue;
+        const lang =
+          k === 'en' || k === 'en_us'
+            ? 'en'
+            : k === 'en_jp'
+            ? 'romaji'
+            : k === 'ja_jp'
+            ? 'ja'
+            : k;
+        rawAlts.push({ title: v, source: 'kitsu', lang });
+      }
+    }
+    if (Array.isArray(attrs.abbreviatedTitles)) {
+      for (const abbr of attrs.abbreviatedTitles) {
+        if (abbr) rawAlts.push({ title: abbr, source: 'kitsu' });
+      }
+    }
+
+    const avg = Number(attrs.averageRating);
+    return {
+      title: attrs.canonicalTitle || attrs.titles?.en || cleanTitle,
+      type: mappedType,
+      author: '',
+      genres: '',
+      coverUrl:
+        attrs.posterImage?.large ||
+        attrs.posterImage?.medium ||
+        attrs.posterImage?.original ||
+        attrs.posterImage?.small ||
+        '',
+      publisher: 'Kitsu',
+      sourceUrl: best.id ? `https://kitsu.io/manga/${best.id}` : '',
+      siteStatus: normalizeSiteStatus(attrs.status),
+      siteRating: Number.isFinite(avg) && avg > 0 ? Number((avg / 10).toFixed(1)) : 0,
+      latestChapter:
+        attrs.chapterCount && Number(attrs.chapterCount) > 0
+          ? String(attrs.chapterCount)
+          : undefined,
+      altTitles: normalizeAltTitles(rawAlts)
+    };
+  } catch {
+    return null;
+  }
+}
+
+function encodeBasicAuthBase64(input: string): string {
+  if (typeof btoa === 'function') {
+    return btoa(input);
+  }
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+  let output = '';
+  for (let i = 0; i < input.length; i += 3) {
+    const c1 = input.charCodeAt(i);
+    const c2 = i + 1 < input.length ? input.charCodeAt(i + 1) : NaN;
+    const c3 = i + 2 < input.length ? input.charCodeAt(i + 2) : NaN;
+    const e1 = c1 >> 2;
+    const e2 = ((c1 & 3) << 4) | (Number.isNaN(c2) ? 0 : c2 >> 4);
+    const e3 = Number.isNaN(c2) ? 64 : ((c2 & 15) << 2) | (Number.isNaN(c3) ? 0 : c3 >> 6);
+    const e4 = Number.isNaN(c3) ? 64 : c3 & 63;
+    output += chars.charAt(e1) + chars.charAt(e2) + chars.charAt(e3) + chars.charAt(e4);
+  }
+  return output;
+}
+
+interface MetronSeriesResult {
+  id?: number;
+  name?: string;
+  sort_name?: string;
+  issue_count?: number | null;
+  image?: string;
+  genres?: Array<{ name?: string }>;
+  publisher?: { name?: string };
+  series_type?: { name?: string };
+}
+
+async function fetchMetronMetadata(cleanTitle: string): Promise<MetadataResult | null> {
+  try {
+    const rawCreds = await AsyncStorage.getItem('metron_creds');
+    if (!rawCreds) return null;
+
+    let username = '';
+    let password = '';
+    try {
+      const parsed = JSON.parse(rawCreds) as {
+        username?: string;
+        user?: string;
+        password?: string;
+        pass?: string;
+      };
+      username = String(parsed?.username || parsed?.user || '').trim();
+      password = String(parsed?.password || parsed?.pass || '').trim();
+    } catch {
+      const parts = rawCreds.split(':');
+      if (parts.length >= 2) {
+        username = parts[0].trim();
+        password = parts.slice(1).join(':').trim();
+      }
+    }
+    if (!username || !password) return null;
+
+    const authHeader = `Basic ${encodeBasicAuthBase64(`${username}:${password}`)}`;
+    const url = `https://metron.cloud/api/series/?name=${encodeURIComponent(cleanTitle)}`;
+    const res = await fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        Authorization: authHeader
+      }
+    });
+    if (!res.ok) return null;
+
+    const json = (await res.json()) as { results?: MetronSeriesResult[] };
+    const list = Array.isArray(json?.results) ? json.results : [];
+    if (!list.length) return null;
+
+    const targetNorm = normForDup(cleanTitle);
+    const best =
+      list.find((item) => normForDup(item?.name || item?.sort_name || '') === targetNorm) || list[0];
+
+    let detail: MetronSeriesResult | null = null;
+    if (best.id) {
+      try {
+        const dRes = await fetch(`https://metron.cloud/api/series/${best.id}/`, {
+          headers: {
+            Accept: 'application/json',
+            Authorization: authHeader
+          }
+        });
+        if (dRes.ok) detail = (await dRes.json()) as MetronSeriesResult;
+      } catch {
+        // Ignore detail fetch errors
+      }
+    }
+
+    const src = detail || best;
+    const rawType = String(src.series_type?.name || '').toLowerCase();
+    const mappedType = rawType.includes('manga') ? 'Mangá' : 'HQ / Comic';
+    const genres = Array.isArray(src.genres)
+      ? src.genres
+          .map((g) => g?.name)
+          .filter((n): n is string => Boolean(n))
+          .slice(0, 6)
+          .join(', ')
+      : '';
+    const issueCount = Number(src.issue_count);
+    const rawAlts: AltTitle[] = [];
+    if (src.name) rawAlts.push({ title: src.name, source: 'metron', lang: 'en' });
+    if (src.sort_name) rawAlts.push({ title: src.sort_name, source: 'metron', lang: 'en' });
+
+    return {
+      title: src.name || cleanTitle,
+      type: mappedType,
+      author: '',
+      genres,
+      coverUrl: src.image || '',
+      publisher: src.publisher?.name || 'Metron',
+      sourceUrl: best.id ? `https://metron.cloud/series/${best.id}/` : '',
+      siteStatus: '',
+      siteRating: 0,
+      latestChapter: Number.isFinite(issueCount) && issueCount > 0 ? String(issueCount) : undefined,
+      altTitles: normalizeAltTitles(rawAlts)
     };
   } catch {
     return null;
@@ -784,11 +1316,244 @@ export async function fetchMetadataByTitle(
 ): Promise<MetadataResult | null> {
   const cleanTitle = String(title || '').trim();
   if (!cleanTitle) return null;
+
   const preferMangaDex = /mangadex\.org/i.test(String(currentUrl || ''));
-  if (preferMangaDex) {
-    return (await fetchMangaDexMetadata(cleanTitle)) || (await fetchAniListMetadata(cleanTitle));
+  const providers = preferMangaDex
+    ? [
+        fetchMangaDexMetadata,
+        fetchAniListMetadata,
+        fetchJikanMetadata,
+        fetchMangaUpdatesMetadata,
+        fetchKitsuMetadata,
+        fetchMetronMetadata
+      ]
+    : [
+        fetchAniListMetadata,
+        fetchMangaDexMetadata,
+        fetchJikanMetadata,
+        fetchMangaUpdatesMetadata,
+        fetchKitsuMetadata,
+        fetchMetronMetadata
+      ];
+
+  const settled = await Promise.allSettled(providers.map((fn) => fn(cleanTitle)));
+  const results = settled
+    .filter((r): r is PromiseFulfilledResult<MetadataResult | null> => r.status === 'fulfilled')
+    .map((r) => r.value)
+    .filter((v): v is MetadataResult => Boolean(v));
+
+  if (!results.length) return null;
+
+  const firstNonEmpty = (pick: (item: MetadataResult) => string | undefined): string => {
+    for (const item of results) {
+      const val = String(pick(item) || '').trim();
+      if (val) return val;
+    }
+    return '';
+  };
+
+  const firstRating =
+    results.find((r) => typeof r.siteRating === 'number' && r.siteRating > 0)?.siteRating ?? 0;
+  const firstLatestChapter = firstNonEmpty((r) => r.latestChapter);
+
+  return {
+    title: firstNonEmpty((r) => r.title) || cleanTitle,
+    type: firstNonEmpty((r) => r.type) || 'Mangá',
+    author: firstNonEmpty((r) => r.author),
+    genres: firstNonEmpty((r) => r.genres),
+    coverUrl: firstNonEmpty((r) => r.coverUrl),
+    publisher: firstNonEmpty((r) => r.publisher),
+    sourceUrl: firstNonEmpty((r) => r.sourceUrl),
+    siteStatus: firstNonEmpty((r) => r.siteStatus),
+    siteRating: firstRating,
+    latestChapter: firstLatestChapter || undefined,
+    altTitles: mergeAltTitles(...results.map((r) => r.altTitles))
+  };
+}
+
+function isCatalogUrl(url?: string): boolean {
+  const s = String(url || '').trim().toLowerCase();
+  if (!s) return true;
+  return /(?:^|\/\/|\.)(?:myanimelist\.net|anilist\.co)(?:\/|$)/i.test(s);
+}
+
+export function mergeImportedReading<T extends ReadingItem>(
+  existing: T | null | undefined,
+  incoming: T | null | undefined
+): T | null | undefined {
+  if (!existing) {
+    return incoming ? { ...incoming, altTitles: normalizeAltTitles(incoming.altTitles) } : incoming;
   }
-  return (await fetchAniListMetadata(cleanTitle)) || (await fetchMangaDexMetadata(cleanTitle));
+  if (!incoming) {
+    return { ...existing, altTitles: normalizeAltTitles(existing.altTitles) };
+  }
+
+  const existingUrl = String(existing.url || '').trim();
+  const incomingUrl = String(incoming.url || '').trim();
+  const url = (!existingUrl || isCatalogUrl(existingUrl)) && incomingUrl ? incomingUrl : existingUrl;
+
+  const existingChap = String(existing.chapter ?? '').trim();
+  const incomingChap = String(incoming.chapter ?? '').trim();
+  let chapter = existingChap;
+  if (!existingChap && incomingChap) {
+    chapter = incomingChap;
+  } else if (incomingChap) {
+    const exNum = parseChapterNum(existingChap);
+    const inNum = parseChapterNum(incomingChap);
+    if (Number.isFinite(inNum) && (!Number.isFinite(exNum) || inNum > exNum)) {
+      chapter = incomingChap;
+    }
+  }
+
+  const existingType = existing.type || 'Mangá';
+  const type =
+    (!existing.type || existingType === 'Mangá') && incoming.type && incoming.type !== 'Mangá'
+      ? incoming.type
+      : existingType;
+
+  const histMap = new Map<string, HistoryEntry>();
+  for (const h of Array.isArray(existing.history) ? existing.history : []) {
+    if (h?.chapter) histMap.set(String(h.chapter), h);
+  }
+  for (const h of Array.isArray(incoming.history) ? incoming.history : []) {
+    if (h?.chapter && !histMap.has(String(h.chapter))) histMap.set(String(h.chapter), h);
+  }
+  const history = Array.from(histMap.values())
+    .sort((a, b) => (b.readAt || 0) - (a.readAt || 0))
+    .slice(0, MAX_HISTORY);
+
+  const existingRating = Number(existing.rating) || 0;
+  const incomingRating = Number(incoming.rating) || 0;
+  const existingSiteRating = Number(existing.siteRating) || 0;
+  const incomingSiteRating = Number(incoming.siteRating) || 0;
+
+  const incomingTitle = String(incoming.title || '').trim();
+  const existingTitle = String(existing.title || '').trim();
+  const extraIncomingTitle =
+    incomingTitle && incomingTitle.toLowerCase() !== existingTitle.toLowerCase()
+      ? [{ title: incomingTitle, source: 'site' }]
+      : undefined;
+
+  return {
+    ...existing,
+    url,
+    chapter,
+    type,
+    status: existing.status || incoming.status || 'Lendo',
+    siteStatus: existing.siteStatus || incoming.siteStatus || '',
+    publisher: existing.publisher || incoming.publisher || '',
+    author: existing.author || incoming.author || '',
+    genres: existing.genres || incoming.genres || '',
+    coverUrl: existing.coverUrl || incoming.coverUrl || '',
+    notes: existing.notes || incoming.notes || '',
+    rating: existingRating > 0 ? existingRating : incomingRating,
+    siteRating: existingSiteRating > 0 ? existingSiteRating : incomingSiteRating,
+    altTitles: mergeAltTitles(existing.altTitles, incoming.altTitles, extraIncomingTitle),
+    history,
+    updatedAt: Date.now()
+  };
+}
+
+export function mergeDuplicateGroup<T extends ReadingItem>(
+  group: T[]
+): { mergedItem: T; removedIds: string[] } {
+  const sorted = [...group].sort((a, b) => {
+    const ca = parseChapterNum(a.chapter);
+    const cb = parseChapterNum(b.chapter);
+    const va = Number.isFinite(ca) ? ca : 0;
+    const vb = Number.isFinite(cb) ? cb : 0;
+    if (vb !== va) return vb - va;
+    return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+  });
+
+  const primary = sorted[0];
+  const others = sorted.slice(1);
+  const altMap = new Map<string, { label: string; url: string }>();
+
+  const addAlt = (label?: string, url?: string) => {
+    if (!url || url === primary.url) return;
+    if (!altMap.has(url)) {
+      let hostLabel = label || '';
+      if (!hostLabel) {
+        try {
+          hostLabel = new URL(url).hostname.replace(/^www\./i, '');
+        } catch {
+          hostLabel = 'Alternativo';
+        }
+      }
+      altMap.set(url, { label: hostLabel, url });
+    }
+  };
+
+  for (const a of Array.isArray(primary.altUrls) ? primary.altUrls : []) {
+    addAlt(a.label, a.url);
+  }
+
+  const tagSet = new Set(parseTags(primary.tags));
+  const histMap = new Map<string, HistoryEntry>();
+  for (const h of Array.isArray(primary.history) ? primary.history : []) {
+    if (h?.chapter) histMap.set(String(h.chapter), h);
+  }
+
+  let maxRating = Number(primary.rating) || 0;
+  let maxSiteRating = Number(primary.siteRating) || 0;
+  let isFav = Boolean(primary.isFavorite);
+  let releaseDay = primary.releaseDay || '';
+  let author = primary.author || '';
+  let genres = primary.genres || '';
+  let coverUrl = primary.coverUrl || '';
+  const notesParts = primary.notes ? [primary.notes] : [];
+  const otherTitles: AltTitle[] = [];
+  const primaryTitleLower = String(primary.title || '').trim().toLowerCase();
+
+  for (const o of others) {
+    addAlt(o.publisher, o.url);
+    for (const a of Array.isArray(o.altUrls) ? o.altUrls : []) {
+      addAlt(a.label, a.url);
+    }
+    for (const t of parseTags(o.tags)) {
+      tagSet.add(t);
+    }
+    for (const h of Array.isArray(o.history) ? o.history : []) {
+      if (h?.chapter && !histMap.has(String(h.chapter))) histMap.set(String(h.chapter), h);
+    }
+    maxRating = Math.max(maxRating, Number(o.rating) || 0);
+    maxSiteRating = Math.max(maxSiteRating, Number(o.siteRating) || 0);
+    if (o.isFavorite) isFav = true;
+    if (!releaseDay && o.releaseDay) releaseDay = o.releaseDay;
+    if (!author && o.author) author = o.author;
+    if (!genres && o.genres) genres = o.genres;
+    if (!coverUrl && o.coverUrl) coverUrl = o.coverUrl;
+    if (o.notes && !notesParts.includes(o.notes)) notesParts.push(o.notes);
+    const oTitle = String(o.title || '').trim();
+    if (oTitle && oTitle.toLowerCase() !== primaryTitleLower) {
+      otherTitles.push({ title: oTitle, source: 'site' });
+    }
+  }
+
+  const mergedHistory = Array.from(histMap.values())
+    .sort((a, b) => (b.readAt || 0) - (a.readAt || 0))
+    .slice(0, MAX_HISTORY);
+
+  return {
+    mergedItem: {
+      ...primary,
+      author,
+      genres,
+      coverUrl,
+      tags: Array.from(tagSet).join(', '),
+      notes: notesParts.join('\n'),
+      rating: maxRating,
+      siteRating: maxSiteRating,
+      isFavorite: isFav,
+      releaseDay,
+      altUrls: Array.from(altMap.values()),
+      altTitles: mergeAltTitles(primary.altTitles, ...others.map((o) => o.altTitles), otherTitles),
+      history: mergedHistory,
+      updatedAt: Date.now()
+    },
+    removedIds: others.map((o) => o.id).filter((id): id is string => Boolean(id))
+  };
 }
 
 interface MangaDexFeedEntry {

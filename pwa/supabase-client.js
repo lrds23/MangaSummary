@@ -199,6 +199,54 @@
     await saveSession(null);
   };
 
+  const ALLOWED_ALT_TITLE_SOURCES = new Set([
+    'site',
+    'anilist',
+    'mangadex',
+    'jikan',
+    'mangaupdates',
+    'kitsu',
+    'metron',
+    'manual'
+  ]);
+
+  const normalizeAltTitlesLocal = (list) => {
+    if (globalThis.ReadingExtras?.normalizeAltTitles) {
+      return globalThis.ReadingExtras.normalizeAltTitles(list);
+    }
+    if (!Array.isArray(list)) return [];
+    const seen = new Map();
+    const result = [];
+    for (const item of list) {
+      if (!item) continue;
+      const title = String(typeof item === 'string' ? item : item.title || '').trim();
+      if (!title) continue;
+      const rawSource = typeof item === 'object' ? String(item.source || '').trim().toLowerCase() : '';
+      const source = ALLOWED_ALT_TITLE_SOURCES.has(rawSource) ? rawSource : 'manual';
+      const lang = typeof item === 'object' && item.lang != null ? String(item.lang).trim() : '';
+      const key = title.toLowerCase();
+      if (!seen.has(key)) {
+        seen.set(key, result.length);
+        result.push(lang ? { title, source, lang } : { title, source });
+      } else if (lang) {
+        const existing = result[seen.get(key)];
+        if (existing && !existing.lang) existing.lang = lang;
+      }
+    }
+    return result;
+  };
+
+  const mergeAltTitlesLocal = (...lists) => {
+    if (globalThis.ReadingExtras?.mergeAltTitles) {
+      return globalThis.ReadingExtras.mergeAltTitles(...lists);
+    }
+    const combined = [];
+    for (const list of lists) {
+      if (Array.isArray(list)) combined.push(...list);
+    }
+    return normalizeAltTitlesLocal(combined);
+  };
+
   // Row mappers
   const toDbRow = (item, userId) => ({
     id: item.id,
@@ -219,6 +267,7 @@
     site_rating: Number(item.siteRating) || 0,
     release_day: item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '',
     alt_urls: Array.isArray(item.altUrls) ? item.altUrls : [],
+    alt_titles: Array.isArray(item.altTitles) ? item.altTitles : [],
     is_favorite: Boolean(item.isFavorite),
     history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
     related_ids: Array.isArray(item.relatedIds) ? item.relatedIds : [],
@@ -247,6 +296,7 @@
     siteRating: Number(row.site_rating) || 0,
     releaseDay: row.release_day !== undefined && row.release_day !== null ? String(row.release_day) : '',
     altUrls: Array.isArray(row.alt_urls) ? row.alt_urls : [],
+    altTitles: Array.isArray(row.alt_titles) ? row.alt_titles : [],
     isFavorite: Boolean(row.is_favorite),
     history: Array.isArray(row.history) ? row.history : [],
     relatedIds: Array.isArray(row.related_ids) ? row.related_ids : [],
@@ -383,7 +433,8 @@
       ...winnerItem,
       latestChapter,
       latestChapterUrl,
-      siteStatus: winnerItem.siteStatus || otherItem.siteStatus || ''
+      siteStatus: winnerItem.siteStatus || otherItem.siteStatus || '',
+      altTitles: mergeAltTitlesLocal(winnerItem.altTitles, otherItem.altTitles)
     };
   };
 

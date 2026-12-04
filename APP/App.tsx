@@ -46,7 +46,9 @@ import {
   incrementChapterString,
   isReleaseToday,
   isStalledReading,
+  normalizeAltTitles,
   normalizeCoverUrl,
+  normalizeSearchText,
   normalizeSiteStatus,
   normalizeText,
   parseChapterNum,
@@ -168,6 +170,7 @@ function normalizeReading(raw: Partial<Reading> & { id: string; title: string; u
           typeof a === 'string' ? { label: extractHost(a) || 'Link', url: a } : a
         )
       : [],
+    altTitles: normalizeAltTitles(raw.altTitles),
     isFavorite: Boolean(raw.isFavorite),
     history: Array.isArray(raw.history)
       ? raw.history.map((h) => ({
@@ -888,6 +891,7 @@ export default function App() {
         savedItem = {
           ...editingReading,
           ...data,
+          altTitles: normalizeAltTitles(data.altTitles),
           siteStatus: nextSiteStatus,
           releaseDay: nextReleaseDay,
           history: nextHistory,
@@ -901,6 +905,7 @@ export default function App() {
         savedItem = normalizeReading({
           id: generateId('rd'),
           ...data,
+          altTitles: normalizeAltTitles(data.altTitles),
           isFavorite: false,
           history: data.chapter && data.chapter !== '0' ? recordHistory([], data.chapter, nextUrl) : [],
           altUrls: [],
@@ -912,6 +917,16 @@ export default function App() {
 
       await persistReadings(nextReadings);
       if (editingReading) {
+        const oldCoverNorm = normalizeCoverUrl(editingReading.coverUrl);
+        const newCoverNorm = normalizeCoverUrl(data.coverUrl);
+        if (oldCoverNorm && oldCoverNorm !== newCoverNorm) {
+          const isPcProxy =
+            Platform.OS === 'web' &&
+            typeof window !== 'undefined' &&
+            (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+            window.location.port === '48723';
+          void invalidateCoverCache(oldCoverNorm, editingReading.url, isPcProxy);
+        }
         setCoverRetryNonces((prev) => ({
           ...prev,
           [savedItem.id]: (prev[savedItem.id] || 0) + 1,
@@ -1323,12 +1338,13 @@ export default function App() {
   }, []);
 
   const filteredReadings = useMemo(() => {
-    const q = normalizeText(searchQuery);
+    const q = normalizeSearchText(searchQuery);
 
     const list = readings.filter((item) => {
       if (q) {
-        const hay = normalizeText(
-          `${item.title} ${item.author} ${item.publisher} ${item.genres} ${item.tags}`
+        const altTitlesText = (item.altTitles || []).map((a) => a.title).join(' ');
+        const hay = normalizeSearchText(
+          `${item.title} ${altTitlesText} ${item.author} ${item.publisher} ${item.genres} ${item.tags}`
         );
         if (!hay.includes(q)) return false;
       }

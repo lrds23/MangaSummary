@@ -183,6 +183,9 @@
   const entryIdInput = $('entryId');
   const titleInput = $('titleInput');
   const editEnrichBtn = $('editEnrichBtn');
+  const editAltTitlesList = $('editAltTitlesList');
+  const editAltTitleInput = $('editAltTitleInput');
+  const addEditAltTitleBtn = $('addEditAltTitleBtn');
   const chapterInput = $('chapterInput');
   const editLatestChapter = $('editLatestChapter');
   const typeInput = $('typeInput');
@@ -215,6 +218,7 @@
   const editSiteRatingInput = $('editSiteRating');
   const notesInput = $('notesInput');
   let currentEditRating = 0;
+  let currentEditAltTitles = [];
 
   // Settings Page Elements
   const closeSettingsBtn = $('closeSettingsBtn');
@@ -383,6 +387,67 @@
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
 
+  const normalizeSearch = (str) => {
+    if (globalThis.ReadingExtras?.normalizeSearchText) {
+      return globalThis.ReadingExtras.normalizeSearchText(str);
+    }
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
+  const ALLOWED_ALT_TITLE_SOURCES = new Set([
+    'site',
+    'anilist',
+    'mangadex',
+    'jikan',
+    'mangaupdates',
+    'kitsu',
+    'metron',
+    'manual'
+  ]);
+
+  const normalizeAltTitlesList = (list, fallbackSource = 'manual') => {
+    if (globalThis.ReadingExtras?.normalizeAltTitles) {
+      return globalThis.ReadingExtras.normalizeAltTitles(list, fallbackSource);
+    }
+    if (!Array.isArray(list)) return [];
+    const safeFallback = ALLOWED_ALT_TITLE_SOURCES.has(fallbackSource) ? fallbackSource : 'manual';
+    const seen = new Map();
+    const result = [];
+    for (const item of list) {
+      if (!item) continue;
+      const title = String(typeof item === 'string' ? item : item.title || '').trim();
+      if (!title) continue;
+      const rawSource = typeof item === 'object' ? String(item.source || '').trim().toLowerCase() : '';
+      const source = ALLOWED_ALT_TITLE_SOURCES.has(rawSource) ? rawSource : safeFallback;
+      const lang = typeof item === 'object' && item.lang != null ? String(item.lang).trim() : '';
+      const key = title.toLowerCase();
+      if (!seen.has(key)) {
+        seen.set(key, result.length);
+        result.push(lang ? { title, source, lang } : { title, source });
+      } else if (lang) {
+        const existing = result[seen.get(key)];
+        if (existing && !existing.lang) existing.lang = lang;
+      }
+    }
+    return result;
+  };
+
+  const mergeAltTitlesList = (...lists) => {
+    if (globalThis.ReadingExtras?.mergeAltTitles) {
+      return globalThis.ReadingExtras.mergeAltTitles(...lists);
+    }
+    const combined = [];
+    for (const list of lists) {
+      if (Array.isArray(list)) combined.push(...list);
+    }
+    return normalizeAltTitlesList(combined);
+  };
+
   const enableHorizontalDragScroll = (el) => {
     if (!el) return;
     el.addEventListener(
@@ -451,6 +516,9 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       readings = raw ? JSON.parse(raw) : [];
       if (!Array.isArray(readings)) readings = [];
+      readings = readings.map((r) =>
+        r && typeof r === 'object' ? { ...r, altTitles: normalizeAltTitlesList(r.altTitles) } : r
+      );
     } catch {
       readings = [];
     }
@@ -600,7 +668,9 @@
       if (syncPrefs.syncReadings) {
         const result = await window.SupabaseSync.syncReadings(readings);
         if (result.synced) {
-          readings = result.readings;
+          readings = result.readings.map((r) =>
+            r && typeof r === 'object' ? { ...r, altTitles: normalizeAltTitlesList(r.altTitles) } : r
+          );
           saveReadings();
           renderList();
           anySynced = true;
@@ -840,6 +910,110 @@
     addAltUrlBtn.addEventListener('click', () => renderAltUrlRow('', ''));
   }
 
+  const renderEditAltTitles = () => {
+    if (!editAltTitlesList) return;
+    editAltTitlesList.innerHTML = '';
+    if (!currentEditAltTitles.length) {
+      const empty = document.createElement('span');
+      empty.className = 'alt-titles-empty';
+      empty.textContent = 'Nenhum título alternativo cadastrado.';
+      editAltTitlesList.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const entry of currentEditAltTitles) {
+      const row = document.createElement('div');
+      row.className = 'alt-title-item';
+
+      const main = document.createElement('div');
+      main.className = 'alt-title-main';
+
+      const textSpan = document.createElement('span');
+      textSpan.className = 'alt-title-text';
+      textSpan.textContent = entry.title;
+      textSpan.title = entry.title;
+      main.appendChild(textSpan);
+
+      if (entry.source) {
+        const srcBadge = document.createElement('span');
+        srcBadge.className = 'alt-title-source';
+        srcBadge.textContent = entry.source;
+        main.appendChild(srcBadge);
+      }
+
+      if (entry.lang) {
+        const langBadge = document.createElement('span');
+        langBadge.className = 'alt-title-lang';
+        langBadge.textContent = entry.lang;
+        main.appendChild(langBadge);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'alt-title-actions';
+
+      const promoteBtn = document.createElement('button');
+      promoteBtn.type = 'button';
+      promoteBtn.className = 'alt-title-promote-btn';
+      promoteBtn.textContent = 'Principal';
+      promoteBtn.title = 'Definir como título principal';
+      promoteBtn.addEventListener('click', () => {
+        const oldPrimary = titleInput.value.trim();
+        const promotedKey = String(entry.title || '').trim().toLowerCase();
+        currentEditAltTitles = currentEditAltTitles.filter(
+          (t) => String(t.title || '').trim().toLowerCase() !== promotedKey
+        );
+        if (oldPrimary && oldPrimary.toLowerCase() !== promotedKey) {
+          currentEditAltTitles = mergeAltTitlesList(currentEditAltTitles, [
+            { title: oldPrimary, source: 'site' }
+          ]);
+        }
+        titleInput.value = entry.title;
+        renderEditAltTitles();
+      });
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'alt-title-remove-btn';
+      removeBtn.textContent = '×';
+      removeBtn.title = 'Remover título alternativo';
+      removeBtn.setAttribute('aria-label', `Remover ${entry.title}`);
+      removeBtn.addEventListener('click', () => {
+        const key = String(entry.title || '').trim().toLowerCase();
+        currentEditAltTitles = currentEditAltTitles.filter(
+          (t) => String(t.title || '').trim().toLowerCase() !== key
+        );
+        renderEditAltTitles();
+      });
+
+      actions.append(promoteBtn, removeBtn);
+      row.append(main, actions);
+      frag.appendChild(row);
+    }
+    editAltTitlesList.appendChild(frag);
+  };
+
+  const addEditAltTitle = () => {
+    if (!editAltTitleInput) return;
+    const raw = editAltTitleInput.value.trim();
+    if (!raw) return;
+    currentEditAltTitles = mergeAltTitlesList(currentEditAltTitles, [{ title: raw, source: 'manual' }]);
+    editAltTitleInput.value = '';
+    renderEditAltTitles();
+  };
+
+  if (addEditAltTitleBtn) {
+    addEditAltTitleBtn.addEventListener('click', addEditAltTitle);
+  }
+  if (editAltTitleInput) {
+    editAltTitleInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addEditAltTitle();
+      }
+    });
+  }
+
   const syncRelatedPair = (idA, idB) => {
     const itemA = readings.find((r) => r.id === idA);
     const itemB = readings.find((r) => r.id === idB);
@@ -995,10 +1169,12 @@
   // Edit Modal
   const openEditModal = (item = null) => {
     if (altUrlsList) altUrlsList.innerHTML = '';
+    if (editAltTitleInput) editAltTitleInput.value = '';
     if (item) {
       editModalTitle.textContent = 'Editar Leitura';
       entryIdInput.value = item.id || '';
       titleInput.value = item.title || '';
+      currentEditAltTitles = normalizeAltTitlesList(item.altTitles);
       chapterInput.value = item.chapter || '';
       if (editLatestChapter) editLatestChapter.value = item?.latestChapter || '';
       typeInput.value = item.type || 'Mangá';
@@ -1027,6 +1203,7 @@
       editModalTitle.textContent = 'Nova Leitura';
       readingForm.reset();
       entryIdInput.value = '';
+      currentEditAltTitles = [];
       if (editLatestChapter) editLatestChapter.value = '';
       typeInput.value = 'Mangá';
       statusInput.value = 'Lendo';
@@ -1037,10 +1214,16 @@
       if (editSiteRatingInput) editSiteRatingInput.value = '';
       if (relatedSection) relatedSection.classList.add('hidden');
     }
+    renderEditAltTitles();
     editModal.classList.remove('hidden');
   };
 
-  const closeEditModal = () => editModal.classList.add('hidden');
+  const closeEditModal = () => {
+    currentEditAltTitles = [];
+    if (editAltTitleInput) editAltTitleInput.value = '';
+    if (editAltTitlesList) editAltTitlesList.innerHTML = '';
+    editModal.classList.add('hidden');
+  };
 
   addNewBtn.addEventListener('click', () => openEditModal(null));
   closeEditModalBtn.addEventListener('click', closeEditModal);
@@ -1175,23 +1358,37 @@
           showToast('Nenhum dado encontrado para esta obra.');
           return;
         }
-        if (!coverUrlInput.value.trim() && meta.coverUrl) {
-          coverUrlInput.value = meta.coverUrl;
-          updateEditCoverPreview(meta.coverUrl);
+        const nextCover = normalizeCoverUrl(meta.coverUrl);
+        if (nextCover) {
+          coverUrlInput.value = nextCover;
+          updateEditCoverPreview(nextCover);
         }
-        if (!authorInput.value.trim() && meta.author) authorInput.value = meta.author;
-        if (!genresInput.value.trim() && meta.genres) genresInput.value = meta.genres;
-        if ((!typeInput.value || typeInput.value === 'Mangá') && meta.type) typeInput.value = meta.type;
-        if (editSiteStatusInput && !editSiteStatusInput.value.trim() && meta.siteStatus) {
-          editSiteStatusInput.value = meta.siteStatus;
+        const nextAuthor = String(meta.author || '').trim();
+        if (nextAuthor) authorInput.value = nextAuthor;
+        const nextGenres = String(meta.genres || '').trim();
+        if (nextGenres) genresInput.value = nextGenres;
+        const nextType = String(meta.type || '').trim();
+        if (nextType) typeInput.value = nextType;
+        const nextSiteStatus = String(meta.siteStatus || '').trim();
+        if (editSiteStatusInput && nextSiteStatus) {
+          editSiteStatusInput.value = nextSiteStatus;
           applyAutoHiatusIfNeeded();
         }
-        if (editSiteRatingInput && !editSiteRatingInput.value.trim() && Number(meta.siteRating) > 0) {
-          editSiteRatingInput.value = String(meta.siteRating);
+        const rawSiteRating = Number(meta.siteRating);
+        if (editSiteRatingInput && Number.isFinite(rawSiteRating) && rawSiteRating > 0) {
+          const clampedRating = Math.max(0, Math.min(10, Math.round(rawSiteRating * 10) / 10));
+          editSiteRatingInput.value = String(clampedRating);
         }
-        if (editLatestChapter && meta.latestChapter) {
-          editLatestChapter.value = String(meta.latestChapter);
+        const nextLatest = String(meta.latestChapter || '').trim();
+        if (editLatestChapter && nextLatest && nextLatest !== '0') {
+          editLatestChapter.value = nextLatest;
         }
+        currentEditAltTitles = mergeAltTitlesList(
+          currentEditAltTitles,
+          title ? [{ title, source: 'site' }] : [],
+          meta.altTitles
+        );
+        renderEditAltTitles();
         showToast('Dados preenchidos!');
       } catch (err) {
         showToast('Erro ao buscar dados da obra.');
@@ -1231,6 +1428,7 @@
       tags: tagsInput ? tagsInput.value.trim() : '',
       releaseDay: getReleaseScheduleFromPicker(),
       altUrls: getAltUrlsFromForm(),
+      altTitles: normalizeAltTitlesList(currentEditAltTitles),
       coverUrl: coverUrlInput.value.trim(),
       rating: currentEditRating,
       siteRating: editSiteRatingInput
@@ -1427,7 +1625,9 @@
       restoreBtn.addEventListener('click', async () => {
         if (!Array.isArray(bkp.readings)) return;
         if (!window.confirm('Restaurar este backup substituirá sua lista local atual. Deseja continuar?')) return;
-        readings = JSON.parse(JSON.stringify(bkp.readings));
+        readings = JSON.parse(JSON.stringify(bkp.readings)).map((r) =>
+          r && typeof r === 'object' ? { ...r, altTitles: normalizeAltTitlesList(r.altTitles) } : r
+        );
         saveReadings();
         renderList();
         await runCloudSync(true);
@@ -1619,7 +1819,9 @@
         await updateSyncUI('syncing');
         const res = await window.SupabaseSync.pullReadingsOnly();
         if (res.synced) {
-          readings = res.readings;
+          readings = res.readings.map((r) =>
+            r && typeof r === 'object' ? { ...r, altTitles: normalizeAltTitlesList(r.altTitles) } : r
+          );
           saveReadings();
           renderList();
           showToast(`Recebido da nuvem (${res.readings.length} leituras)!`);
@@ -2826,7 +3028,7 @@
     populateSiteStatusFilter();
     updateClearFiltersBtn();
     updateBulkBar();
-    const query = normalizeText(searchInput.value);
+    const query = normalizeSearch(searchInput.value);
     const fType = filterType.value;
     const fStatus = filterStatus.value;
     const fSiteStatus = filterSiteStatus ? filterSiteStatus.value : '';
@@ -2902,8 +3104,11 @@
           }
         }
         if (query) {
-          const hay = normalizeText(
-            `${item.title} ${item.publisher} ${item.author} ${item.genres} ${item.tags} ${item.siteStatus || ''} ${item.notes}`
+          const altTitleText = Array.isArray(item.altTitles)
+            ? item.altTitles.map((a) => a?.title).filter(Boolean).join(' ')
+            : '';
+          const hay = normalizeSearch(
+            `${item.title} ${altTitleText} ${item.publisher} ${item.author} ${item.genres} ${item.tags} ${item.siteStatus || ''} ${item.notes}`
           );
           if (!hay.includes(query)) return false;
         }
@@ -3846,10 +4051,21 @@
 
   exportCsvBtn.addEventListener('click', () => {
     if (!readings.length) return showToast('Lista vazia.');
-    const headers = ['Nome', 'Capítulo', 'Tipo', 'Status', 'Publicadora', 'Autor', 'Gêneros', 'Link', 'Notas'];
+    const headers = ['Nome', 'Capítulo', 'Tipo', 'Status', 'Publicadora', 'Autor', 'Gêneros', 'Link', 'Notas', 'Títulos alternativos'];
     const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
     const rows = readings.map((r) =>
-      [r.title, r.chapter, r.type, r.status, r.publisher, r.author, r.genres, r.url, r.notes].map(esc).join(',')
+      [
+        r.title,
+        r.chapter,
+        r.type,
+        r.status,
+        r.publisher,
+        r.author,
+        r.genres,
+        r.url,
+        r.notes,
+        Array.isArray(r.altTitles) ? r.altTitles.map((a) => a?.title).filter(Boolean).join(' | ') : ''
+      ].map(esc).join(',')
     );
     const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\r\n');
     const date = new Date().toISOString().slice(0, 10);
@@ -3882,9 +4098,16 @@
     let updated = 0;
     for (const item of imported) {
       if (!item || !item.title || !item.url) continue;
-      const idx = readings.findIndex(
-        (r) => (item.id && r.id === item.id) || normalizeText(r.title) === normalizeText(item.title)
-      );
+      const itemTitleNorm = normalizeSearch(item.title);
+      const idx = readings.findIndex((r) => {
+        if (item.id && r.id === item.id) return true;
+        if (itemTitleNorm && normalizeSearch(r.title) === itemTitleNorm) return true;
+        return (
+          itemTitleNorm &&
+          Array.isArray(r.altTitles) &&
+          r.altTitles.some((a) => normalizeSearch(a?.title) === itemTitleNorm)
+        );
+      });
       const cleanItem = {
         id: item.id || generateId(),
         title: String(item.title),
@@ -3901,6 +4124,7 @@
         altUrls: Array.isArray(item.altUrls)
           ? item.altUrls.filter((a) => a && a.url).map((a) => ({ label: String(a.label || ''), url: String(a.url) }))
           : [],
+        altTitles: normalizeAltTitlesList(item.altTitles),
         coverUrl: String(item.coverUrl || ''),
         rating: Math.max(0, Math.min(5, Number(item.rating) || 0)),
         siteRating: Math.max(0, Math.min(10, Math.round((Number(item.siteRating) || 0) * 10) / 10)),
@@ -3932,6 +4156,7 @@
               ? existing.releaseDay
               : (cleanItem.releaseDay ?? ''),
           altUrls: Array.from(mergedAltMap.values()),
+          altTitles: mergeAltTitlesList(existing.altTitles, cleanItem.altTitles),
           isFavorite: Boolean(existing.isFavorite || cleanItem.isFavorite),
           relatedIds:
             Array.isArray(existing.relatedIds) && existing.relatedIds.length
@@ -4380,9 +4605,14 @@
 
     if (sharedUrl) {
       const baseUrl = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(sharedUrl) : sharedUrl;
-      const normTitle = normalizeText(cleanTitle);
+      const normTitle = normalizeSearch(cleanTitle);
       const existing = readings.find(
-        (r) => r.url === baseUrl || r.url === sharedUrl || (normTitle && normalizeText(r.title) === normTitle)
+        (r) =>
+          r.url === baseUrl ||
+          r.url === sharedUrl ||
+          (normTitle &&
+            (normalizeSearch(r.title) === normTitle ||
+              (Array.isArray(r.altTitles) && r.altTitles.some((a) => normalizeSearch(a?.title) === normTitle))))
       );
       if (existing) {
         openEditModal({

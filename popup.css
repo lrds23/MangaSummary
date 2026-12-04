@@ -2048,6 +2048,78 @@ textarea {
   padding: 4px 9px;
 }
 
+/* Alternative Titles Editor */
+.alt-titles-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+.alt-titles-list:empty {
+  display: none;
+}
+
+.alt-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.alt-title-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alt-title-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  text-transform: lowercase;
+  flex-shrink: 0;
+}
+
+.alt-title-lang {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.alt-title-promote-btn {
+  padding: 2px 6px !important;
+  font-size: 10px !important;
+  flex-shrink: 0;
+}
+
+.alt-title-rm-btn {
+  flex-shrink: 0;
+  font-size: 13px !important;
+  line-height: 1;
+  padding: 2px 5px !important;
+}
+
+.alt-title-add-row input {
+  flex: 1;
+  min-width: 0;
+}
+
 .list-footer {
   flex-wrap: wrap;
 }

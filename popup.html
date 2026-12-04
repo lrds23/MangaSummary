@@ -183,7 +183,7 @@
           </div>
         </div>
 
-        <details class="extra-details">
+        <details id="extraDetails" class="extra-details">
           <summary>Mais detalhes (Autor, Gêneros, Capa, Notas)</summary>
           <div class="extra-body">
             <div class="row-2">
@@ -252,6 +252,14 @@
                 <label class="day-chip"><input type="checkbox" value="4" /><span>Qui</span></label>
                 <label class="day-chip"><input type="checkbox" value="5" /><span>Sex</span></label>
                 <label class="day-chip"><input type="checkbox" value="6" /><span>Sáb</span></label>
+              </div>
+            </div>
+            <div class="field" id="altTitlesSection">
+              <label for="newAltTitleInput">Títulos Alternativos</label>
+              <div id="altTitlesList" class="alt-titles-list"></div>
+              <div class="input-with-btn alt-title-add-row">
+                <input id="newAltTitleInput" type="text" placeholder="Adicionar título alternativo..." />
+                <button type="button" id="addAltTitleBtn" class="mini-btn" title="Adicionar título alternativo">+</button>
               </div>
             </div>
             <div class="field" id="altUrlsSection">

@@ -21,6 +21,7 @@ create table if not exists public.readings (
   site_rating numeric(4,2) not null default 0,
   release_day text not null default '',
   alt_urls jsonb not null default '[]'::jsonb,
+  alt_titles jsonb not null default '[]'::jsonb,
   is_favorite boolean not null default false,
   history jsonb not null default '[]'::jsonb,
   related_ids jsonb not null default '[]'::jsonb,
@@ -43,6 +44,7 @@ alter table public.readings add column if not exists latest_chapter_url text not
 alter table public.readings add column if not exists site_status text not null default '';
 alter table public.readings add column if not exists site_rating numeric(4,2) not null default 0;
 alter table public.readings add column if not exists deleted_at bigint not null default 0;
+alter table public.readings add column if not exists alt_titles jsonb not null default '[]'::jsonb;
 
 create index if not exists readings_user_updated_idx
   on public.readings (user_id, updated_at desc);

@@ -33,13 +33,17 @@ import {
   fetchMetadataByTitle,
   formatReleaseSchedule,
   incrementChapterString,
+  mergeAltTitles,
+  normalizeAltTitles,
   normalizeCoverUrl,
+  normalizeSearchText,
   normalizeText,
   parseChapterNum,
   parseReleaseSchedule,
   parseTags,
 } from '../helpers';
 import type {
+  AltTitle,
   AppNotification,
   LayoutPreset,
   PaletteKey,
@@ -131,6 +135,7 @@ function ModalShell({
 
 export interface ReadingFormData {
   title: string;
+  altTitles: AltTitle[];
   chapter: string;
   latestChapter: string;
   type: string;
@@ -148,6 +153,8 @@ export interface ReadingFormData {
   notes: string;
   relatedIds: string[];
 }
+
+export type ReadingFormValues = ReadingFormData;
 
 export interface ReadingFormModalProps {
   visible: boolean;
@@ -169,6 +176,8 @@ export function ReadingFormModal({
   isWide = false,
 }: ReadingFormModalProps) {
   const [title, setTitle] = useState('');
+  const [altTitles, setAltTitles] = useState<AltTitle[]>([]);
+  const [newAltTitle, setNewAltTitle] = useState('');
   const [chapter, setChapter] = useState('0');
   const [latestChapter, setLatestChapter] = useState('');
   const [type, setType] = useState<string>('Mangá');
@@ -197,6 +206,7 @@ export function ReadingFormModal({
     if (!visible) return;
     if (editing) {
       setTitle(editing.title || '');
+      setAltTitles(normalizeAltTitles(editing.altTitles));
       setChapter(String(editing.chapter ?? '0'));
       setLatestChapter(editing.latestChapter || '');
       setType(editing.type || 'Mangá');
@@ -216,6 +226,7 @@ export function ReadingFormModal({
       setRelatedIds(Array.isArray(editing.relatedIds) ? editing.relatedIds : []);
     } else {
       setTitle('');
+      setAltTitles([]);
       setChapter('0');
       setLatestChapter('');
       setType('Mangá');
@@ -234,6 +245,7 @@ export function ReadingFormModal({
       setNotes('');
       setRelatedIds([]);
     }
+    setNewAltTitle('');
     setRelatedQuery('');
     setMetaMessage('');
     setError('');
@@ -277,45 +289,93 @@ export function ReadingFormModal({
         setMetaMessage('Nenhum dado encontrado para este título.');
         return;
       }
-      let filledCount = 0;
-      if (!coverUrl.trim() && meta.coverUrl) {
+      let updatedCount = 0;
+      if (meta.coverUrl) {
+        const oldNorm = normalizeCoverUrl(coverUrl);
+        const newNorm = normalizeCoverUrl(meta.coverUrl);
+        if (Platform.OS === 'web' && oldNorm && oldNorm !== newNorm) {
+          const isPcProxy =
+            typeof window !== 'undefined' &&
+            (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+            window.location.port === '48723';
+          void invalidateCoverCache(oldNorm, url.trim(), isPcProxy);
+        }
         setCoverUrl(meta.coverUrl);
-        filledCount++;
+        setCoverPreviewNonce((n) => n + 1);
+        updatedCount++;
       }
-      if (!author.trim() && meta.author) {
+      if (meta.author) {
         setAuthor(meta.author);
-        filledCount++;
+        updatedCount++;
       }
-      if (!genres.trim() && meta.genres) {
+      if (meta.genres) {
         setGenres(meta.genres);
-        filledCount++;
+        updatedCount++;
       }
-      if ((!type.trim() || (!editing && !typeTouched)) && meta.type) {
+      if (meta.type) {
         setType(meta.type);
-        filledCount++;
+        setTypeTouched(true);
+        updatedCount++;
       }
-      if (!siteStatus.trim() && meta.siteStatus) {
+      if (meta.siteStatus) {
         applySiteStatus(meta.siteStatus);
-        filledCount++;
+        updatedCount++;
       }
-      if (!siteRating.trim() && meta.siteRating && meta.siteRating > 0) {
+      if (meta.siteRating && meta.siteRating > 0) {
         setSiteRating(String(meta.siteRating));
-        filledCount++;
+        updatedCount++;
       }
-      if (!latestChapter.trim() && meta.latestChapter) {
+      if (meta.latestChapter) {
         setLatestChapter(meta.latestChapter);
-        filledCount++;
+        updatedCount++;
       }
+
+      const nextAltTitles = mergeAltTitles(
+        altTitles,
+        cleanTitle ? [{ title: cleanTitle, source: 'site' }] : undefined,
+        meta.altTitles
+      );
+      setAltTitles(nextAltTitles);
+
       setMetaMessage(
-        filledCount > 0
-          ? `Preenchido(s) ${filledCount} campo(s) vazio(s) via ${meta.publisher || 'busca'}.`
-          : 'Campos já preenchidos; nada alterado.'
+        updatedCount > 0
+          ? `Atualizado(s) ${updatedCount} campo(s) via ${meta.publisher || 'busca'}.`
+          : 'Metadados atualizados.'
       );
     } catch {
       setMetaMessage('Erro ao buscar metadados.');
     } finally {
       setFetchingMeta(false);
     }
+  };
+
+  const handleAddManualAltTitle = () => {
+    const clean = newAltTitle.trim();
+    if (!clean) return;
+    setAltTitles((prev) => mergeAltTitles(prev, [{ title: clean, source: 'manual' }]));
+    setNewAltTitle('');
+  };
+
+  const handlePromoteAltTitle = (entry: AltTitle) => {
+    const promotedTitle = entry.title.trim();
+    if (!promotedTitle) return;
+    const promotedKey = promotedTitle.toLowerCase();
+    const oldPrimary = title.trim();
+    const remaining = altTitles.filter(
+      (a) => a.title.trim().toLowerCase() !== promotedKey
+    );
+    const nextAlts =
+      oldPrimary && oldPrimary.toLowerCase() !== promotedKey
+        ? mergeAltTitles(remaining, [{ title: oldPrimary, source: 'site' }])
+        : remaining;
+    setTitle(promotedTitle);
+    setAltTitles(nextAlts);
+    if (error) setError('');
+  };
+
+  const handleRemoveAltTitle = (targetTitle: string) => {
+    const key = targetTitle.trim().toLowerCase();
+    setAltTitles((prev) => prev.filter((a) => a.title.trim().toLowerCase() !== key));
   };
 
   const toggleRelatedId = (id: string) => {
@@ -325,10 +385,14 @@ export function ReadingFormModal({
   };
 
   const availableRelated = useMemo(() => {
-    const normQ = normalizeText(relatedQuery);
+    const normQ = normalizeSearchText(relatedQuery);
     return allReadings
       .filter((r) => r.id !== editing?.id)
-      .filter((r) => !normQ || normalizeText(r.title).includes(normQ));
+      .filter((r) => {
+        if (!normQ) return true;
+        const altText = (r.altTitles || []).map((a) => a.title).join(' ');
+        return normalizeSearchText(`${r.title} ${altText}`).includes(normQ);
+      });
   }, [allReadings, editing?.id, relatedQuery]);
 
   const handleSubmit = () => {
@@ -339,6 +403,7 @@ export function ReadingFormModal({
     const parsedSiteRating = parseFloat(siteRating.replace(',', '.'));
     onSave({
       title: title.trim(),
+      altTitles: normalizeAltTitles(altTitles),
       chapter: chapter.trim() || '0',
       latestChapter: latestChapter.trim(),
       type: type || 'Mangá',
@@ -426,6 +491,117 @@ export function ReadingFormModal({
         {metaMessage ? (
           <Text style={[styles.helperText, { color: colors.textMuted }]}>{metaMessage}</Text>
         ) : null}
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>
+          Títulos alternativos ({altTitles.length})
+        </Text>
+        <View
+          style={[
+            styles.altTitlesBox,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          ]}
+        >
+          {altTitles.length > 0 ? (
+            <View style={styles.altTitlesList}>
+              {altTitles.map((entry) => (
+                <View
+                  key={entry.title.toLowerCase()}
+                  style={[
+                    styles.altTitleRow,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={[styles.altTitleText, { color: colors.text }]} numberOfLines={2}>
+                    {entry.title}
+                  </Text>
+                  <View style={styles.altTitleMetaRow}>
+                    <View
+                      style={[
+                        styles.altTitleBadge,
+                        { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                      ]}
+                    >
+                      <Text style={[styles.altTitleBadgeText, { color: colors.textMuted }]}>
+                        {entry.source}
+                      </Text>
+                    </View>
+                    {entry.lang ? (
+                      <View
+                        style={[
+                          styles.altTitleBadge,
+                          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                        ]}
+                      >
+                        <Text style={[styles.altTitleBadgeText, { color: colors.accent }]}>
+                          {entry.lang}
+                        </Text>
+                      </View>
+                    ) : null}
+                    <TouchableOpacity
+                      onPress={() => handlePromoteAltTitle(entry)}
+                      accessibilityLabel={`Definir "${entry.title}" como título principal`}
+                      style={[
+                        styles.altTitlePromoteBtn,
+                        { backgroundColor: colors.accent + '22', borderColor: colors.accent },
+                      ]}
+                    >
+                      <Text style={[styles.altTitlePromoteText, { color: colors.accent }]}>
+                        Principal
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleRemoveAltTitle(entry.title)}
+                      accessibilityLabel={`Remover título alternativo "${entry.title}"`}
+                      style={[
+                        styles.altTitleRemoveBtn,
+                        { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                      ]}
+                    >
+                      <AppIcon name="close" size={12} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+              Nenhum título alternativo cadastrado.
+            </Text>
+          )}
+          <View style={styles.altTitleAddRow}>
+            <TextInput
+              value={newAltTitle}
+              onChangeText={setNewAltTitle}
+              onSubmitEditing={handleAddManualAltTitle}
+              placeholder="Adicionar título alternativo..."
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                styles.flex1,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  color: colors.text,
+                  paddingVertical: 7,
+                },
+              ]}
+            />
+            <TouchableOpacity
+              onPress={handleAddManualAltTitle}
+              disabled={!newAltTitle.trim()}
+              accessibilityLabel="Adicionar título alternativo"
+              style={[
+                styles.altTitleAddBtn,
+                {
+                  backgroundColor: colors.accent,
+                  opacity: newAltTitle.trim() ? 1 : 0.45,
+                },
+              ]}
+            >
+              <AppIcon name="plus" size={16} color={colors.accentText} />
+            </TouchableOpacity>
+          </View>
+        </View>
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}>
@@ -2499,6 +2675,73 @@ const styles = StyleSheet.create({
   metaBtnText: {
     fontSize: 12,
     fontWeight: '700',
+  },
+  altTitlesBox: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 8,
+    gap: 8,
+  },
+  altTitlesList: {
+    gap: 6,
+  },
+  altTitleRow: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 6,
+  },
+  altTitleText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  altTitleMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  altTitleBadge: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  altTitleBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  altTitlePromoteBtn: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginLeft: 'auto',
+  },
+  altTitlePromoteText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  altTitleRemoveBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  altTitleAddRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  altTitleAddBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chapterRow: {
     flexDirection: 'row',

@@ -3,6 +3,12 @@ export interface AltUrl {
   url: string;
 }
 
+export interface AltTitle {
+  title: string;
+  source: string;
+  lang?: string;
+}
+
 export interface HistoryEntry {
   chapter: string;
   url: string;
@@ -27,6 +33,7 @@ export interface Reading {
   siteRating: number;
   releaseDay: string;
   altUrls: AltUrl[];
+  altTitles: AltTitle[];
   isFavorite: boolean;
   history: HistoryEntry[];
   relatedIds: string[];
