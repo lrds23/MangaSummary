@@ -34,11 +34,33 @@
     }
   };
 
+  let cachedJsonConfig = null;
+  const loadJsonConfig = async () => {
+    if (cachedJsonConfig) return cachedJsonConfig;
+    try {
+      const res = await fetch('../cloud/supabase-config.json', { cache: 'no-store' });
+      if (res.ok) {
+        cachedJsonConfig = (await res.json()) || {};
+        return cachedJsonConfig;
+      }
+    } catch {
+      // Fallback to storage/window config
+    }
+    return {};
+  };
+
   const getConfig = async () => {
-    const saved = await storageGet(CONFIG_KEY);
+    const [jsonCfg, saved] = await Promise.all([loadJsonConfig(), storageGet(CONFIG_KEY)]);
     const fallback = window.APP_CONFIG || {};
-    const url = ((saved && saved.url) || fallback.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-    const anonKey = ((saved && saved.anonKey) || fallback.SUPABASE_ANON_KEY || '').trim();
+    const url = (jsonCfg.SUPABASE_URL || (saved && saved.url) || fallback.SUPABASE_URL || '')
+      .trim()
+      .replace(/\/+$/, '');
+    const anonKey = (
+      jsonCfg.SUPABASE_ANON_KEY ||
+      (saved && saved.anonKey) ||
+      fallback.SUPABASE_ANON_KEY ||
+      ''
+    ).trim();
     return { url, anonKey, isConfigured: Boolean(url && anonKey) };
   };
 

@@ -48,7 +48,23 @@
   </div>
   <script>
     (function () {
-      var params = new URLSearchParams(window.location.search);
+      var search = window.location.search || '';
+      if (window.opener && (search.indexOf('code=') !== -1 || search.indexOf('error=') !== -1)) {
+        try {
+          window.opener.postMessage(
+            { type: 'CHAPTRACK_OAUTH_CALLBACK', url: window.location.href },
+            window.location.origin
+          );
+        } catch (e) {}
+        var popupStatusEl = document.getElementById('status');
+        var popupBtnEl = document.getElementById('openAppBtn');
+        if (popupStatusEl) popupStatusEl.textContent = 'Autenticação concluída. Fechando janela...';
+        if (popupBtnEl) popupBtnEl.style.display = 'none';
+        window.close();
+        return;
+      }
+
+      var params = new URLSearchParams(search);
       var target = params.get('target') || 'chaptrack://auth';
       var hash = window.location.hash || '';
       var statusEl = document.getElementById('status');

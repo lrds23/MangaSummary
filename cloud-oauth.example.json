@@ -1,0 +1,17 @@
+{
+  "google": {
+    "clientId": "SEU_CLIENT_ID_GOOGLE.apps.googleusercontent.com",
+    "clientSecret": ""
+  },
+  "onedrive": {
+    "clientId": "SEU_APPLICATION_CLIENT_ID_AZURE"
+  },
+  "dropbox": {
+    "clientId": "SEU_APP_KEY_DROPBOX"
+  },
+  "webdav": {
+    "url": "https://seu-nextcloud.exemplo.com/remote.php/dav/files/usuario/",
+    "username": "seu-usuario",
+    "password": "sua-senha-de-aplicativo"
+  }
+}

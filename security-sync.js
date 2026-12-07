@@ -6,6 +6,7 @@
 
   const PIN_STORAGE_KEY = 'app_pin_config';
   const PIN_SESSION_KEY = 'app_pin_unlocked';
+  const PIN_SESSION_VALUE_KEY = 'app_pin_session_value';
   const QUEUE_STORAGE_KEY = 'offline_sync_queue';
   const VALID_STATUSES = ['Lendo', 'Completo', 'Planejando', 'Em Pausa', 'Dropado'];
 
@@ -68,20 +69,48 @@
     }
   };
 
-  const lockSession = () => {
+  const getSessionPin = () => {
+    try {
+      return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(PIN_SESSION_VALUE_KEY) || '' : '';
+    } catch {
+      return '';
+    }
+  };
+
+  const setSessionPin = (pin) => {
     try {
       if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.removeItem(PIN_SESSION_KEY);
+        const clean = String(pin || '').trim();
+        if (clean) {
+          sessionStorage.setItem(PIN_SESSION_VALUE_KEY, clean);
+        } else {
+          sessionStorage.removeItem(PIN_SESSION_VALUE_KEY);
+        }
       }
     } catch {
       // Ignore sessionStorage errors
     }
   };
 
-  const unlockSession = () => {
+  const lockSession = () => {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(PIN_SESSION_KEY);
+        sessionStorage.removeItem(PIN_SESSION_VALUE_KEY);
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  };
+
+  const unlockSession = (pin = '') => {
     try {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.setItem(PIN_SESSION_KEY, '1');
+        const clean = String(pin || '').trim();
+        if (clean) {
+          sessionStorage.setItem(PIN_SESSION_VALUE_KEY, clean);
+        }
       }
     } catch {
       // Ignore sessionStorage errors
@@ -114,7 +143,7 @@
       updatedAt: Date.now()
     };
     await writeStorage(PIN_STORAGE_KEY, config);
-    unlockSession();
+    unlockSession(clean);
     return config;
   };
 
@@ -134,7 +163,7 @@
     }
     const candidateHash = await hashPin(clean);
     if (candidateHash === config.hash) {
-      unlockSession();
+      unlockSession(clean);
       return true;
     }
     return false;
@@ -525,6 +554,8 @@
     removePin,
     verifyPin,
     isSessionUnlocked,
+    getSessionPin,
+    setSessionPin,
     lockSession,
     unlockSession,
     getQueue,

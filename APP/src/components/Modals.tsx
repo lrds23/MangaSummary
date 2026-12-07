@@ -10,6 +10,7 @@ import {
   ScrollView,
   Share,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -28,6 +29,15 @@ import {
 import { invalidateCoverCache } from '../imageCache';
 import { clearAppLogs, getAppLogsText, loadAppLogs } from '../logger';
 import { getOAuthRedirectUri } from '../supabase';
+import {
+  CLOUD_DESTINATIONS,
+  getCloudRedirectUri,
+  PROVIDER_LABELS,
+  resolveEffectiveClientId,
+  type CloudConfig,
+  type CloudConnectOptions,
+  type CloudDestination,
+} from '../cloudSync';
 import {
   computeStats,
   fetchMetadataByTitle,
@@ -2059,6 +2069,18 @@ export interface SettingsModalProps {
   onPushOnly?: () => void;
   onPullOnly?: () => void;
   onSignOut: () => void;
+  cloudConfig?: CloudConfig | null;
+  cloudConnected?: boolean;
+  cloudConnecting?: boolean;
+  cloudPin?: string;
+  onSelectCloudDestination?: (dest: CloudDestination) => void;
+  onConnectCloud?: (
+    dest: Exclude<CloudDestination, 'supabase'>,
+    params: CloudConnectOptions
+  ) => Promise<void> | void;
+  onDisconnectCloud?: (dest: Exclude<CloudDestination, 'supabase'>) => Promise<void> | void;
+  onToggleCloudEncrypt?: (enabled: boolean, pin: string) => Promise<boolean> | boolean;
+  onSaveCloudPin?: (pin: string) => Promise<void> | void;
 }
 
 export function SettingsModal({
@@ -2080,11 +2102,43 @@ export function SettingsModal({
   onPushOnly,
   onPullOnly,
   onSignOut,
+  cloudConfig = null,
+  cloudConnected = false,
+  cloudConnecting = false,
+  cloudPin = '',
+  onSelectCloudDestination,
+  onConnectCloud,
+  onDisconnectCloud,
+  onToggleCloudEncrypt,
+  onSaveCloudPin,
 }: SettingsModalProps) {
   const [sbUrl, setSbUrl] = useState(supabaseConfig.url || '');
   const [sbKey, setSbKey] = useState(supabaseConfig.anonKey || '');
   const [savedMsg, setSavedMsg] = useState('');
   const [logsText, setLogsText] = useState('');
+
+  // File-cloud provider form states
+  const activeDestination: CloudDestination = cloudConfig?.destination || 'supabase';
+  const [oauthClientId, setOauthClientId] = useState('');
+  const [oauthClientSecret, setOauthClientSecret] = useState('');
+  const [showAdvancedCloud, setShowAdvancedCloud] = useState(false);
+  const [davUrl, setDavUrl] = useState('');
+  const [davUser, setDavUser] = useState('');
+  const [davPass, setDavPass] = useState('');
+  const [pinInput, setPinInput] = useState(cloudPin || '');
+  const [cloudMsg, setCloudMsg] = useState('');
+  const [cloudErr, setCloudErr] = useState('');
+
+  const activeCloudAccountLabel = useMemo(() => {
+    if (!cloudConfig || activeDestination === 'supabase') return '';
+    if (activeDestination === 'webdav') {
+      const w = cloudConfig.providers.webdav;
+      return w?.connected ? w.username || w.url || '' : '';
+    }
+    const t = cloudConfig.providers[activeDestination]?.token;
+    if (!t || !t.accessToken) return '';
+    return t.accountEmail || t.accountName || '';
+  }, [cloudConfig, activeDestination]);
 
   const refreshLogs = async () => {
     await loadAppLogs();
@@ -2096,13 +2150,102 @@ export function SettingsModal({
       setSbUrl(supabaseConfig.url || '');
       setSbKey(supabaseConfig.anonKey || '');
       setSavedMsg('');
+      setCloudMsg('');
+      setCloudErr('');
+      setPinInput(cloudPin || '');
       void refreshLogs();
     }
-  }, [visible, supabaseConfig]);
+  }, [visible, supabaseConfig, cloudPin]);
+
+  useEffect(() => {
+    if (!visible || !cloudConfig) return;
+    if (
+      activeDestination === 'google' ||
+      activeDestination === 'onedrive' ||
+      activeDestination === 'dropbox'
+    ) {
+      const p = cloudConfig.providers[activeDestination];
+      setOauthClientId(p?.clientId || '');
+      setOauthClientSecret(p?.clientSecret || '');
+    } else if (activeDestination === 'webdav') {
+      const w = cloudConfig.providers.webdav;
+      setDavUrl(w?.url || '');
+      setDavUser(w?.username || '');
+      setDavPass(w?.password || '');
+    }
+    setShowAdvancedCloud(false);
+    setCloudMsg('');
+    setCloudErr('');
+  }, [visible, activeDestination, cloudConfig]);
 
   const handleSaveSupabase = () => {
     onSaveSupabase(sbUrl.trim(), sbKey.trim());
     setSavedMsg('Configuração Supabase salva.');
+  };
+
+  const handleConnectActiveProvider = async (switchAccount = false) => {
+    if (!onConnectCloud || activeDestination === 'supabase') return;
+    setCloudErr('');
+    setCloudMsg('');
+    if (activeDestination === 'webdav') {
+      if (!davUrl.trim() || !davUser.trim() || !davPass.trim()) {
+        setCloudErr('Preencha URL, usuário e senha de aplicativo do WebDAV.');
+        return;
+      }
+      await onConnectCloud('webdav', {
+        url: davUrl.trim(),
+        username: davUser.trim(),
+        password: davPass,
+      });
+      return;
+    }
+    const effectiveId = resolveEffectiveClientId(activeDestination, oauthClientId);
+    if (!effectiveId) {
+      setShowAdvancedCloud(true);
+      setCloudErr(
+        `Client ID padrão do ${PROVIDER_LABELS[activeDestination]} não configurado. Informe um Client ID em Configuração avançada.`
+      );
+      return;
+    }
+    const loginHint =
+      !switchAccount && (activeDestination === 'google' || activeDestination === 'onedrive')
+        ? session?.user?.email || ''
+        : '';
+    await onConnectCloud(activeDestination, {
+      clientId: oauthClientId.trim(),
+      clientSecret: oauthClientSecret.trim(),
+      loginHint,
+      switchAccount,
+    });
+  };
+
+  const handleToggleEncrypt = async (nextVal: boolean) => {
+    setCloudErr('');
+    setCloudMsg('');
+    const cleanPin = pinInput.trim();
+    if (nextVal && !cleanPin) {
+      setCloudErr('Defina um PIN abaixo antes de ativar a criptografia AES-GCM.');
+      return;
+    }
+    if (onToggleCloudEncrypt) {
+      const ok = await onToggleCloudEncrypt(nextVal, cleanPin);
+      if (ok) {
+        setCloudMsg(
+          nextVal
+            ? 'Criptografia AES-GCM ativada para o arquivo na nuvem.'
+            : 'Criptografia desativada (arquivo apenas compactado em gzip).'
+        );
+      }
+    }
+  };
+
+  const handleSavePinPress = async () => {
+    setCloudErr('');
+    setCloudMsg('');
+    if (onSaveCloudPin) {
+      await onSaveCloudPin(pinInput.trim());
+      setCloudMsg(pinInput.trim() ? 'PIN salvo neste dispositivo.' : 'PIN removido.');
+    }
   };
 
   const inputStyle = [
@@ -2226,130 +2369,393 @@ export function SettingsModal({
 
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Conta e Sincronização</Text>
-          {session ? (
-            <>
-              <Text style={[styles.helperText, { color: colors.textMuted, marginBottom: 10 }]}>
-                Conectado como: {session.user?.email || session.user?.id || 'Usuário'}
-              </Text>
-              <View style={styles.syncBtnsRow}>
+
+          <Text style={[styles.label, { color: colors.textMuted, marginTop: 2 }]}>
+            Destino da Nuvem
+          </Text>
+          <View style={[styles.chipsWrap, { marginBottom: 10 }]}>
+            {CLOUD_DESTINATIONS.map((dest) => {
+              const active = activeDestination === dest;
+              return (
                 <TouchableOpacity
-                  onPress={onSyncNow}
-                  disabled={syncing}
-                  accessibilityLabel="Sincronizar agora"
+                  key={dest}
+                  onPress={() => onSelectCloudDestination?.(dest)}
+                  accessibilityLabel={`Selecionar destino: ${PROVIDER_LABELS[dest]}`}
                   style={[
-                    styles.primaryBtn,
-                    { backgroundColor: colors.accent, opacity: syncing ? 0.6 : 1 },
+                    styles.chip,
+                    {
+                      backgroundColor: active ? colors.accent : colors.surface,
+                      borderColor: active ? colors.accent : colors.border,
+                    },
                   ]}
                 >
-                  {syncing ? (
+                  <Text
+                    style={[
+                      styles.chipText,
+                      { color: active ? colors.accentText : colors.text },
+                    ]}
+                  >
+                    {PROVIDER_LABELS[dest]}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {activeDestination === 'supabase' ? (
+            session ? (
+              <>
+                <Text style={[styles.helperText, { color: colors.textMuted, marginBottom: 10 }]}>
+                  Conectado como: {session.user?.email || session.user?.id || 'Usuário'}
+                </Text>
+                <View style={styles.syncBtnsRow}>
+                  <TouchableOpacity
+                    onPress={onSyncNow}
+                    disabled={syncing}
+                    accessibilityLabel="Sincronizar agora"
+                    style={[
+                      styles.primaryBtn,
+                      { backgroundColor: colors.accent, opacity: syncing ? 0.6 : 1 },
+                    ]}
+                  >
+                    {syncing ? (
+                      <ActivityIndicator size="small" color={colors.accentText} />
+                    ) : (
+                      <Text style={[styles.btnText, { color: colors.accentText }]}>
+                        Sincronizar Agora
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                  {onPushOnly && (
+                    <TouchableOpacity
+                      onPress={onPushOnly}
+                      disabled={syncing}
+                      accessibilityLabel="Enviar dados para nuvem"
+                      style={[
+                        styles.secondaryBtn,
+                        { backgroundColor: colors.surface, borderColor: colors.border, opacity: syncing ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.btnText, { color: colors.text }]}>Enviar ↑</Text>
+                    </TouchableOpacity>
+                  )}
+                  {onPullOnly && (
+                    <TouchableOpacity
+                      onPress={onPullOnly}
+                      disabled={syncing}
+                      accessibilityLabel="Receber dados da nuvem"
+                      style={[
+                        styles.secondaryBtn,
+                        { backgroundColor: colors.surface, borderColor: colors.border, opacity: syncing ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.btnText, { color: colors.text }]}>Receber ↓</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    onPress={onSignOut}
+                    accessibilityLabel="Sair da conta"
+                    style={[
+                      styles.secondaryBtn,
+                      { backgroundColor: colors.surface, borderColor: colors.danger },
+                    ]}
+                  >
+                    <Text style={[styles.btnText, { color: colors.danger }]}>Sair</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : (
+              <TouchableOpacity
+                onPress={onSignInGoogle}
+                accessibilityLabel="Entrar com Google"
+                style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
+              >
+                <Text style={[styles.btnText, { color: colors.accentText }]}>
+                  Entrar com Google
+                </Text>
+              </TouchableOpacity>
+            )
+          ) : (
+            <View style={{ gap: 8 }}>
+              <Text
+                style={[
+                  styles.helperText,
+                  { color: cloudConnected ? colors.success : colors.textMuted, marginTop: 0 },
+                ]}
+              >
+                Status ({PROVIDER_LABELS[activeDestination]}):{' '}
+                {cloudConnected
+                  ? activeCloudAccountLabel
+                    ? `Conectado • ${activeCloudAccountLabel}`
+                    : 'Conectado'
+                  : 'Desconectado'}
+              </Text>
+
+              {activeDestination === 'webdav' ? (
+                <>
+                  <Text style={[styles.label, { color: colors.textMuted }]}>URL WebDAV</Text>
+                  <TextInput
+                    value={davUrl}
+                    onChangeText={setDavUrl}
+                    placeholder="https://cloud.exemplo.com/remote.php/dav/files/usuario"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    style={inputStyle}
+                  />
+
+                  <Text style={[styles.label, { color: colors.textMuted }]}>Usuário</Text>
+                  <TextInput
+                    value={davUser}
+                    onChangeText={setDavUser}
+                    placeholder="usuario"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    style={inputStyle}
+                  />
+
+                  <Text style={[styles.label, { color: colors.textMuted }]}>
+                    Senha de aplicativo
+                  </Text>
+                  <TextInput
+                    value={davPass}
+                    onChangeText={setDavPass}
+                    placeholder="••••••••••••"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    secureTextEntry
+                    style={inputStyle}
+                  />
+                </>
+              ) : (
+                <>
+                  <TouchableOpacity
+                    onPress={() => setShowAdvancedCloud((prev) => !prev)}
+                    accessibilityLabel="Alternar configuração avançada do provedor"
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingVertical: 8,
+                      paddingHorizontal: 10,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      backgroundColor: colors.surface,
+                    }}
+                  >
+                    <Text style={[styles.labelInline, { color: colors.textMuted, fontSize: 12 }]}>
+                      Configuração avançada (Client Secret)
+                    </Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: '700' }}>
+                      {showAdvancedCloud ? '▲' : '▼'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {showAdvancedCloud && (
+                    <View style={{ gap: 6, paddingTop: 4 }}>
+                      <Text style={[styles.label, { color: colors.textMuted }]}>
+                        Client Secret (opcional)
+                      </Text>
+                      <TextInput
+                        value={oauthClientSecret}
+                        onChangeText={setOauthClientSecret}
+                        placeholder="Opcional (PKCE não exige)"
+                        placeholderTextColor={colors.textMuted}
+                        autoCapitalize="none"
+                        secureTextEntry
+                        style={inputStyle}
+                      />
+
+                      <Text style={[styles.label, { color: colors.textMuted }]}>
+                        Redirect URI deste dispositivo
+                      </Text>
+                      <Text
+                        selectable
+                        style={[
+                          styles.helperText,
+                          {
+                            color: colors.text,
+                            backgroundColor: colors.surface,
+                            padding: 8,
+                            borderRadius: 6,
+                            marginTop: 0,
+                          },
+                        ]}
+                      >
+                        {getCloudRedirectUri()}
+                      </Text>
+                    </View>
+                  )}
+                </>
+              )}
+
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginTop: 8,
+                  paddingTop: 8,
+                  borderTopWidth: 1,
+                  borderTopColor: colors.border,
+                  gap: 10,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.labelInline, { color: colors.text, fontSize: 13 }]}>
+                    Criptografar arquivo com PIN (AES-GCM)
+                  </Text>
+                  <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 2 }]}>
+                    Opcional. Protege o arquivo library.ctpack com seu PIN.
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(cloudConfig?.encryptWithPin)}
+                  onValueChange={(v) => void handleToggleEncrypt(v)}
+                  trackColor={{ false: colors.border, true: colors.accent }}
+                />
+              </View>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <TextInput
+                  value={pinInput}
+                  onChangeText={setPinInput}
+                  placeholder="PIN para criptografia (AES-GCM)"
+                  placeholderTextColor={colors.textMuted}
+                  autoCapitalize="none"
+                  secureTextEntry
+                  style={[...inputStyle, { flex: 1 }]}
+                />
+                <TouchableOpacity
+                  onPress={() => void handleSavePinPress()}
+                  accessibilityLabel="Salvar PIN"
+                  style={[
+                    styles.secondaryBtn,
+                    {
+                      flex: 0,
+                      paddingHorizontal: 14,
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.btnText, { color: colors.text, fontSize: 12 }]}>
+                    Salvar PIN
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {cloudErr ? (
+                <Text style={[styles.helperText, { color: colors.danger, marginTop: 2 }]}>
+                  {cloudErr}
+                </Text>
+              ) : null}
+              {cloudMsg ? (
+                <Text style={[styles.helperText, { color: colors.success, marginTop: 2 }]}>
+                  {cloudMsg}
+                </Text>
+              ) : null}
+
+              <View style={[styles.syncBtnsRow, { marginTop: 6 }]}>
+                <TouchableOpacity
+                  onPress={() => void handleConnectActiveProvider(false)}
+                  disabled={cloudConnecting}
+                  accessibilityLabel={`Conectar ${PROVIDER_LABELS[activeDestination]}`}
+                  style={[
+                    styles.primaryBtn,
+                    { backgroundColor: colors.accent, opacity: cloudConnecting ? 0.6 : 1 },
+                  ]}
+                >
+                  {cloudConnecting ? (
                     <ActivityIndicator size="small" color={colors.accentText} />
                   ) : (
                     <Text style={[styles.btnText, { color: colors.accentText }]}>
-                      Sincronizar Agora
+                      {cloudConnected ? 'Reconectar' : 'Conectar'}
                     </Text>
                   )}
                 </TouchableOpacity>
-                {onPushOnly && (
+                {cloudConnected && activeDestination !== 'webdav' && (
                   <TouchableOpacity
-                    onPress={onPushOnly}
-                    disabled={syncing}
-                    accessibilityLabel="Enviar dados para nuvem"
+                    onPress={() => void handleConnectActiveProvider(true)}
+                    disabled={cloudConnecting}
+                    accessibilityLabel={`Trocar conta ${PROVIDER_LABELS[activeDestination]}`}
                     style={[
                       styles.secondaryBtn,
-                      { backgroundColor: colors.surface, borderColor: colors.border, opacity: syncing ? 0.6 : 1 },
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border,
+                        opacity: cloudConnecting ? 0.6 : 1,
+                      },
                     ]}
                   >
-                    <Text style={[styles.btnText, { color: colors.text }]}>Enviar ↑</Text>
+                    <Text style={[styles.btnText, { color: colors.text }]}>Trocar conta</Text>
                   </TouchableOpacity>
                 )}
-                {onPullOnly && (
+                {cloudConnected && (
                   <TouchableOpacity
-                    onPress={onPullOnly}
-                    disabled={syncing}
-                    accessibilityLabel="Receber dados da nuvem"
+                    onPress={() => void onDisconnectCloud?.(activeDestination)}
+                    disabled={cloudConnecting}
+                    accessibilityLabel={`Desconectar ${PROVIDER_LABELS[activeDestination]}`}
                     style={[
                       styles.secondaryBtn,
-                      { backgroundColor: colors.surface, borderColor: colors.border, opacity: syncing ? 0.6 : 1 },
+                      { backgroundColor: colors.surface, borderColor: colors.danger },
                     ]}
                   >
-                    <Text style={[styles.btnText, { color: colors.text }]}>Receber ↓</Text>
+                    <Text style={[styles.btnText, { color: colors.danger }]}>Desconectar</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity
-                  onPress={onSignOut}
-                  accessibilityLabel="Sair da conta"
-                  style={[
-                    styles.secondaryBtn,
-                    { backgroundColor: colors.surface, borderColor: colors.danger },
-                  ]}
-                >
-                  <Text style={[styles.btnText, { color: colors.danger }]}>Sair</Text>
-                </TouchableOpacity>
               </View>
-            </>
-          ) : (
-            <TouchableOpacity
-              onPress={onSignInGoogle}
-              accessibilityLabel="Entrar com Google"
-              style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
-            >
-              <Text style={[styles.btnText, { color: colors.accentText }]}>
-                Entrar com Google
-              </Text>
-            </TouchableOpacity>
+
+              {cloudConnected && (
+                <View style={[styles.syncBtnsRow, { marginTop: 4 }]}>
+                  <TouchableOpacity
+                    onPress={onSyncNow}
+                    disabled={syncing}
+                    accessibilityLabel="Sincronizar agora"
+                    style={[
+                      styles.primaryBtn,
+                      { backgroundColor: colors.accent, opacity: syncing ? 0.6 : 1 },
+                    ]}
+                  >
+                    {syncing ? (
+                      <ActivityIndicator size="small" color={colors.accentText} />
+                    ) : (
+                      <Text style={[styles.btnText, { color: colors.accentText }]}>
+                        Sincronizar Agora
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                  {onPushOnly && (
+                    <TouchableOpacity
+                      onPress={onPushOnly}
+                      disabled={syncing}
+                      accessibilityLabel="Enviar dados para nuvem"
+                      style={[
+                        styles.secondaryBtn,
+                        { backgroundColor: colors.surface, borderColor: colors.border, opacity: syncing ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.btnText, { color: colors.text }]}>Enviar ↑</Text>
+                    </TouchableOpacity>
+                  )}
+                  {onPullOnly && (
+                    <TouchableOpacity
+                      onPress={onPullOnly}
+                      disabled={syncing}
+                      accessibilityLabel="Receber dados da nuvem"
+                      style={[
+                        styles.secondaryBtn,
+                        { backgroundColor: colors.surface, borderColor: colors.border, opacity: syncing ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.btnText, { color: colors.text }]}>Receber ↓</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+            </View>
           )}
-        </View>
-
-        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Supabase</Text>
-          <Text style={[styles.label, { color: colors.textMuted }]}>URL do Projeto</Text>
-          <TextInput
-            value={sbUrl}
-            onChangeText={setSbUrl}
-            placeholder="https://xxx.supabase.co"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            keyboardType="url"
-            style={inputStyle}
-          />
-
-          <Text style={[styles.label, { color: colors.textMuted }]}>Anon Key</Text>
-          <TextInput
-            value={sbKey}
-            onChangeText={setSbKey}
-            placeholder="eyJ..."
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            secureTextEntry
-            style={inputStyle}
-          />
-
-          {savedMsg ? (
-            <Text style={[styles.helperText, { color: colors.success, marginTop: 6 }]}>
-              {savedMsg}
-            </Text>
-          ) : null}
-
-          <TouchableOpacity
-            onPress={handleSaveSupabase}
-            accessibilityLabel="Salvar configuração do Supabase"
-            style={[styles.primaryBtn, { backgroundColor: colors.accent, marginTop: 12 }]}
-          >
-            <Text style={[styles.btnText, { color: colors.accentText }]}>Salvar Supabase</Text>
-          </TouchableOpacity>
-
-          <Text style={[styles.label, { color: colors.textMuted, marginTop: 12 }]}>
-            Redirect URI deste dispositivo (liberar no Supabase)
-          </Text>
-          <Text
-            selectable
-            style={[
-              styles.helperText,
-              { color: colors.text, backgroundColor: colors.surface, padding: 8, borderRadius: 6 },
-            ]}
-          >
-            {getOAuthRedirectUri()}
-          </Text>
         </View>
 
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
@@ -2556,6 +2962,184 @@ export function CoverRecoveryModal({
             <Text style={[styles.btnText, { color: colors.accent }]}>Salvar nova capa</Text>
           )}
         </TouchableOpacity>
+      </ScrollView>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
+// 8. CloudLoginModal
+// ============================================================================
+
+export interface CloudLoginModalProps {
+  visible: boolean;
+  onClose: () => void;
+  colors: ThemeColors;
+  activeDestination: CloudDestination;
+  connecting: boolean;
+  onSelectCloudProvider: (provider: 'google' | 'onedrive' | 'dropbox') => void | Promise<void>;
+  onSelectSupabase: () => void | Promise<void>;
+  onOpenSettings: () => void;
+}
+
+const CLOUD_LOGIN_PROVIDERS: Array<{
+  key: 'google' | 'onedrive' | 'dropbox';
+  title: string;
+  subtitle: string;
+}> = [
+  {
+    key: 'google',
+    title: 'Google Drive',
+    subtitle: 'Sincronize usando sua conta Google',
+  },
+  {
+    key: 'onedrive',
+    title: 'OneDrive',
+    subtitle: 'Sincronize usando sua conta Microsoft',
+  },
+  {
+    key: 'dropbox',
+    title: 'Dropbox',
+    subtitle: 'Sincronize usando sua conta Dropbox',
+  },
+];
+
+export function CloudLoginModal({
+  visible,
+  onClose,
+  colors,
+  activeDestination,
+  connecting,
+  onSelectCloudProvider,
+  onSelectSupabase,
+  onOpenSettings,
+}: CloudLoginModalProps) {
+  const [selectedProvider, setSelectedProvider] = useState<'google' | 'onedrive' | 'dropbox' | null>(null);
+
+  useEffect(() => {
+    if (!visible || !connecting) {
+      setSelectedProvider(null);
+    }
+  }, [visible, connecting]);
+
+  return (
+    <ModalShell visible={visible} onClose={onClose} title="Entrar e Sincronizar" colors={colors}>
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0, marginBottom: 6 }]}>
+          Escolha o serviço de nuvem para fazer login e sincronizar sua biblioteca:
+        </Text>
+
+        <View style={styles.cloudLoginList}>
+          {CLOUD_LOGIN_PROVIDERS.map((provider) => {
+            const isActive = activeDestination === provider.key;
+            const isThisConnecting = connecting && selectedProvider === provider.key;
+            return (
+              <TouchableOpacity
+                key={provider.key}
+                disabled={connecting}
+                activeOpacity={0.85}
+                accessibilityLabel={`Entrar com ${provider.title}`}
+                onPress={() => {
+                  setSelectedProvider(provider.key);
+                  void onSelectCloudProvider(provider.key);
+                }}
+                style={[
+                  styles.cloudLoginCard,
+                  {
+                    backgroundColor: colors.surfaceAlt,
+                    borderColor: isActive ? colors.accent : colors.border,
+                    opacity: connecting && !isThisConnecting ? 0.55 : 1,
+                  },
+                ]}
+              >
+                <View style={styles.cloudLoginCardBody}>
+                  <View style={styles.cloudLoginTitleRow}>
+                    <Text style={[styles.cloudLoginTitle, { color: colors.text }]}>
+                      {provider.title}
+                    </Text>
+                    {isActive && (
+                      <View
+                        style={[
+                          styles.cloudLoginActiveBadge,
+                          { backgroundColor: colors.accent },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.cloudLoginActiveBadgeText,
+                            { color: colors.accentText },
+                          ]}
+                        >
+                          Ativo
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={[styles.cloudLoginSub, { color: colors.textMuted }]}>
+                    {provider.subtitle}
+                  </Text>
+                </View>
+
+                {isThisConnecting ? (
+                  <ActivityIndicator size="small" color={colors.accent} />
+                ) : (
+                  <AppIcon
+                    name="chevronRight"
+                    size={16}
+                    color={isActive ? colors.accent : colors.textMuted}
+                  />
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {connecting && (
+          <View style={styles.cloudLoginLoadingRow}>
+            <ActivityIndicator size="small" color={colors.accent} />
+            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+              Conectando...
+            </Text>
+          </View>
+        )}
+
+        <View style={[styles.cloudLoginFooter, { borderTopColor: colors.border }]}>
+          <TouchableOpacity
+            disabled={connecting}
+            onPress={() => void onSelectSupabase()}
+            accessibilityLabel="Entrar com Supabase"
+            style={[
+              styles.secondaryBtn,
+              {
+                backgroundColor: colors.surfaceAlt,
+                borderColor: colors.border,
+                opacity: connecting ? 0.55 : 1,
+              },
+            ]}
+          >
+            <Text style={[styles.cloudLoginFooterBtnText, { color: colors.text }]}>
+              Entrar com Supabase
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            disabled={connecting}
+            onPress={onOpenSettings}
+            accessibilityLabel="Abrir Configurações"
+            style={[
+              styles.secondaryBtn,
+              {
+                backgroundColor: colors.surfaceAlt,
+                borderColor: colors.border,
+                opacity: connecting ? 0.55 : 1,
+              },
+            ]}
+          >
+            <Text style={[styles.cloudLoginFooterBtnText, { color: colors.textMuted }]}>
+              Configurações
+            </Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </ModalShell>
   );
@@ -3166,5 +3750,62 @@ const styles = StyleSheet.create({
   },
   presetDesc: {
     fontSize: 11,
+  },
+  cloudLoginList: {
+    gap: 10,
+    marginTop: 4,
+  },
+  cloudLoginCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  cloudLoginCardBody: {
+    flex: 1,
+    gap: 3,
+  },
+  cloudLoginTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cloudLoginTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  cloudLoginSub: {
+    fontSize: 12,
+  },
+  cloudLoginActiveBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  cloudLoginActiveBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  cloudLoginLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  cloudLoginFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+  cloudLoginFooterBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

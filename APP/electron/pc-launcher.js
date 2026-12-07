@@ -185,6 +185,46 @@ function startStaticServer() {
         return;
       }
 
+      if (reqUrl.pathname === '/cloud-proxy' && req.method === 'POST') {
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', async () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            const targetUrl = String(parsed.url || '').trim();
+            if (!/^https?:\/\//i.test(targetUrl)) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'Invalid URL' }));
+              return;
+            }
+            const method = String(parsed.method || 'GET').toUpperCase();
+            const headers = parsed.headers && typeof parsed.headers === 'object' ? { ...parsed.headers } : {};
+            const init = { method, headers };
+            if (parsed.bodyBase64 && method !== 'GET' && method !== 'HEAD') {
+              init.body = Buffer.from(String(parsed.bodyBase64), 'base64');
+            }
+            const proxyRes = await fetch(targetUrl, init);
+            const resHeaders = {};
+            proxyRes.headers.forEach((value, key) => {
+              resHeaders[key] = value;
+            });
+            let bodyBase64 = '';
+            if (method !== 'HEAD') {
+              const ab = await proxyRes.arrayBuffer();
+              if (ab && ab.byteLength > 0) {
+                bodyBase64 = Buffer.from(ab).toString('base64');
+              }
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ status: proxyRes.status, headers: resHeaders, bodyBase64 }));
+          } catch (err) {
+            res.writeHead(502, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: err?.message || 'Cloud proxy error' }));
+          }
+        });
+        return;
+      }
+
       if (reqUrl.pathname === '/img-proxy') {
         const targetUrl = reqUrl.searchParams.get('url') || '';
         const refUrl = reqUrl.searchParams.get('ref') || '';

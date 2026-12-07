@@ -26,11 +26,19 @@ export const LAYOUT_PRESETS: Array<{
   },
 ];
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const supabaseJson = require('../../cloud/supabase-config.json') as {
+  SUPABASE_URL?: string;
+  SUPABASE_ANON_KEY?: string;
+};
+
+const defaultSupabaseUrl = (supabaseJson.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const defaultSupabaseAnonKey = (supabaseJson.SUPABASE_ANON_KEY || '').trim();
+
 export const DEFAULT_SUPABASE_CONFIG: SupabaseConfig = {
-  url: 'https://xisxbmndqgkuqlgzzaso.supabase.co',
-  anonKey:
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhpc3hibW5kcWdrdXFsZ3p6YXNvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwODIyMjgsImV4cCI6MjExMTY1ODIyOH0.GXv5P4WRLNYEio6BSMnh4-qipSIICS2plZNp2BroHkQ',
-  isConfigured: true,
+  url: defaultSupabaseUrl,
+  anonKey: defaultSupabaseAnonKey,
+  isConfigured: Boolean(defaultSupabaseUrl && defaultSupabaseAnonKey),
 };
 
 export const READING_TYPES = [

@@ -82,11 +82,32 @@ import type {
   ReadingItem as SupabaseReadingItem,
   SearchEngineItem as SupabaseSearchEngineItem,
 } from './src/supabase';
+import {
+  connectCloudProvider,
+  disconnectCloudProvider,
+  getCloudConfig,
+  getCloudPin,
+  isCloudConnected,
+  PROVIDER_LABELS,
+  runCloudFileSync,
+  saveCloudConfig,
+  saveCloudPin,
+  scheduleCloudAutoSync,
+  setCloudDestination,
+} from './src/cloudSync';
+import type {
+  CloudConfig,
+  CloudConnectOptions,
+  CloudDestination,
+  CloudEnvelope,
+  CloudLocalData,
+} from './src/cloudSync';
 import { ReadingCard } from './src/components/ReadingCard';
 import type { FilterKind } from './src/components/ReadingCard';
 import { AppIcon } from './src/components/AppIcon';
 import type { AppIconName } from './src/components/AppIcon';
 import {
+  CloudLoginModal,
   CoverRecoveryModal,
   HistoryModal,
   NotificationsModal,
@@ -115,6 +136,10 @@ const STORAGE_KEYS = {
   PALETTE: 'app_palette',
   MODE: 'app_mode',
   LAYOUT_PRESET: 'app_layout_preset',
+  APPEARANCE_UPDATED_AT: 'app_appearance_updated_at',
+  CLOUD_RULES: 'app_cloud_rules',
+  CLOUD_READING_TOMBSTONES: 'app_cloud_reading_tombstones',
+  CLOUD_NOTIF_TOMBSTONES: 'app_cloud_notif_tombstones',
 } as const;
 
 type ActiveTab = 'list' | 'search' | 'sites';
@@ -431,10 +456,19 @@ export default function App() {
   // Auth & Sync
   const [supabaseConfig, setSupabaseConfig] = useState<SupabaseConfig>(DEFAULT_SUPABASE_CONFIG);
   const [session, setSession] = useState<SupabaseSession | null>(null);
+  const [cloudConfig, setCloudConfig] = useState<CloudConfig | null>(null);
+  const [cloudConnected, setCloudConnected] = useState(false);
+  const [cloudConnecting, setCloudConnecting] = useState(false);
+  const [cloudPin, setCloudPin] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+
+  const appearanceUpdatedAtRef = useRef<number>(0);
+  const cloudRulesRef = useRef<Record<string, unknown> | null>(null);
+  const readingTombstonesRef = useRef<Array<Reading & { deletedAt: number }>>([]);
+  const notifTombstonesRef = useRef<Array<AppNotification & { deletedAt: number }>>([]);
 
   // Navigation & Filters (Tab 1)
   const [activeTab, setActiveTab] = useState<ActiveTab>('list');
@@ -484,6 +518,7 @@ export default function App() {
   const [historyVisible, setHistoryVisible] = useState(false);
   const [historyQuery, setHistoryQuery] = useState('');
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [cloudLoginVisible, setCloudLoginVisible] = useState(false);
 
   // Toast
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -545,10 +580,200 @@ export default function App() {
   }, []);
 
   // Refs to access latest state in deep-link listener, init mount, and notification helper
-  const latestStateRef = useRef({ readings, notifications, searchEngines, session });
+  const latestStateRef = useRef({
+    readings,
+    notifications,
+    searchEngines,
+    session,
+    paletteKey,
+    themeMode,
+    layoutPreset,
+    cloudConfig,
+    cloudConnected,
+    cloudPin,
+  });
   useEffect(() => {
-    latestStateRef.current = { readings, notifications, searchEngines, session };
-  }, [readings, notifications, searchEngines, session]);
+    latestStateRef.current = {
+      readings,
+      notifications,
+      searchEngines,
+      session,
+      paletteKey,
+      themeMode,
+      layoutPreset,
+      cloudConfig,
+      cloudConnected,
+      cloudPin,
+    };
+  }, [
+    readings,
+    notifications,
+    searchEngines,
+    session,
+    paletteKey,
+    themeMode,
+    layoutPreset,
+    cloudConfig,
+    cloudConnected,
+    cloudPin,
+  ]);
+
+  const activeCloudDestination: CloudDestination = cloudConfig?.destination || 'supabase';
+  const isSupabaseDestination = activeCloudDestination === 'supabase';
+
+  const buildLocalCloudData = useCallback(
+    (overrides?: {
+      readings?: Reading[];
+      notifications?: AppNotification[];
+      searchEngines?: SearchEngine[];
+      paletteKey?: PaletteKey;
+      themeMode?: ThemeMode;
+      layoutPreset?: LayoutPreset;
+    }): CloudLocalData => {
+      const cur = latestStateRef.current;
+      const liveReadings = overrides?.readings ?? cur.readings;
+      const liveNotifs = overrides?.notifications ?? cur.notifications;
+      const liveEngines = overrides?.searchEngines ?? cur.searchEngines;
+      const liveIds = new Set(liveReadings.map((r) => r.id));
+      const readingList: Array<Reading & { deletedAt?: number }> = [
+        ...liveReadings,
+        ...readingTombstonesRef.current.filter((t) => !liveIds.has(t.id)),
+      ];
+      const liveNotifIds = new Set(liveNotifs.map((n) => n.id));
+      const notifList: Array<AppNotification & { deletedAt?: number }> = [
+        ...liveNotifs,
+        ...notifTombstonesRef.current.filter((t) => !liveNotifIds.has(t.id)),
+      ];
+      return {
+        readings: readingList,
+        searchEngines: liveEngines,
+        appearance: {
+          paletteKey: overrides?.paletteKey ?? cur.paletteKey,
+          themeMode: overrides?.themeMode ?? cur.themeMode,
+          layoutPreset: overrides?.layoutPreset ?? cur.layoutPreset,
+          updatedAt: appearanceUpdatedAtRef.current,
+        },
+        rules: cloudRulesRef.current,
+        notifications: notifList,
+      };
+    },
+    []
+  );
+
+  const applyMergedCloudData = useCallback(
+    async (merged: CloudEnvelope) => {
+      if (Array.isArray(merged.readings)) {
+        const liveReadings: Reading[] = [];
+        const tombstones: Array<Reading & { deletedAt: number }> = [];
+        for (const item of merged.readings) {
+          if (!item || !item.id) continue;
+          const del = Number(item.deletedAt) || 0;
+          if (del > 0) {
+            tombstones.push({
+              ...normalizeReading(item as Partial<Reading> & { id: string; title: string; url: string }),
+              deletedAt: del,
+            });
+          } else {
+            liveReadings.push(
+              normalizeReading(item as Partial<Reading> & { id: string; title: string; url: string })
+            );
+          }
+        }
+        readingTombstonesRef.current = tombstones.slice(0, 500);
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.CLOUD_READING_TOMBSTONES,
+          JSON.stringify(readingTombstonesRef.current)
+        );
+        await persistReadings(liveReadings);
+      }
+
+      if (Array.isArray(merged.notifications)) {
+        const liveNotifs: AppNotification[] = [];
+        const notifTombs: Array<AppNotification & { deletedAt: number }> = [];
+        for (const item of merged.notifications) {
+          if (!item || !item.id) continue;
+          const del = Number(item.deletedAt) || 0;
+          if (del > 0) {
+            notifTombs.push({
+              ...normalizeNotification(item as Partial<AppNotification> & { id: string }),
+              deletedAt: del,
+            });
+          } else {
+            liveNotifs.push(
+              normalizeNotification(item as Partial<AppNotification> & { id: string })
+            );
+          }
+        }
+        notifTombstonesRef.current = notifTombs.slice(0, 300);
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES,
+          JSON.stringify(notifTombstonesRef.current)
+        );
+        await persistNotifications(liveNotifs);
+      }
+
+      if (Array.isArray(merged.searchEngines) && merged.searchEngines.length > 0) {
+        const normalizedEngines = merged.searchEngines.map((item) =>
+          normalizeEngine(item as Partial<SearchEngine> & { id: string; template: string })
+        );
+        await persistEngines(normalizedEngines);
+      }
+
+      if (merged.appearance && typeof merged.appearance === 'object') {
+        const appObj = merged.appearance;
+        const pKey = appObj.paletteKey;
+        if (typeof pKey === 'string' && pKey in PALETTES) {
+          setPaletteKey(pKey as PaletteKey);
+          await AsyncStorage.setItem(STORAGE_KEYS.PALETTE, pKey);
+        }
+        if (appObj.themeMode === 'light' || appObj.themeMode === 'dark') {
+          setThemeMode(appObj.themeMode);
+          await AsyncStorage.setItem(STORAGE_KEYS.MODE, appObj.themeMode);
+        }
+        if (
+          appObj.layoutPreset === 'modern' ||
+          appObj.layoutPreset === 'compact' ||
+          appObj.layoutPreset === 'showcase'
+        ) {
+          setLayoutPreset(appObj.layoutPreset);
+          await AsyncStorage.setItem(STORAGE_KEYS.LAYOUT_PRESET, appObj.layoutPreset);
+        }
+        if (Number(appObj.updatedAt) > 0) {
+          appearanceUpdatedAtRef.current = Number(appObj.updatedAt);
+          await AsyncStorage.setItem(
+            STORAGE_KEYS.APPEARANCE_UPDATED_AT,
+            String(appearanceUpdatedAtRef.current)
+          );
+        }
+      }
+
+      if (merged.rules !== undefined) {
+        cloudRulesRef.current = merged.rules;
+        if (merged.rules) {
+          await AsyncStorage.setItem(STORAGE_KEYS.CLOUD_RULES, JSON.stringify(merged.rules));
+        } else {
+          await AsyncStorage.removeItem(STORAGE_KEYS.CLOUD_RULES);
+        }
+      }
+    },
+    [persistEngines, persistNotifications, persistReadings]
+  );
+
+  const triggerFileCloudAutoSync = useCallback(() => {
+    const cur = latestStateRef.current;
+    if (!cur.cloudConfig || cur.cloudConfig.destination === 'supabase' || !cur.cloudConnected) {
+      return;
+    }
+    scheduleCloudAutoSync(
+      () => buildLocalCloudData(),
+      (err, res) => {
+        if (!err && res?.synced) {
+          setLastSyncedAt(Date.now());
+        }
+      },
+      2000
+    );
+  }, [buildLocalCloudData]);
 
   const addSystemNotification = useCallback(
     async (title: string, message: string, type = 'info', url = '') => {
@@ -567,7 +792,8 @@ export default function App() {
       };
       const next = [newNotif, ...latestStateRef.current.notifications];
       await persistNotifications(next);
-      if (latestStateRef.current.session) {
+      const dest = latestStateRef.current.cloudConfig?.destination || 'supabase';
+      if (dest === 'supabase' && latestStateRef.current.session) {
         upsertNotification(newNotif as unknown as SupabaseNotificationItem).catch(() => {});
       }
     },
@@ -576,7 +802,7 @@ export default function App() {
 
   const syncInProgressRef = useRef(false);
 
-  // Cloud sync
+  // Cloud sync (routes through Supabase or file-cloud facade)
   const runSync = useCallback(
     async (
       localReadings: Reading[],
@@ -588,6 +814,35 @@ export default function App() {
       syncInProgressRef.current = true;
       setSyncing(true);
       try {
+        const dest = latestStateRef.current.cloudConfig?.destination || 'supabase';
+        if (dest !== 'supabase') {
+          const res = await runCloudFileSync({
+            localData: buildLocalCloudData({
+              readings: localReadings,
+              notifications: localNotifs,
+              searchEngines: localEngines,
+            }),
+            mode: 'sync',
+            pin: latestStateRef.current.cloudPin || null,
+          });
+          if (res.synced && res.merged) {
+            await applyMergedCloudData(res.merged);
+            setLastSyncedAt(Date.now());
+            if (!silent) {
+              showToast(
+                `Sincronizado com ${res.label || PROVIDER_LABELS[dest]}!`,
+                'success'
+              );
+            }
+          } else if (!silent) {
+            showToast(
+              `Conecte-se ao ${PROVIDER_LABELS[dest]} nas Configurações.`,
+              'error'
+            );
+          }
+          return;
+        }
+
         const [rRes, nRes, eRes] = await Promise.all([
           syncReadings(localReadings as unknown as SupabaseReadingItem[]),
           syncNotifications(localNotifs as unknown as SupabaseNotificationItem[]),
@@ -628,7 +883,15 @@ export default function App() {
         setSyncing(false);
       }
     },
-    [addSystemNotification, persistEngines, persistNotifications, persistReadings, showToast]
+    [
+      addSystemNotification,
+      applyMergedCloudData,
+      buildLocalCloudData,
+      persistEngines,
+      persistNotifications,
+      persistReadings,
+      showToast,
+    ]
   );
 
   const runSyncRef = useRef(runSync);
@@ -641,6 +904,27 @@ export default function App() {
     syncInProgressRef.current = true;
     setSyncing(true);
     try {
+      const dest = latestStateRef.current.cloudConfig?.destination || 'supabase';
+      if (dest !== 'supabase') {
+        const res = await runCloudFileSync({
+          localData: buildLocalCloudData(),
+          mode: 'push',
+          pin: latestStateRef.current.cloudPin || null,
+        });
+        if (res.synced && res.merged) {
+          await applyMergedCloudData(res.merged);
+          setLastSyncedAt(Date.now());
+          const liveCount = res.merged.readings.filter((r) => !(Number(r.deletedAt) > 0)).length;
+          showToast(
+            `Enviado para ${res.label || PROVIDER_LABELS[dest]} (${liveCount} obra(s))!`,
+            'success'
+          );
+        } else {
+          showToast(`Conecte-se ao ${PROVIDER_LABELS[dest]} para enviar.`, 'error');
+        }
+        return;
+      }
+
       const res = await pushReadingsOnly(readings as unknown as SupabaseReadingItem[]);
       if (res.synced) {
         setLastSyncedAt(Date.now());
@@ -656,13 +940,34 @@ export default function App() {
       syncInProgressRef.current = false;
       setSyncing(false);
     }
-  }, [addSystemNotification, readings, showToast]);
+  }, [addSystemNotification, applyMergedCloudData, buildLocalCloudData, readings, showToast]);
 
   const handlePullOnlySync = useCallback(async () => {
     if (syncInProgressRef.current) return;
     syncInProgressRef.current = true;
     setSyncing(true);
     try {
+      const dest = latestStateRef.current.cloudConfig?.destination || 'supabase';
+      if (dest !== 'supabase') {
+        const res = await runCloudFileSync({
+          localData: buildLocalCloudData(),
+          mode: 'pull',
+          pin: latestStateRef.current.cloudPin || null,
+        });
+        if (res.synced && res.merged) {
+          await applyMergedCloudData(res.merged);
+          setLastSyncedAt(Date.now());
+          const liveCount = res.merged.readings.filter((r) => !(Number(r.deletedAt) > 0)).length;
+          showToast(
+            `Recebido de ${res.label || PROVIDER_LABELS[dest]} (${liveCount} obra(s))!`,
+            'success'
+          );
+        } else {
+          showToast(`Conecte-se ao ${PROVIDER_LABELS[dest]} para receber.`, 'error');
+        }
+        return;
+      }
+
       const res = await pullReadingsOnly();
       if (res.synced) {
         const normalized = res.readings.map((item) =>
@@ -682,7 +987,7 @@ export default function App() {
       syncInProgressRef.current = false;
       setSyncing(false);
     }
-  }, [addSystemNotification, persistReadings, showToast]);
+  }, [addSystemNotification, applyMergedCloudData, buildLocalCloudData, persistReadings, showToast]);
 
   useEffect(() => {
     Animated.timing(filterAnim, {
@@ -708,8 +1013,14 @@ export default function App() {
           rawPalette,
           rawMode,
           rawLayoutPreset,
+          rawAppUpdatedAt,
+          rawCloudRules,
+          rawReadingTombs,
+          rawNotifTombs,
           storedCfg,
           storedSession,
+          storedCloudCfg,
+          storedCloudPin,
         ] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.READINGS),
           AsyncStorage.getItem(STORAGE_KEYS.NOTIFICATIONS),
@@ -718,8 +1029,14 @@ export default function App() {
           AsyncStorage.getItem(STORAGE_KEYS.PALETTE),
           AsyncStorage.getItem(STORAGE_KEYS.MODE),
           AsyncStorage.getItem(STORAGE_KEYS.LAYOUT_PRESET),
+          AsyncStorage.getItem(STORAGE_KEYS.APPEARANCE_UPDATED_AT),
+          AsyncStorage.getItem(STORAGE_KEYS.CLOUD_RULES),
+          AsyncStorage.getItem(STORAGE_KEYS.CLOUD_READING_TOMBSTONES),
+          AsyncStorage.getItem(STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES),
           getConfig(),
           getSession(),
+          getCloudConfig(),
+          getCloudPin(),
         ]);
 
         if (!mounted) return;
@@ -755,6 +1072,34 @@ export default function App() {
         if (rawLayoutPreset === 'modern' || rawLayoutPreset === 'compact' || rawLayoutPreset === 'showcase') {
           setLayoutPreset(rawLayoutPreset);
         }
+        if (rawAppUpdatedAt && Number(rawAppUpdatedAt) > 0) {
+          appearanceUpdatedAtRef.current = Number(rawAppUpdatedAt);
+        }
+        if (rawCloudRules) {
+          try {
+            cloudRulesRef.current = JSON.parse(rawCloudRules) as Record<string, unknown>;
+          } catch {
+            cloudRulesRef.current = null;
+          }
+        }
+        if (rawReadingTombs) {
+          try {
+            readingTombstonesRef.current = JSON.parse(rawReadingTombs) as Array<
+              Reading & { deletedAt: number }
+            >;
+          } catch {
+            readingTombstonesRef.current = [];
+          }
+        }
+        if (rawNotifTombs) {
+          try {
+            notifTombstonesRef.current = JSON.parse(rawNotifTombs) as Array<
+              AppNotification & { deletedAt: number }
+            >;
+          } catch {
+            notifTombstonesRef.current = [];
+          }
+        }
 
         let activeCfg: SupabaseConfig = storedCfg;
         if (!storedCfg.isConfigured && DEFAULT_SUPABASE_CONFIG.isConfigured) {
@@ -762,6 +1107,21 @@ export default function App() {
           activeCfg = DEFAULT_SUPABASE_CONFIG;
         }
         setSupabaseConfig(activeCfg);
+
+        const initialCloudConnected = await isCloudConnected(storedCloudCfg.destination);
+        if (!mounted) return;
+        setCloudConfig(storedCloudCfg);
+        setCloudConnected(initialCloudConnected);
+        setCloudPin(storedCloudPin);
+        latestStateRef.current = {
+          ...latestStateRef.current,
+          readings: parsedReadings,
+          notifications: parsedNotifs,
+          searchEngines: parsedEngines.length > 0 ? parsedEngines : DEFAULT_SEARCH_ENGINES,
+          cloudConfig: storedCloudCfg,
+          cloudConnected: initialCloudConnected,
+          cloudPin: storedCloudPin,
+        };
 
         let activeSession = storedSession;
         if (Platform.OS === 'web') {
@@ -775,7 +1135,11 @@ export default function App() {
         if (!mounted) return;
         setSession(activeSession);
 
-        if (activeSession) {
+        if (storedCloudCfg.destination === 'supabase') {
+          if (activeSession) {
+            await runSyncRef.current(parsedReadings, parsedNotifs, parsedEngines, true);
+          }
+        } else if (initialCloudConnected) {
           await runSyncRef.current(parsedReadings, parsedNotifs, parsedEngines, true);
         }
       } catch {
@@ -809,19 +1173,154 @@ export default function App() {
   // Theme handlers
   const handleToggleThemeMode = useCallback(async () => {
     const next: ThemeMode = themeMode === 'dark' ? 'light' : 'dark';
+    const now = Date.now();
+    appearanceUpdatedAtRef.current = now;
     setThemeMode(next);
-    await AsyncStorage.setItem(STORAGE_KEYS.MODE, next);
-  }, [themeMode]);
+    latestStateRef.current = { ...latestStateRef.current, themeMode: next };
+    await Promise.all([
+      AsyncStorage.setItem(STORAGE_KEYS.MODE, next),
+      AsyncStorage.setItem(STORAGE_KEYS.APPEARANCE_UPDATED_AT, String(now)),
+    ]);
+    triggerFileCloudAutoSync();
+  }, [themeMode, triggerFileCloudAutoSync]);
 
   const handleSelectPalette = useCallback(async (key: PaletteKey) => {
+    const now = Date.now();
+    appearanceUpdatedAtRef.current = now;
     setPaletteKey(key);
-    await AsyncStorage.setItem(STORAGE_KEYS.PALETTE, key);
-  }, []);
+    latestStateRef.current = { ...latestStateRef.current, paletteKey: key };
+    await Promise.all([
+      AsyncStorage.setItem(STORAGE_KEYS.PALETTE, key),
+      AsyncStorage.setItem(STORAGE_KEYS.APPEARANCE_UPDATED_AT, String(now)),
+    ]);
+    triggerFileCloudAutoSync();
+  }, [triggerFileCloudAutoSync]);
 
   const handleSelectLayoutPreset = useCallback(async (preset: LayoutPreset) => {
+    const now = Date.now();
+    appearanceUpdatedAtRef.current = now;
     setLayoutPreset(preset);
-    await AsyncStorage.setItem(STORAGE_KEYS.LAYOUT_PRESET, preset);
-  }, []);
+    latestStateRef.current = { ...latestStateRef.current, layoutPreset: preset };
+    await Promise.all([
+      AsyncStorage.setItem(STORAGE_KEYS.LAYOUT_PRESET, preset),
+      AsyncStorage.setItem(STORAGE_KEYS.APPEARANCE_UPDATED_AT, String(now)),
+    ]);
+    triggerFileCloudAutoSync();
+  }, [triggerFileCloudAutoSync]);
+
+  // File-cloud destination handlers
+  const handleSelectCloudDestination = useCallback(
+    async (dest: CloudDestination) => {
+      try {
+        const updated = await setCloudDestination(dest);
+        const connected = await isCloudConnected(dest);
+        setCloudConfig(updated);
+        setCloudConnected(connected);
+        latestStateRef.current = {
+          ...latestStateRef.current,
+          cloudConfig: updated,
+          cloudConnected: connected,
+        };
+        showToast(`Destino alterado para ${PROVIDER_LABELS[dest]}.`, 'info');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Erro ao alterar destino.';
+        showToast(msg, 'error');
+      }
+    },
+    [showToast]
+  );
+
+  const handleConnectCloud = useCallback(
+    async (dest: Exclude<CloudDestination, 'supabase'>, params: CloudConnectOptions) => {
+      if (cloudConnecting) return;
+      setCloudConnecting(true);
+      try {
+        await connectCloudProvider(dest, params);
+        const updated = await getCloudConfig();
+        const connected = await isCloudConnected(dest);
+        setCloudConfig(updated);
+        setCloudConnected(connected);
+        latestStateRef.current = {
+          ...latestStateRef.current,
+          cloudConfig: updated,
+          cloudConnected: connected,
+        };
+        showToast(`${PROVIDER_LABELS[dest]} conectado com sucesso!`, 'success');
+        if (connected) {
+          await runSyncRef.current(
+            latestStateRef.current.readings,
+            latestStateRef.current.notifications,
+            latestStateRef.current.searchEngines,
+            false
+          );
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : `Falha ao conectar ${PROVIDER_LABELS[dest]}.`;
+        showToast(msg, 'error');
+        addSystemNotification('Erro ao conectar nuvem', msg, 'error');
+      } finally {
+        setCloudConnecting(false);
+      }
+    },
+    [addSystemNotification, cloudConnecting, showToast]
+  );
+
+  const handleDisconnectCloud = useCallback(
+    async (dest: Exclude<CloudDestination, 'supabase'>) => {
+      try {
+        const updated = await disconnectCloudProvider(dest);
+        const connected = await isCloudConnected(dest);
+        setCloudConfig(updated);
+        setCloudConnected(connected);
+        latestStateRef.current = {
+          ...latestStateRef.current,
+          cloudConfig: updated,
+          cloudConnected: connected,
+        };
+        showToast(`${PROVIDER_LABELS[dest]} desconectado.`, 'info');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Erro ao desconectar.';
+        showToast(msg, 'error');
+      }
+    },
+    [showToast]
+  );
+
+  const handleSaveCloudPin = useCallback(
+    async (pin: string) => {
+      const clean = pin.trim();
+      await saveCloudPin(clean);
+      setCloudPin(clean);
+      latestStateRef.current = { ...latestStateRef.current, cloudPin: clean };
+      if (!clean && cloudConfig?.encryptWithPin) {
+        const updated = await saveCloudConfig({ encryptWithPin: false });
+        setCloudConfig(updated);
+        latestStateRef.current = { ...latestStateRef.current, cloudConfig: updated };
+      }
+      showToast(clean ? 'PIN salvo.' : 'PIN removido.', 'info');
+    },
+    [cloudConfig?.encryptWithPin, showToast]
+  );
+
+  const handleToggleCloudEncrypt = useCallback(
+    async (enabled: boolean, pin: string): Promise<boolean> => {
+      const cleanPin = pin.trim();
+      if (enabled && !cleanPin) {
+        showToast('Defina um PIN antes de ativar a criptografia AES-GCM.', 'error');
+        return false;
+      }
+      if (cleanPin && cleanPin !== cloudPin) {
+        await saveCloudPin(cleanPin);
+        setCloudPin(cleanPin);
+        latestStateRef.current = { ...latestStateRef.current, cloudPin: cleanPin };
+      }
+      const updated = await saveCloudConfig({ encryptWithPin: enabled });
+      setCloudConfig(updated);
+      latestStateRef.current = { ...latestStateRef.current, cloudConfig: updated };
+      return true;
+    },
+    [cloudPin, showToast]
+  );
 
   // Auth handlers
   const handleSignInGoogle = useCallback(async () => {
@@ -859,6 +1358,28 @@ export default function App() {
     },
     [showToast]
   );
+
+  const handleCloudLoginSelectProvider = useCallback(
+    async (provider: 'google' | 'onedrive' | 'dropbox') => {
+      await handleSelectCloudDestination(provider);
+      await handleConnectCloud(provider, {});
+      if (
+        latestStateRef.current.cloudConnected &&
+        latestStateRef.current.cloudConfig?.destination === provider
+      ) {
+        setCloudLoginVisible(false);
+      }
+    },
+    [handleConnectCloud, handleSelectCloudDestination]
+  );
+
+  const handleCloudLoginSelectSupabase = useCallback(async () => {
+    setCloudLoginVisible(false);
+    if (latestStateRef.current.cloudConfig?.destination !== 'supabase') {
+      await handleSelectCloudDestination('supabase');
+    }
+    await handleSignInGoogle();
+  }, [handleSelectCloudDestination, handleSignInGoogle]);
 
   // Reading CRUD
   const handleSaveReading = useCallback(
@@ -936,11 +1457,13 @@ export default function App() {
       setEditingReading(null);
       showToast(editingReading ? 'Leitura atualizada!' : 'Leitura adicionada!', 'success');
 
-      if (session) {
+      if (isSupabaseDestination && session) {
         upsertReading(savedItem as unknown as SupabaseReadingItem).catch(() => {});
+      } else {
+        triggerFileCloudAutoSync();
       }
     },
-    [editingReading, persistReadings, readings, session, showToast]
+    [editingReading, isSupabaseDestination, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]
   );
 
   const handleOpenHistory = useCallback((rd: Reading) => {
@@ -989,8 +1512,10 @@ export default function App() {
       };
       const nextReadings = readings.map((r) => (r.id === item.id ? updated : r));
       await persistReadings(nextReadings);
-      if (session) {
+      if (isSupabaseDestination && session) {
         upsertReading(updated as unknown as SupabaseReadingItem).catch(() => {});
+      } else {
+        triggerFileCloudAutoSync();
       }
       if (oldNormalized) {
         await invalidateCoverCache(oldNormalized, item.url, isPcProxy);
@@ -1002,7 +1527,7 @@ export default function App() {
       setRecoveringReading(null);
       showToast('URL da capa atualizada!', 'success');
     },
-    [persistReadings, readings, session, showToast]
+    [isSupabaseDestination, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]
   );
 
   const handleRefreshAllCovers = useCallback(async () => {
@@ -1072,11 +1597,13 @@ export default function App() {
       await persistReadings(nextReadings);
       showToast(`${item.title}: Cap. ${nextChap}`, 'success');
 
-      if (session) {
+      if (isSupabaseDestination && session) {
         upsertReading(updated as unknown as SupabaseReadingItem).catch(() => {});
+      } else {
+        triggerFileCloudAutoSync();
       }
     },
-    [persistReadings, readings, session, showToast]
+    [isSupabaseDestination, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]
   );
 
   const handleToggleFavorite = useCallback(
@@ -1087,20 +1614,36 @@ export default function App() {
         updatedAt: Date.now(),
       };
       await persistReadings(readings.map((r) => (r.id === item.id ? updated : r)));
-      if (session) {
+      if (isSupabaseDestination && session) {
         upsertReading(updated as unknown as SupabaseReadingItem).catch(() => {});
+      } else {
+        triggerFileCloudAutoSync();
       }
     },
-    [persistReadings, readings, session]
+    [isSupabaseDestination, persistReadings, readings, session, triggerFileCloudAutoSync]
   );
 
   const performDeleteReading = useCallback(
     async (item: Reading) => {
-      await persistReadings(readings.filter((r) => r.id !== item.id));
+      const now = Date.now();
+      const nextReadings = readings.filter((r) => r.id !== item.id);
+      await persistReadings(nextReadings);
       showToast(`"${item.title}" excluído.`, 'info');
-      deleteReading(item.id).catch(() => {});
+      if (isSupabaseDestination) {
+        deleteReading(item.id).catch(() => {});
+      } else {
+        readingTombstonesRef.current = [
+          { ...item, deletedAt: now, updatedAt: now },
+          ...readingTombstonesRef.current.filter((t) => t.id !== item.id),
+        ].slice(0, 500);
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.CLOUD_READING_TOMBSTONES,
+          JSON.stringify(readingTombstonesRef.current)
+        );
+        triggerFileCloudAutoSync();
+      }
     },
-    [persistReadings, readings, showToast]
+    [isSupabaseDestination, persistReadings, readings, showToast, triggerFileCloudAutoSync]
   );
 
   const handleDeleteReading = useCallback(
@@ -1184,7 +1727,7 @@ export default function App() {
       if (updatedMap.size > 0) {
         const nextReadings = readings.map((r) => updatedMap.get(r.id) || r);
         await persistReadings(nextReadings);
-        if (session) {
+        if (isSupabaseDestination && session) {
           await upsertBatch(Array.from(updatedMap.values()) as unknown as SupabaseReadingItem[]).catch(
             () => {}
           );
@@ -1195,7 +1738,7 @@ export default function App() {
         const nextNotifs = [...newNotifs, ...notifications];
         await persistNotifications(nextNotifs);
 
-        if (session) {
+        if (isSupabaseDestination && session) {
           for (const n of newNotifs) {
             await upsertNotification(n as unknown as SupabaseNotificationItem).catch(() => {});
           }
@@ -1205,25 +1748,30 @@ export default function App() {
         showToast('Tudo em dia! Nenhum capítulo novo encontrado.', 'info');
         addSystemNotification('Verificação MangaDex', 'Tudo em dia! Nenhum capítulo novo encontrado.', 'info');
       }
+      if (!isSupabaseDestination && (updatedMap.size > 0 || updatedCount > 0)) {
+        triggerFileCloudAutoSync();
+      }
     } catch {
       showToast('Erro ao verificar capítulos no MangaDex.', 'error');
       addSystemNotification('Erro no MangaDex', 'Erro ao verificar capítulos no MangaDex.', 'error');
     } finally {
       setCheckingUpdates(false);
     }
-  }, [addSystemNotification, notifications, persistNotifications, persistReadings, readings, session, showToast]);
+  }, [addSystemNotification, isSupabaseDestination, notifications, persistNotifications, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]);
 
   // Notifications handlers
   const handleMarkAllRead = useCallback(async () => {
     const now = Date.now();
     const next = notifications.map((n) => (n.isRead ? n : { ...n, isRead: true, updatedAt: now }));
     await persistNotifications(next);
-    if (session) {
+    if (isSupabaseDestination && session) {
       for (const n of next) {
         upsertNotification(n as unknown as SupabaseNotificationItem).catch(() => {});
       }
+    } else {
+      triggerFileCloudAutoSync();
     }
-  }, [notifications, persistNotifications, session]);
+  }, [isSupabaseDestination, notifications, persistNotifications, session, triggerFileCloudAutoSync]);
 
   const handleToggleNotifRead = useCallback(
     async (id: string) => {
@@ -1235,30 +1783,62 @@ export default function App() {
         return target;
       });
       await persistNotifications(next);
-      if (session && target) {
+      if (isSupabaseDestination && session && target) {
         upsertNotification(target as unknown as SupabaseNotificationItem).catch(() => {});
+      } else {
+        triggerFileCloudAutoSync();
       }
     },
-    [notifications, persistNotifications, session]
+    [isSupabaseDestination, notifications, persistNotifications, session, triggerFileCloudAutoSync]
   );
 
   const handleDeleteNotif = useCallback(
     async (id: string) => {
+      const now = Date.now();
+      const target = notifications.find((n) => n.id === id);
       await persistNotifications(notifications.filter((n) => n.id !== id));
-      deleteNotification(id).catch(() => {});
+      if (isSupabaseDestination) {
+        deleteNotification(id).catch(() => {});
+      } else {
+        if (target) {
+          notifTombstonesRef.current = [
+            { ...target, deletedAt: now, updatedAt: now },
+            ...notifTombstonesRef.current.filter((t) => t.id !== id),
+          ].slice(0, 300);
+          await AsyncStorage.setItem(
+            STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES,
+            JSON.stringify(notifTombstonesRef.current)
+          );
+        }
+        triggerFileCloudAutoSync();
+      }
     },
-    [notifications, persistNotifications]
+    [isSupabaseDestination, notifications, persistNotifications, triggerFileCloudAutoSync]
   );
 
   const handleClearAllNotifs = useCallback(async () => {
-    const oldIds = notifications.map((n) => n.id).filter(Boolean);
+    const now = Date.now();
+    const oldNotifs = notifications.filter((n) => Boolean(n.id));
     await persistNotifications([]);
-    if (session) {
-      for (const id of oldIds) {
-        deleteNotification(id).catch(() => {});
+    if (isSupabaseDestination) {
+      if (session) {
+        for (const n of oldNotifs) {
+          deleteNotification(n.id).catch(() => {});
+        }
       }
+    } else if (oldNotifs.length > 0) {
+      const idSet = new Set(oldNotifs.map((n) => n.id));
+      notifTombstonesRef.current = [
+        ...oldNotifs.map((n) => ({ ...n, deletedAt: now, updatedAt: now })),
+        ...notifTombstonesRef.current.filter((t) => !idSet.has(t.id)),
+      ].slice(0, 300);
+      await AsyncStorage.setItem(
+        STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES,
+        JSON.stringify(notifTombstonesRef.current)
+      );
+      triggerFileCloudAutoSync();
     }
-  }, [notifications, persistNotifications, session]);
+  }, [isSupabaseDestination, notifications, persistNotifications, session, triggerFileCloudAutoSync]);
 
   // Filter & Sort logic
   const availableTags = useMemo(() => {
@@ -1487,25 +2067,42 @@ export default function App() {
       setSelectedIds([]);
       setSelectMode(false);
       showToast(`${changed.length} item(ns) atualizado(s) para ${newStatus}.`, 'success');
-      if (session && changed.length > 0) {
+      if (isSupabaseDestination && session && changed.length > 0) {
         upsertBatch(changed as unknown as SupabaseReadingItem[]).catch(() => {});
+      } else if (!isSupabaseDestination && changed.length > 0) {
+        triggerFileCloudAutoSync();
       }
     },
-    [persistReadings, readings, selectedIds, session, showToast]
+    [isSupabaseDestination, persistReadings, readings, selectedIds, session, showToast, triggerFileCloudAutoSync]
   );
 
   const handleBulkDelete = useCallback(async () => {
     if (selectedIds.length === 0) return;
     const count = selectedIds.length;
     const doDelete = async () => {
+      const now = Date.now();
       const idSet = new Set(selectedIds);
+      const removedItems = readings.filter((r) => idSet.has(r.id));
       await persistReadings(readings.filter((r) => !idSet.has(r.id)));
       setSelectedIds([]);
       setSelectMode(false);
       showToast(`${count} leitura(s) excluída(s).`, 'info');
       addSystemNotification('Exclusão em massa', `${count} leitura(s) excluída(s) da biblioteca.`, 'info');
-      for (const id of idSet) {
-        deleteReading(id).catch(() => {});
+      if (isSupabaseDestination) {
+        for (const id of idSet) {
+          deleteReading(id).catch(() => {});
+        }
+      } else {
+        const newTombs = removedItems.map((it) => ({ ...it, deletedAt: now, updatedAt: now }));
+        readingTombstonesRef.current = [
+          ...newTombs,
+          ...readingTombstonesRef.current.filter((t) => !idSet.has(t.id)),
+        ].slice(0, 500);
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.CLOUD_READING_TOMBSTONES,
+          JSON.stringify(readingTombstonesRef.current)
+        );
+        triggerFileCloudAutoSync();
       }
     };
 
@@ -1520,7 +2117,7 @@ export default function App() {
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Excluir', style: 'destructive', onPress: doDelete },
     ]);
-  }, [addSystemNotification, persistReadings, readings, selectedIds, showToast]);
+  }, [addSystemNotification, isSupabaseDestination, persistReadings, readings, selectedIds, showToast, triggerFileCloudAutoSync]);
 
   // Multi-site search handlers
   const recordSearchTerm = useCallback(
@@ -1579,11 +2176,13 @@ export default function App() {
         updatedAt: Date.now(),
       };
       await persistEngines(searchEngines.map((e) => (e.id === engine.id ? updated : e)));
-      if (session) {
+      if (isSupabaseDestination && session) {
         upsertSearchEngine(updated as unknown as SupabaseSearchEngineItem).catch(() => {});
+      } else {
+        triggerFileCloudAutoSync();
       }
     },
-    [persistEngines, searchEngines, session]
+    [isSupabaseDestination, persistEngines, searchEngines, session, triggerFileCloudAutoSync]
   );
 
   const handleAddEngine = useCallback(async () => {
@@ -1605,18 +2204,24 @@ export default function App() {
     setNewEngineName('');
     setNewEngineTemplate('');
     showToast(`Site "${name}" adicionado!`, 'success');
-    if (session) {
+    if (isSupabaseDestination && session) {
       upsertSearchEngine(engine as unknown as SupabaseSearchEngineItem).catch(() => {});
+    } else {
+      triggerFileCloudAutoSync();
     }
-  }, [newEngineName, newEngineTemplate, persistEngines, searchEngines, session, showToast]);
+  }, [isSupabaseDestination, newEngineName, newEngineTemplate, persistEngines, searchEngines, session, showToast, triggerFileCloudAutoSync]);
 
   const handleDeleteEngine = useCallback(
     async (engine: SearchEngine) => {
       await persistEngines(searchEngines.filter((e) => e.id !== engine.id));
       showToast(`Site "${engine.name}" removido.`, 'info');
-      deleteSearchEngine(engine.id).catch(() => {});
+      if (isSupabaseDestination) {
+        deleteSearchEngine(engine.id).catch(() => {});
+      } else {
+        triggerFileCloudAutoSync();
+      }
     },
-    [persistEngines, searchEngines, showToast]
+    [isSupabaseDestination, persistEngines, searchEngines, showToast, triggerFileCloudAutoSync]
   );
 
   const unreadNotifsCount = useMemo(
@@ -1626,9 +2231,11 @@ export default function App() {
 
   const enabledEngines = useMemo(() => searchEngines.filter((e) => e.enabled), [searchEngines]);
 
+  const isAnyCloudConnected = isSupabaseDestination ? Boolean(session) : cloudConnected;
+
   const syncDotColor = syncing
     ? colors.warning
-    : session
+    : isAnyCloudConnected
       ? colors.success
       : colors.textMuted;
 
@@ -1732,12 +2339,60 @@ export default function App() {
 
   const renderSyncButtons = () => (
     <View style={styles.syncActions}>
-      {session ? (
+      {isSupabaseDestination ? (
+        session ? (
+          <>
+            <TouchableOpacity
+              onPress={() => runSync(readings, notifications, searchEngines, false)}
+              disabled={syncing}
+              accessibilityLabel="Sincronizar com a nuvem"
+              style={[
+                styles.syncActionBtn,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              {syncing ? (
+                <ActivityIndicator size="small" color={colors.accent} />
+              ) : (
+                <Text style={[styles.syncActionText, { color: colors.text }]}>↻ Sync</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleSignOut}
+              accessibilityLabel="Sair da conta"
+              style={[
+                styles.syncActionBtn,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.syncActionText, { color: colors.textMuted }]}>Sair</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <TouchableOpacity
+            disabled={authLoading || cloudConnecting}
+            onPress={() => setCloudLoginVisible(true)}
+            accessibilityLabel="Entrar e sincronizar"
+            style={[
+              styles.syncActionBtn,
+              {
+                backgroundColor: colors.accent,
+                borderColor: colors.accent,
+                opacity: authLoading || cloudConnecting ? 0.6 : 1,
+              },
+            ]}
+          >
+            <Text style={[styles.syncActionText, { color: colors.accentText }]}>
+              {authLoading || cloudConnecting ? 'Entrando...' : 'Entrar'}
+            </Text>
+          </TouchableOpacity>
+        )
+      ) : cloudConnected ? (
         <>
           <TouchableOpacity
             onPress={() => runSync(readings, notifications, searchEngines, false)}
             disabled={syncing}
-            accessibilityLabel="Sincronizar com a nuvem"
+            accessibilityLabel={`Sincronizar com ${PROVIDER_LABELS[activeCloudDestination]}`}
             style={[
               styles.syncActionBtn,
               { backgroundColor: colors.surface, borderColor: colors.border },
@@ -1750,39 +2405,59 @@ export default function App() {
             )}
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={handleSignOut}
-            accessibilityLabel="Sair da conta"
+            onPress={() => setSettingsVisible(true)}
+            accessibilityLabel="Configurar nuvem"
             style={[
               styles.syncActionBtn,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={[styles.syncActionText, { color: colors.textMuted }]}>Sair</Text>
+            <Text style={[styles.syncActionText, { color: colors.textMuted }]}>Nuvem</Text>
           </TouchableOpacity>
         </>
       ) : (
         <TouchableOpacity
-          disabled={authLoading}
-          onPress={handleSignInGoogle}
-          accessibilityLabel="Entrar com Google"
+          disabled={authLoading || cloudConnecting}
+          onPress={() => setCloudLoginVisible(true)}
+          accessibilityLabel="Entrar e sincronizar"
           style={[
             styles.syncActionBtn,
-            { backgroundColor: colors.accent, borderColor: colors.accent, opacity: authLoading ? 0.6 : 1 },
+            {
+              backgroundColor: colors.accent,
+              borderColor: colors.accent,
+              opacity: authLoading || cloudConnecting ? 0.6 : 1,
+            },
           ]}
         >
           <Text style={[styles.syncActionText, { color: colors.accentText }]}>
-            {authLoading ? 'Entrando...' : 'Entrar com Google'}
+            {authLoading || cloudConnecting ? 'Entrando...' : 'Entrar'}
           </Text>
         </TouchableOpacity>
       )}
     </View>
   );
 
+  const activeCloudAccountEmail = useMemo(() => {
+    if (!cloudConfig || activeCloudDestination === 'supabase') return '';
+    if (activeCloudDestination === 'webdav') {
+      const w = cloudConfig.providers.webdav;
+      return w?.connected ? w.username || '' : '';
+    }
+    const t = cloudConfig.providers[activeCloudDestination]?.token;
+    return t?.accessToken ? t.accountEmail || t.accountName || '' : '';
+  }, [cloudConfig, activeCloudDestination]);
+
   const syncStatusLabel = syncing
     ? 'Sincronizando...'
-    : session
-      ? session.user?.email || 'Conectado'
-      : 'Modo local';
+    : isSupabaseDestination
+      ? session
+        ? session.user?.email || 'Conectado'
+        : 'Modo local'
+      : cloudConnected
+        ? activeCloudAccountEmail
+          ? `${PROVIDER_LABELS[activeCloudDestination]} • ${activeCloudAccountEmail}`
+          : `${PROVIDER_LABELS[activeCloudDestination]} conectado`
+        : `${PROVIDER_LABELS[activeCloudDestination]} (local)`;
 
   const activeTabInfo = tabs.find((t) => t.key === activeTab) || tabs[0];
 
@@ -3132,6 +3807,29 @@ export default function App() {
         onPushOnly={handlePushOnlySync}
         onPullOnly={handlePullOnlySync}
         onSignOut={handleSignOut}
+        cloudConfig={cloudConfig}
+        cloudConnected={cloudConnected}
+        cloudConnecting={cloudConnecting}
+        cloudPin={cloudPin}
+        onSelectCloudDestination={handleSelectCloudDestination}
+        onConnectCloud={handleConnectCloud}
+        onDisconnectCloud={handleDisconnectCloud}
+        onToggleCloudEncrypt={handleToggleCloudEncrypt}
+        onSaveCloudPin={handleSaveCloudPin}
+      />
+
+      <CloudLoginModal
+        visible={cloudLoginVisible}
+        onClose={() => setCloudLoginVisible(false)}
+        colors={colors}
+        activeDestination={activeCloudDestination}
+        connecting={cloudConnecting || authLoading}
+        onSelectCloudProvider={handleCloudLoginSelectProvider}
+        onSelectSupabase={handleCloudLoginSelectSupabase}
+        onOpenSettings={() => {
+          setCloudLoginVisible(false);
+          setSettingsVisible(true);
+        }}
       />
       </SafeAreaView>
     </SafeAreaProvider>

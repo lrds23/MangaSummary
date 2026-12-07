@@ -105,14 +105,34 @@ const parseHashParams = (hashOrUrl) => {
   };
 };
 
-const getValidSupabaseContext = async () => {
-  const stored = await chrome.storage.local.get([CONFIG_KEY, SESSION_KEY]);
-  const cfg = stored[CONFIG_KEY];
-  let session = stored[SESSION_KEY];
-  if (!cfg?.url || !cfg?.anonKey || !session?.access_token) return null;
+let cachedSupabaseJsonConfig = null;
+const loadSupabaseJsonConfig = async () => {
+  if (cachedSupabaseJsonConfig) return cachedSupabaseJsonConfig;
+  try {
+    const res = await fetch(chrome.runtime.getURL('cloud/supabase-config.json'));
+    if (res.ok) {
+      cachedSupabaseJsonConfig = (await res.json()) || {};
+      return cachedSupabaseJsonConfig;
+    }
+  } catch {
+    // Fallback to stored config
+  }
+  return {};
+};
 
-  const url = cfg.url.trim().replace(/\/+$/, '');
-  const anonKey = cfg.anonKey.trim();
+const getValidSupabaseContext = async () => {
+  const [jsonCfg, stored] = await Promise.all([
+    loadSupabaseJsonConfig(),
+    chrome.storage.local.get([CONFIG_KEY, SESSION_KEY])
+  ]);
+  const cfg = stored[CONFIG_KEY] || {};
+  let session = stored[SESSION_KEY];
+  const rawUrl = jsonCfg.SUPABASE_URL || cfg.url || '';
+  const rawAnonKey = jsonCfg.SUPABASE_ANON_KEY || cfg.anonKey || '';
+  if (!rawUrl || !rawAnonKey || !session?.access_token) return null;
+
+  const url = rawUrl.trim().replace(/\/+$/, '');
+  const anonKey = rawAnonKey.trim();
 
   if (session.expires_at && Date.now() > session.expires_at - 60000 && session.refresh_token) {
     const refRes = await fetchWithTimeout(`${url}/auth/v1/token?grant_type=refresh_token`, {
@@ -3016,10 +3036,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   (async () => {
     try {
-      const stored = await chrome.storage.local.get(CONFIG_KEY);
+      const [jsonCfg, stored] = await Promise.all([
+        loadSupabaseJsonConfig(),
+        chrome.storage.local.get(CONFIG_KEY)
+      ]);
       const savedCfg = stored[CONFIG_KEY] || {};
-      const url = (msg.url || savedCfg.url || '').trim().replace(/\/+$/, '');
-      const anonKey = (msg.anonKey || savedCfg.anonKey || '').trim();
+      const url = (msg.url || jsonCfg.SUPABASE_URL || savedCfg.url || '').trim().replace(/\/+$/, '');
+      const anonKey = (msg.anonKey || jsonCfg.SUPABASE_ANON_KEY || savedCfg.anonKey || '').trim();
 
       if (!url || !anonKey) {
         throw new Error('Configure a URL e Anon Key do Supabase primeiro.');

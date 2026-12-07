@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import * as ExpoLinking from 'expo-linking';
 import { addAppLog } from './logger';
 import { mergeAltTitles, normalizeAltTitles } from './helpers';
+import { DEFAULT_SUPABASE_CONFIG } from './config';
 import type { AltTitle } from './types';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -227,8 +228,15 @@ export async function getConfig(): Promise<SupabaseConfig> {
       ? ((window as unknown as { APP_CONFIG?: { SUPABASE_URL?: string; SUPABASE_ANON_KEY?: string } })
           .APP_CONFIG ?? {})
       : {};
-  const url = (saved?.url || fallback.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const anonKey = (saved?.anonKey || fallback.SUPABASE_ANON_KEY || '').trim();
+  const url = (DEFAULT_SUPABASE_CONFIG.url || saved?.url || fallback.SUPABASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const anonKey = (
+    DEFAULT_SUPABASE_CONFIG.anonKey ||
+    saved?.anonKey ||
+    fallback.SUPABASE_ANON_KEY ||
+    ''
+  ).trim();
   return { url, anonKey, isConfigured: Boolean(url && anonKey) };
 }
 

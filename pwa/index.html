@@ -59,7 +59,7 @@
         <span id="syncStatusText" class="sync-text">Modo local</span>
       </div>
       <div class="sync-actions">
-        <button id="googleLoginBtn" class="sync-btn sync-btn-google" type="button">Entrar com Google</button>
+        <button id="googleLoginBtn" class="sync-btn sync-btn-google" type="button">Entrar</button>
         <button id="syncNowBtn" class="sync-btn hidden" type="button"><svg class="heroicon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0 1 12.548-3.364l1.903 1.903h-3.183a.75.75 0 1 0 0 1.5h4.992a.75.75 0 0 0 .75-.75V4.356a.75.75 0 0 0-1.5 0v3.18l-1.9-1.9A9 9 0 0 0 3.306 9.67a.75.75 0 1 0 1.45.388Zm15.408 3.352a.75.75 0 0 0-.919.53 7.5 7.5 0 0 1-12.548 3.364l-1.902-1.903h3.183a.75.75 0 0 0 0-1.5H2.984a.75.75 0 0 0-.75.75v4.992a.75.75 0 0 0 1.5 0v-3.18l1.9 1.9a9 9 0 0 0 15.059-4.035.75.75 0 0 0-.53-.918Z" clip-rule="evenodd"/></svg> Sync</button>
         <button id="logoutBtn" class="sync-btn hidden" type="button">Sair</button>
       </div>
@@ -265,27 +265,6 @@
         </div>
 
         <div id="subtab-general" class="subtab-panel active">
-          <form id="settingsForm" class="form">
-            <div class="field">
-              <label for="supabaseUrlInput">Supabase Project URL</label>
-              <input id="supabaseUrlInput" type="url" placeholder="https://seu-projeto.supabase.co" />
-            </div>
-            <div class="field">
-              <label for="supabaseKeyInput">Supabase Anon / Publishable Key</label>
-              <input id="supabaseKeyInput" type="text" placeholder="sb_publishable_... ou eyJ..." />
-            </div>
-            <div class="field">
-              <label for="redirectUrlInput">Redirect URL deste Web App (cole no Supabase)</label>
-              <div class="input-with-btn">
-                <input id="redirectUrlInput" type="text" readonly />
-                <button type="button" id="copyRedirectBtn" class="mini-btn">Copiar</button>
-              </div>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Salvar Config Supabase</button>
-            </div>
-          </form>
-
           <div class="import-section">
             <h3>Importar MyAnimeList / AniList</h3>
             <div class="field">
@@ -376,6 +355,69 @@
         </div>
 
         <div id="subtab-sync" class="subtab-panel">
+          <div class="cloud-dest-card">
+            <div class="field">
+              <label for="cloudDestSelect">Destino da Nuvem</label>
+              <select id="cloudDestSelect" aria-label="Destino da sincronização em nuvem">
+                <option value="supabase">Supabase (padrão)</option>
+                <option value="google">Google Drive (AppData)</option>
+                <option value="onedrive">Microsoft OneDrive (AppFolder)</option>
+                <option value="dropbox">Dropbox (Pasta do App)</option>
+                <option value="webdav">WebDAV (Nextcloud / OwnCloud / Koofr)</option>
+              </select>
+            </div>
+
+            <div id="cloudProviderConfig" class="cloud-provider-config hidden">
+              <p id="cloudProviderStatus" class="cloud-provider-status">Desconectado</p>
+
+              <div id="cloudOAuthFields" class="cloud-provider-fields hidden">
+                <details class="cloud-advanced-details">
+                  <summary>Configuração avançada (Client Secret)</summary>
+                  <div class="cloud-advanced-body">
+                    <div class="field">
+                      <label for="cloudOAuthClientSecret">Client Secret (opcional)</label>
+                      <input id="cloudOAuthClientSecret" type="password" autocomplete="off" placeholder="Opcional (necessário apenas se o app exigir)" />
+                    </div>
+                    <div class="field">
+                      <label for="cloudOAuthRedirectUri">Redirect URI (cadastre no provedor OAuth)</label>
+                      <div class="input-with-btn">
+                        <input id="cloudOAuthRedirectUri" type="text" readonly />
+                        <button type="button" id="copyCloudRedirectBtn" class="mini-btn">Copiar</button>
+                      </div>
+                    </div>
+                  </div>
+                </details>
+              </div>
+
+              <div id="cloudWebDavFields" class="cloud-provider-fields hidden">
+                <div class="field">
+                  <label for="cloudWebDavUrl">URL WebDAV</label>
+                  <input id="cloudWebDavUrl" type="url" autocomplete="off" placeholder="https://cloud.exemplo.com/remote.php/dav/files/usuario" />
+                </div>
+                <div class="field">
+                  <label for="cloudWebDavUser">Usuário</label>
+                  <input id="cloudWebDavUser" type="text" autocomplete="username" placeholder="Seu usuário WebDAV" />
+                </div>
+                <div class="field">
+                  <label for="cloudWebDavPass">Senha de aplicativo</label>
+                  <input id="cloudWebDavPass" type="password" autocomplete="current-password" placeholder="App Password / Senha" />
+                </div>
+                <p class="cloud-provider-hint">No navegador (PWA), o servidor WebDAV precisa liberar CORS para esta origem. O arquivo será salvo em <code>/ChapTrack/library.ctpack</code>.</p>
+              </div>
+
+              <label class="checkbox-row cloud-encrypt-row">
+                <input type="checkbox" id="cloudEncryptPinCheck" />
+                <span>Criptografar arquivo na nuvem com PIN (AES-GCM)</span>
+              </label>
+
+              <div class="cloud-provider-actions">
+                <button type="button" id="cloudConnectBtn" class="btn btn-primary btn-sm">Conectar</button>
+                <button type="button" id="cloudSwitchAccountBtn" class="btn btn-secondary btn-sm hidden">Trocar conta</button>
+                <button type="button" id="cloudDisconnectBtn" class="btn btn-secondary btn-sm hidden">Desconectar</button>
+              </div>
+            </div>
+          </div>
+
           <div class="sync-pref-card">
             <label class="checkbox-row">
               <input type="checkbox" id="prefSyncReadings" checked />
@@ -653,6 +695,50 @@
     </div>
   </div>
 
+  <!-- Modal Entrar e Sincronizar -->
+  <div id="cloudLoginModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cloudLoginModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="cloudLoginModalTitle">Entrar e Sincronizar</h2>
+        <button id="closeCloudLoginModal" class="icon-btn" type="button" aria-label="Fechar"><svg class="heroicon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.47 5.47a.75.75 0 0 1 1.06 0L12 10.94l5.47-5.47a.75.75 0 1 1 1.06 1.06L13.06 12l5.47 5.47a.75.75 0 1 1-1.06 1.06L12 13.06l-5.47 5.47a.75.75 0 0 1-1.06-1.06L10.94 12 5.47 6.53a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd"/></svg></button>
+      </div>
+      <p class="cloud-login-desc">Escolha o serviço de nuvem para fazer login e sincronizar sua biblioteca:</p>
+      <div class="cloud-login-list">
+        <button type="button" class="cloud-login-provider-btn" data-cloud-login="google">
+          <span class="cloud-login-provider-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M8.5 3.5h7l6 10.4-3.5 6.1H6l-3.5-6.1 6-10.4Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M8.5 3.5 15 14.5M15.5 3.5 9 14.5M2.5 13.9h19" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </span>
+          <span class="cloud-login-provider-meta">
+            <strong>Google Drive</strong>
+            <span>Sincronizar na pasta privada do app</span>
+          </span>
+        </button>
+        <button type="button" class="cloud-login-provider-btn" data-cloud-login="onedrive">
+          <span class="cloud-login-provider-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M7.5 18.5h10a4 4 0 0 0 .8-7.92A5.5 5.5 0 0 0 7.72 8.9 4.5 4.5 0 0 0 7.5 18.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="cloud-login-provider-meta">
+            <strong>OneDrive</strong>
+            <span>Sincronizar com sua conta Microsoft</span>
+          </span>
+        </button>
+        <button type="button" class="cloud-login-provider-btn" data-cloud-login="dropbox">
+          <span class="cloud-login-provider-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="m7.5 4 4.5 3-4.5 3L3 7l4.5-3Zm9 0L21 7l-4.5 3L12 7l4.5-3ZM3 13l4.5-3 4.5 3-4.5 3L3 13Zm13.5-3L21 13l-4.5 3L12 13l4.5-3ZM7.5 17.5l4.5 3 4.5-3" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="cloud-login-provider-meta">
+            <strong>Dropbox</strong>
+            <span>Sincronizar na pasta dedicada do app</span>
+          </span>
+        </button>
+      </div>
+      <div class="cloud-login-footer">
+        <button type="button" id="cloudLoginSupabaseBtn" class="cloud-login-secondary-btn">Entrar com Supabase</button>
+        <button type="button" id="cloudLoginSettingsBtn" class="cloud-login-secondary-btn">Configurações avançadas</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Recuperar Capa -->
   <div id="coverRecoveryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="coverRecoveryModalTitle">
     <div class="modal">
@@ -709,6 +795,16 @@
   <script src="supabase-client.js"></script>
   <script src="reading-extras.js"></script>
   <script src="./security-sync.js"></script>
+  <script src="../cloud/pack.js"></script>
+  <script src="../cloud/merge.js"></script>
+  <script src="../cloud/sync.js"></script>
+  <script src="../cloud/oauth.js"></script>
+  <script src="../cloud/google.js"></script>
+  <script src="../cloud/onedrive.js"></script>
+  <script src="../cloud/dropbox.js"></script>
+  <script src="../cloud/webdav.js"></script>
+  <script src="../cloud/defaults.js"></script>
+  <script src="../cloud/index.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

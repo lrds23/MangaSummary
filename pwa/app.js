@@ -98,6 +98,11 @@
   const syncNowBtn = $('syncNowBtn');
   const logoutBtn = $('logoutBtn');
 
+  const cloudLoginModal = $('cloudLoginModal');
+  const closeCloudLoginModalBtn = $('closeCloudLoginModal');
+  const cloudLoginSupabaseBtn = $('cloudLoginSupabaseBtn');
+  const cloudLoginSettingsBtn = $('cloudLoginSettingsBtn');
+
   const searchInput = $('searchInput');
   const filterType = $('filterType');
   const filterStatus = $('filterStatus');
@@ -241,6 +246,24 @@
   const syncAllNowBtn = $('syncAllNowBtn');
   const syncPushBtn = $('syncPushBtn');
   const syncPullBtn = $('syncPullBtn');
+  const cloudDestSelect = $('cloudDestSelect');
+  const cloudProviderConfig = $('cloudProviderConfig');
+  const cloudProviderStatus = $('cloudProviderStatus');
+  const cloudOAuthFields = $('cloudOAuthFields');
+  const cloudOAuthClientId = $('cloudOAuthClientId');
+  const cloudOAuthClientSecret = $('cloudOAuthClientSecret');
+  const cloudOAuthRedirectUri = $('cloudOAuthRedirectUri');
+  const copyCloudRedirectBtn = $('copyCloudRedirectBtn');
+  const cloudWebDavFields = $('cloudWebDavFields');
+  const cloudWebDavUrl = $('cloudWebDavUrl');
+  const cloudWebDavUser = $('cloudWebDavUser');
+  const cloudWebDavPass = $('cloudWebDavPass');
+  const cloudEncryptPinCheck = $('cloudEncryptPinCheck');
+  const cloudConnectBtn = $('cloudConnectBtn');
+  const cloudSwitchAccountBtn = $('cloudSwitchAccountBtn');
+  const cloudDisconnectBtn = $('cloudDisconnectBtn');
+  let cachedCloudPin = null;
+  let cloudSyncInstance = null;
   const backupsCount = $('backupsCount');
   const autoBackupsList = $('autoBackupsList');
   const scanDuplicatesBtn = $('scanDuplicatesBtn');
@@ -630,16 +653,217 @@
     editCoverPreview.src = resolveCoverSrc(clean, activeStrategy, nonce);
   };
 
+  // Cloud File-Sync Facade Helpers
+  const getCloudSync = () => {
+    if (cloudSyncInstance) return cloudSyncInstance;
+    if (window.ChapTrackCloud?.createCloudSync) {
+      cloudSyncInstance = window.ChapTrackCloud.createCloudSync({
+        getPin: () => cachedCloudPin
+      });
+      return cloudSyncInstance;
+    }
+    return window.ChapTrackCloud?.CloudSync || null;
+  };
+
+  const getActiveCloudDestination = async () => {
+    const cs = getCloudSync();
+    if (!cs) return 'supabase';
+    try {
+      const cfg = await cs.getConfig();
+      return cfg?.destination || 'supabase';
+    } catch {
+      return 'supabase';
+    }
+  };
+
+  const obtainCloudPin = async (allowPrompt = true) => {
+    if (cachedCloudPin) return cachedCloudPin;
+    if (!allowPrompt) return null;
+    const entered = window.prompt(
+      'Digite seu PIN (4 a 6 dígitos) para criptografar/descriptografar o arquivo na nuvem:'
+    );
+    if (entered === null) return null;
+    const clean = String(entered).trim();
+    if (!clean) return null;
+    if (globalThis.SecuritySync) {
+      const pinCfg = await globalThis.SecuritySync.getPinConfig();
+      if (pinCfg.enabled) {
+        const ok = await globalThis.SecuritySync.verifyPin(clean);
+        if (!ok) {
+          showToast('PIN incorreto.');
+          return null;
+        }
+      }
+    }
+    cachedCloudPin = clean;
+    return clean;
+  };
+
+  const collectLocalCloudData = async () => {
+    const searchEngines = globalThis.SearchEngines
+      ? await globalThis.SearchEngines.getEngines()
+      : [];
+    const appearance = globalThis.AppPreferences
+      ? await globalThis.AppPreferences.getAppearanceSnapshot()
+      : null;
+    const rules = getRulesSnapshot();
+    return {
+      readings,
+      searchEngines,
+      appearance,
+      rules,
+      notifications
+    };
+  };
+
+  const applyMergedCloudData = async (merged) => {
+    if (!merged || typeof merged !== 'object') return;
+    if (syncPrefs.syncReadings && Array.isArray(merged.readings)) {
+      readings = merged.readings.map((r) =>
+        r && typeof r === 'object' ? { ...r, altTitles: normalizeAltTitlesList(r.altTitles) } : r
+      );
+      saveReadings();
+      renderList();
+    }
+    if (syncPrefs.syncSearchEngines && globalThis.SearchEngines && Array.isArray(merged.searchEngines)) {
+      await globalThis.SearchEngines.saveEngines(merged.searchEngines);
+      await renderEngines();
+    }
+    if (syncPrefs.syncAppearance && globalThis.AppPreferences && merged.appearance) {
+      await globalThis.AppPreferences.applyAppearanceSnapshot(merged.appearance);
+      applyModeIcon(merged.appearance.mode);
+      appIcons = await globalThis.AppPreferences.getIcons();
+      renderList();
+      renderEngines();
+      if ($('tab-settings')?.classList.contains('active')) {
+        renderThemesGrid();
+        renderIconsConfig();
+      }
+    }
+    if (syncPrefs.syncRules && merged.rules) {
+      applyRulesSnapshot(merged.rules);
+      renderSearchHistory();
+    }
+    if (Array.isArray(merged.notifications)) {
+      notifications = merged.notifications;
+      saveNotifications();
+      if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
+        renderNotificationsModal();
+      }
+    }
+  };
+
+  const executeFileCloudSync = async (mode = 'sync', silent = false) => {
+    const cs = getCloudSync();
+    if (!cs) {
+      if (!silent) showToast('Módulo de sincronização em nuvem indisponível.');
+      return { synced: false };
+    }
+    const cfg = await cs.getConfig();
+    const label = cs.PROVIDER_LABELS?.[cfg.destination] || cfg.destination;
+    const connected = await cs.isConnected(cfg.destination);
+    if (!connected) {
+      await updateSyncUI();
+      if (!silent) {
+        showToast(`Conecte sua conta ${label} em Configurações → Sincronização.`);
+      }
+      return { synced: false, reason: 'not_connected' };
+    }
+
+    let pin = cachedCloudPin;
+    if (cfg.encryptWithPin && !pin) {
+      pin = await obtainCloudPin(!silent);
+      if (!pin) {
+        if (!silent) showToast('PIN obrigatório para sincronizar com criptografia.');
+        return { synced: false, reason: 'pin_cancelled' };
+      }
+    }
+
+    await updateSyncUI('syncing');
+    try {
+      const localData = await collectLocalCloudData();
+      let res;
+      try {
+        res = await cs.runSync({ localData, mode, pin });
+      } catch (err) {
+        if ((err?.code === 'PIN_REQUIRED' || err?.code === 'INVALID_PIN') && !silent) {
+          cachedCloudPin = null;
+          if (err.code === 'INVALID_PIN') {
+            showToast('PIN incorreto para o arquivo na nuvem. Tente novamente.');
+          }
+          const retryPin = await obtainCloudPin(true);
+          if (!retryPin) throw err;
+          res = await cs.runSync({ localData, mode, pin: retryPin });
+        } else {
+          throw err;
+        }
+      }
+
+      if (res?.synced && res.merged && (mode !== 'push' || res.localChanged)) {
+        await applyMergedCloudData(res.merged);
+      }
+
+      if (res?.synced && !silent) {
+        if (mode === 'push') {
+          showToast(`Enviado para ${label} (${readings.length} leituras)!`);
+        } else if (mode === 'pull') {
+          showToast(`Recebido de ${label} (${readings.length} leituras)!`);
+        } else {
+          showToast(`Sincronizado com ${label}!`);
+        }
+      }
+      return res || { synced: false };
+    } catch (err) {
+      if (globalThis.AppLogger) {
+        await globalThis.AppLogger.logError(`cloud:${mode}`, err);
+      }
+      if (!silent) {
+        const msg = err?.message || `Erro ao sincronizar com ${label}.`;
+        showToast(msg);
+        addSystemNotification({
+          type: 'error',
+          title: `Erro de sincronização (${label})`,
+          message: msg
+        });
+      }
+      return { synced: false, error: err };
+    } finally {
+      await updateSyncUI();
+    }
+  };
+
   // Sync UI
   const updateSyncUI = async (stateOverride = null) => {
-    const cfg = await window.SupabaseSync.getConfig();
-    const session = await window.SupabaseSync.getSession();
-
     if (stateOverride === 'syncing') {
       syncDot.className = 'sync-dot syncing';
       syncStatusText.textContent = 'Sincronizando...';
       return;
     }
+
+    const dest = await getActiveCloudDestination();
+    if (dest !== 'supabase') {
+      const cs = getCloudSync();
+      const label = cs?.PROVIDER_LABELS?.[dest] || dest;
+      const connected = cs ? await cs.isConnected(dest) : false;
+      if (connected) {
+        const account = cs?.getAccountLabel ? await cs.getAccountLabel(dest) : '';
+        syncDot.className = 'sync-dot online';
+        syncStatusText.textContent = account ? `${label} • ${account}` : `${label} conectado`;
+        googleLoginBtn.classList.add('hidden');
+        syncNowBtn.classList.remove('hidden');
+        logoutBtn.classList.remove('hidden');
+      } else {
+        syncDot.className = 'sync-dot offline';
+        syncStatusText.textContent = `${label} (desconectado)`;
+        googleLoginBtn.classList.remove('hidden');
+        syncNowBtn.classList.add('hidden');
+        logoutBtn.classList.add('hidden');
+      }
+      return;
+    }
+
+    const cfg = await window.SupabaseSync.getConfig();
+    const session = await window.SupabaseSync.getSession();
 
     if (session && session.user) {
       syncDot.className = 'sync-dot online';
@@ -657,6 +881,11 @@
   };
 
   const runCloudSync = async (silent = false) => {
+    const dest = await getActiveCloudDestination();
+    if (dest !== 'supabase') {
+      await executeFileCloudSync('sync', silent);
+      return;
+    }
     try {
       const ctx = await window.SupabaseSync.ensureValidSession();
       if (!ctx) {
@@ -784,7 +1013,18 @@
     });
   }
 
-  window.addEventListener('online', () => {
+  window.addEventListener('online', async () => {
+    const dest = await getActiveCloudDestination();
+    if (dest !== 'supabase') {
+      const cs = getCloudSync();
+      if (cs && (await cs.isConnected(dest))) {
+        const cfg = await cs.getConfig();
+        if (!cfg.encryptWithPin || cachedCloudPin) {
+          await executeFileCloudSync('sync', true);
+        }
+      }
+      return;
+    }
     flushOfflineQueue();
   });
 
@@ -803,6 +1043,34 @@
     if (category === 'engines' && !syncPrefs.syncSearchEngines) return;
     if (category === 'appearance' && !syncPrefs.syncAppearance) return;
     if (category === 'rules' && !syncPrefs.syncRules) return;
+
+    const dest = await getActiveCloudDestination();
+    if (dest !== 'supabase') {
+      const cs = getCloudSync();
+      if (!cs) return;
+      if (!(await cs.isConnected(dest))) return;
+      const cfg = await cs.getConfig();
+      if (cfg.encryptWithPin && !cachedCloudPin) return;
+      cs.scheduleAutoSync(
+        collectLocalCloudData,
+        (err) => {
+          if (err) {
+            if (globalThis.AppLogger) globalThis.AppLogger.logError(source, err);
+            const errMsg = err.message || 'Erro ao sincronizar alteração na nuvem.';
+            showToast(errMsg);
+            addSystemNotification({
+              type: 'error',
+              title: 'Erro ao sincronizar alteração',
+              message: errMsg
+            });
+          }
+          updateSyncUI();
+        },
+        2000
+      );
+      return;
+    }
+
     try {
       const session = await window.SupabaseSync.getSession();
       if (!session || !session.user) return;
@@ -1717,14 +1985,72 @@
     scanDuplicatesBtn.addEventListener('click', scanAndRenderDuplicates);
   }
 
+  const renderCloudSettingsUI = async () => {
+    const cs = getCloudSync();
+    if (!cs || !cloudDestSelect) return;
+    const cfg = await cs.getConfig();
+    const dest = cfg.destination || 'supabase';
+    cloudDestSelect.value = dest;
+
+    if (!cloudProviderConfig) return;
+    if (dest === 'supabase') {
+      cloudProviderConfig.classList.add('hidden');
+      return;
+    }
+
+    cloudProviderConfig.classList.remove('hidden');
+    const isWebDav = dest === 'webdav';
+    if (cloudOAuthFields) cloudOAuthFields.classList.toggle('hidden', isWebDav);
+    if (cloudWebDavFields) cloudWebDavFields.classList.toggle('hidden', !isWebDav);
+
+    const connected = await cs.isConnected(dest);
+    const account = connected && cs.getAccountLabel ? await cs.getAccountLabel(dest) : '';
+    const label = cs.PROVIDER_LABELS?.[dest] || dest;
+    if (cloudProviderStatus) {
+      cloudProviderStatus.textContent = connected
+        ? account
+          ? `● ${label} • ${account}`
+          : `● ${label} conectado`
+        : `○ ${label} desconectado`;
+      cloudProviderStatus.classList.toggle('connected', connected);
+    }
+    if (cloudSwitchAccountBtn) {
+      cloudSwitchAccountBtn.classList.toggle('hidden', !connected || isWebDav);
+    }
+    if (cloudDisconnectBtn) {
+      cloudDisconnectBtn.classList.toggle('hidden', !connected);
+    }
+    if (cloudConnectBtn) {
+      cloudConnectBtn.textContent = connected ? 'Reconectar' : 'Conectar';
+    }
+    if (cloudEncryptPinCheck) {
+      cloudEncryptPinCheck.checked = Boolean(cfg.encryptWithPin);
+    }
+
+    if (isWebDav) {
+      const w = cfg.providers?.webdav || {};
+      if (cloudWebDavUrl) cloudWebDavUrl.value = w.url || '';
+      if (cloudWebDavUser) cloudWebDavUser.value = w.username || '';
+      if (cloudWebDavPass) cloudWebDavPass.value = w.password || '';
+    } else {
+      const p = cfg.providers?.[dest] || {};
+      if (cloudOAuthClientId) cloudOAuthClientId.value = p.clientId || '';
+      if (cloudOAuthClientSecret) cloudOAuthClientSecret.value = p.clientSecret || '';
+      if (cloudOAuthRedirectUri && window.ChapTrackCloud?.oauth?.getDefaultRedirectUri) {
+        cloudOAuthRedirectUri.value = window.ChapTrackCloud.oauth.getDefaultRedirectUri();
+      }
+    }
+  };
+
   const openSettingsModal = async () => {
     const cfg = await window.SupabaseSync.getConfig();
-    supabaseUrlInput.value = cfg.url;
-    supabaseKeyInput.value = cfg.anonKey;
-    redirectUrlInput.value = window.SupabaseSync.getRedirectUrl();
+    if (supabaseUrlInput) supabaseUrlInput.value = cfg.url;
+    if (supabaseKeyInput) supabaseKeyInput.value = cfg.anonKey;
+    if (redirectUrlInput) redirectUrlInput.value = window.SupabaseSync.getRedirectUrl();
     renderThemesGrid();
     renderIconsConfig();
     renderSyncPrefsUI();
+    await renderCloudSettingsUI();
     await renderAutoBackups();
     await refreshPinUI();
     await renderSettingsLogs();
@@ -1772,6 +2098,190 @@
     el.addEventListener('change', () => saveSyncPrefsFromUI(false));
   });
 
+  // Cloud Destination Settings Handlers
+  const persistCurrentProviderInputs = async () => {
+    const cs = getCloudSync();
+    if (!cs || !cloudDestSelect) return;
+    const dest = cloudDestSelect.value || 'supabase';
+    if (dest === 'supabase') return;
+    if (dest === 'webdav') {
+      await cs.saveConfig({
+        providers: {
+          webdav: {
+            url: (cloudWebDavUrl?.value || '').trim(),
+            username: (cloudWebDavUser?.value || '').trim(),
+            password: cloudWebDavPass?.value || ''
+          }
+        }
+      });
+    } else {
+      await cs.saveConfig({
+        providers: {
+          [dest]: {
+            clientId: (cloudOAuthClientId?.value || '').trim(),
+            clientSecret: (cloudOAuthClientSecret?.value || '').trim()
+          }
+        }
+      });
+    }
+  };
+
+  if (cloudDestSelect) {
+    cloudDestSelect.addEventListener('change', async () => {
+      const cs = getCloudSync();
+      if (!cs) return;
+      try {
+        await cs.setDestination(cloudDestSelect.value);
+        await renderCloudSettingsUI();
+        await updateSyncUI();
+        const label = cs.PROVIDER_LABELS?.[cloudDestSelect.value] || cloudDestSelect.value;
+        showToast(`Destino alterado para ${label}.`);
+      } catch (err) {
+        showToast(err?.message || 'Erro ao alterar destino.');
+      }
+    });
+  }
+
+  [cloudOAuthClientId, cloudOAuthClientSecret, cloudWebDavUrl, cloudWebDavUser, cloudWebDavPass]
+    .filter(Boolean)
+    .forEach((inputEl) => {
+      inputEl.addEventListener('change', () => {
+        persistCurrentProviderInputs();
+      });
+    });
+
+  if (copyCloudRedirectBtn && cloudOAuthRedirectUri) {
+    copyCloudRedirectBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(cloudOAuthRedirectUri.value);
+        showToast('Redirect URI copiada!');
+      } catch {
+        showToast('Não foi possível copiar a Redirect URI.');
+      }
+    });
+  }
+
+  if (cloudEncryptPinCheck) {
+    cloudEncryptPinCheck.addEventListener('change', async () => {
+      const cs = getCloudSync();
+      if (!cs) return;
+      if (cloudEncryptPinCheck.checked) {
+        const pinCfg = globalThis.SecuritySync
+          ? await globalThis.SecuritySync.getPinConfig()
+          : { enabled: false };
+        if (!pinCfg.enabled) {
+          cloudEncryptPinCheck.checked = false;
+          showToast('Defina um PIN em Configurações → Geral (Segurança) antes de ativar a criptografia.');
+          return;
+        }
+        const pin = await obtainCloudPin(true);
+        if (!pin) {
+          cloudEncryptPinCheck.checked = false;
+          return;
+        }
+      }
+      await cs.saveConfig({ encryptWithPin: cloudEncryptPinCheck.checked });
+      showToast(
+        cloudEncryptPinCheck.checked
+          ? 'Criptografia com PIN (AES-GCM) ativada!'
+          : 'Criptografia com PIN desativada.'
+      );
+    });
+  }
+
+  if (cloudConnectBtn) {
+    cloudConnectBtn.addEventListener('click', async () => {
+      const cs = getCloudSync();
+      if (!cs || !cloudDestSelect) return;
+      const dest = cloudDestSelect.value;
+      if (dest === 'supabase') return;
+      const originalText = cloudConnectBtn.textContent;
+      cloudConnectBtn.disabled = true;
+      cloudConnectBtn.textContent = 'Conectando...';
+      try {
+        await persistCurrentProviderInputs();
+        let loginHint = '';
+        if (dest === 'google' || dest === 'onedrive') {
+          try {
+            const session = await window.SupabaseSync?.getSession?.();
+            loginHint = session?.user?.email || '';
+          } catch {
+            loginHint = '';
+          }
+        }
+        const extraOpts =
+          dest === 'webdav'
+            ? {
+                url: (cloudWebDavUrl?.value || '').trim(),
+                username: (cloudWebDavUser?.value || '').trim(),
+                password: cloudWebDavPass?.value || ''
+              }
+            : {
+                clientId: (cloudOAuthClientId?.value || '').trim(),
+                clientSecret: (cloudOAuthClientSecret?.value || '').trim(),
+                ...(loginHint ? { loginHint } : {})
+              };
+        await cs.connect(dest, extraOpts);
+        await renderCloudSettingsUI();
+        await updateSyncUI();
+        const label = cs.PROVIDER_LABELS?.[dest] || dest;
+        showToast(`${label} conectado com sucesso!`);
+        await executeFileCloudSync('sync', false);
+      } catch (err) {
+        if (globalThis.AppLogger) await globalThis.AppLogger.logError('cloud:connect', err);
+        showToast(err?.message || 'Falha ao conectar provedor de nuvem.');
+      } finally {
+        cloudConnectBtn.disabled = false;
+        cloudConnectBtn.textContent = originalText;
+        await renderCloudSettingsUI();
+      }
+    });
+  }
+
+  if (cloudSwitchAccountBtn) {
+    cloudSwitchAccountBtn.addEventListener('click', async () => {
+      const cs = getCloudSync();
+      if (!cs || !cloudDestSelect) return;
+      const dest = cloudDestSelect.value;
+      if (dest === 'supabase' || dest === 'webdav') return;
+      const originalText = cloudSwitchAccountBtn.textContent;
+      cloudSwitchAccountBtn.disabled = true;
+      cloudSwitchAccountBtn.textContent = 'Trocando...';
+      try {
+        await persistCurrentProviderInputs();
+        await cs.connect(dest, {
+          clientId: (cloudOAuthClientId?.value || '').trim(),
+          clientSecret: (cloudOAuthClientSecret?.value || '').trim(),
+          switchAccount: true
+        });
+        await renderCloudSettingsUI();
+        await updateSyncUI();
+        const label = cs.PROVIDER_LABELS?.[dest] || dest;
+        showToast(`Conta ${label} alterada com sucesso!`);
+        await executeFileCloudSync('sync', false);
+      } catch (err) {
+        if (globalThis.AppLogger) await globalThis.AppLogger.logError('cloud:switchAccount', err);
+        showToast(err?.message || 'Falha ao trocar conta do provedor.');
+      } finally {
+        cloudSwitchAccountBtn.disabled = false;
+        cloudSwitchAccountBtn.textContent = originalText;
+        await renderCloudSettingsUI();
+      }
+    });
+  }
+
+  if (cloudDisconnectBtn) {
+    cloudDisconnectBtn.addEventListener('click', async () => {
+      const cs = getCloudSync();
+      if (!cs || !cloudDestSelect) return;
+      const dest = cloudDestSelect.value;
+      await cs.disconnect(dest);
+      await renderCloudSettingsUI();
+      await updateSyncUI();
+      showToast('Provedor desconectado.');
+    });
+  }
+
   syncAllNowBtn.addEventListener('click', () => runCloudSync(false));
 
   if (syncPushBtn) {
@@ -1780,6 +2290,11 @@
       syncPushBtn.disabled = true;
       syncPushBtn.textContent = 'Enviando...';
       try {
+        const dest = await getActiveCloudDestination();
+        if (dest !== 'supabase') {
+          await executeFileCloudSync('push', false);
+          return;
+        }
         const ctx = await window.SupabaseSync.ensureValidSession();
         if (!ctx) {
           await updateSyncUI();
@@ -1810,6 +2325,11 @@
       syncPullBtn.disabled = true;
       syncPullBtn.textContent = 'Recebendo...';
       try {
+        const dest = await getActiveCloudDestination();
+        if (dest !== 'supabase') {
+          await executeFileCloudSync('pull', false);
+          return;
+        }
         const ctx = await window.SupabaseSync.ensureValidSession();
         if (!ctx) {
           await updateSyncUI();
@@ -1838,20 +2358,41 @@
       }
     });
   }
-  copyRedirectBtn.addEventListener('click', async () => {
-    await navigator.clipboard.writeText(redirectUrlInput.value);
-    showToast('Redirect URL copiada!');
-  });
+  if (copyRedirectBtn && redirectUrlInput) {
+    copyRedirectBtn.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(redirectUrlInput.value);
+      showToast('Redirect URL copiada!');
+    });
+  }
 
-  settingsForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    await window.SupabaseSync.saveConfig(supabaseUrlInput.value, supabaseKeyInput.value);
-    closeSettingsModal();
-    await updateSyncUI();
-    showToast('Configuração salva!');
-  });
+  if (settingsForm && supabaseUrlInput && supabaseKeyInput) {
+    settingsForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await window.SupabaseSync.saveConfig(supabaseUrlInput.value, supabaseKeyInput.value);
+      closeSettingsModal();
+      await updateSyncUI();
+      showToast('Configuração salva!');
+    });
+  }
 
-  googleLoginBtn.addEventListener('click', async () => {
+  const openCloudLoginModal = () => {
+    if (!cloudLoginModal) return;
+    cloudLoginModal.classList.remove('hidden');
+  };
+
+  const closeCloudLoginModal = () => {
+    if (!cloudLoginModal) return;
+    cloudLoginModal.classList.add('hidden');
+  };
+
+  const setCloudLoginModalBusy = (busy) => {
+    if (!cloudLoginModal) return;
+    cloudLoginModal.querySelectorAll('button').forEach((btn) => {
+      btn.disabled = busy;
+    });
+  };
+
+  const runSupabaseGoogleLogin = async () => {
     const cfg = await window.SupabaseSync.getConfig();
     if (!cfg.isConfigured) {
       await openSettingsModal();
@@ -1861,13 +2402,94 @@
     try {
       await window.SupabaseSync.signInWithGoogle();
     } catch (err) {
-      showToast(err.message || 'Erro ao iniciar login.');
+      showToast(err?.message || 'Erro ao iniciar login.');
+    }
+  };
+
+  googleLoginBtn.addEventListener('click', () => {
+    if (cloudLoginModal) {
+      openCloudLoginModal();
+    } else {
+      runSupabaseGoogleLogin();
     }
   });
+
+  if (closeCloudLoginModalBtn) {
+    closeCloudLoginModalBtn.addEventListener('click', closeCloudLoginModal);
+  }
+
+  if (cloudLoginModal) {
+    cloudLoginModal.addEventListener('click', (e) => {
+      if (e.target === cloudLoginModal) {
+        closeCloudLoginModal();
+      }
+    });
+
+    cloudLoginModal.querySelectorAll('[data-cloud-login]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const provider = btn.getAttribute('data-cloud-login');
+        if (!provider) return;
+        const cs = getCloudSync();
+        if (!cs) {
+          showToast('Módulo de sincronização em nuvem indisponível.');
+          return;
+        }
+        setCloudLoginModalBusy(true);
+        try {
+          await cs.setDestination(provider);
+          await cs.connect(provider, {});
+          closeCloudLoginModal();
+          await renderCloudSettingsUI();
+          await updateSyncUI();
+          const label = cs.PROVIDER_LABELS?.[provider] || provider;
+          showToast(`${label} conectado com sucesso!`);
+          await executeFileCloudSync('sync', false);
+        } catch (err) {
+          if (globalThis.AppLogger) await globalThis.AppLogger.logError('cloud:login', err);
+          showToast(err?.message || 'Falha ao conectar provedor de nuvem.');
+        } finally {
+          setCloudLoginModalBusy(false);
+        }
+      });
+    });
+  }
+
+  if (cloudLoginSupabaseBtn) {
+    cloudLoginSupabaseBtn.addEventListener('click', async () => {
+      closeCloudLoginModal();
+      const cs = getCloudSync();
+      if (cs) {
+        try {
+          await cs.setDestination('supabase');
+          await renderCloudSettingsUI();
+          await updateSyncUI();
+        } catch (err) {
+          if (globalThis.AppLogger) await globalThis.AppLogger.logError('cloud:supabaseDest', err);
+        }
+      }
+      await runSupabaseGoogleLogin();
+    });
+  }
+
+  if (cloudLoginSettingsBtn) {
+    cloudLoginSettingsBtn.addEventListener('click', async () => {
+      closeCloudLoginModal();
+      await openSettingsModal();
+    });
+  }
 
   syncNowBtn.addEventListener('click', () => runCloudSync(false));
 
   logoutBtn.addEventListener('click', async () => {
+    const dest = await getActiveCloudDestination();
+    if (dest !== 'supabase') {
+      const cs = getCloudSync();
+      if (cs) await cs.disconnect(dest);
+      await renderCloudSettingsUI();
+      await updateSyncUI();
+      showToast('Desconectado.');
+      return;
+    }
     await window.SupabaseSync.signOut();
     await updateSyncUI();
     showToast('Desconectado.');
@@ -4674,8 +5296,10 @@
 
   const handlePinUnlock = async () => {
     if (!globalThis.SecuritySync || !pinUnlockInput) return;
-    const ok = await globalThis.SecuritySync.verifyPin(pinUnlockInput.value);
+    const rawPin = String(pinUnlockInput.value || '').trim();
+    const ok = await globalThis.SecuritySync.verifyPin(rawPin);
     if (ok) {
+      cachedCloudPin = rawPin;
       hidePinLockOverlay();
       return;
     }
@@ -4701,6 +5325,7 @@
   if (lockNowBtn) {
     lockNowBtn.addEventListener('click', () => {
       if (!globalThis.SecuritySync) return;
+      cachedCloudPin = null;
       globalThis.SecuritySync.lockSession();
       showPinLockOverlay();
     });
@@ -4712,6 +5337,7 @@
         'Redefinir o PIN irá apagar todas as leituras salvas localmente neste dispositivo. Deseja continuar?'
       );
       if (!confirmed) return;
+      cachedCloudPin = null;
       await globalThis.SecuritySync.removePin();
       readings = [];
       saveReadings();
@@ -4725,7 +5351,9 @@
     savePinBtn.addEventListener('click', async () => {
       if (!globalThis.SecuritySync) return;
       try {
-        await globalThis.SecuritySync.setPin(pinSetupInput.value);
+        const cleanPin = String(pinSetupInput.value || '').trim();
+        await globalThis.SecuritySync.setPin(cleanPin);
+        cachedCloudPin = cleanPin;
         pinSetupInput.value = '';
         await refreshPinUI();
         showToast('PIN definido com sucesso!');
@@ -4737,7 +5365,16 @@
   if (removePinBtn) {
     removePinBtn.addEventListener('click', async () => {
       if (!globalThis.SecuritySync) return;
+      cachedCloudPin = null;
       await globalThis.SecuritySync.removePin();
+      const cs = getCloudSync();
+      if (cs) {
+        const cloudCfg = await cs.getConfig();
+        if (cloudCfg.encryptWithPin) {
+          await cs.saveConfig({ encryptWithPin: false });
+          await renderCloudSettingsUI();
+        }
+      }
       if (pinSetupInput) pinSetupInput.value = '';
       await refreshPinUI();
       showToast('PIN removido.');
@@ -4823,6 +5460,10 @@
     if (e.key === 'Escape') {
       if (headerMenuDropdown && !headerMenuDropdown.classList.contains('hidden')) {
         closeHeaderMenu();
+        return;
+      }
+      if (cloudLoginModal && !cloudLoginModal.classList.contains('hidden')) {
+        closeCloudLoginModal();
         return;
       }
       if (editModal && !editModal.classList.contains('hidden')) {

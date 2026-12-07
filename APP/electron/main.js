@@ -188,6 +188,71 @@ ipcMain.handle('google-oauth', async (_event, supabaseUrl) => {
   });
 });
 
+ipcMain.handle('cloud-oauth', async (_event, authUrl) => {
+  const cleanAuthUrl = String(authUrl || '').trim();
+  if (!/^https?:\/\//i.test(cleanAuthUrl)) {
+    throw new Error('URL de autenticação OAuth inválida.');
+  }
+
+  return new Promise((resolve, reject) => {
+    if (pendingOAuthReject) {
+      pendingOAuthReject(new Error('Novo login iniciado.'));
+    }
+    pendingOAuthResolve = resolve;
+    pendingOAuthReject = reject;
+
+    shell.openExternal(cleanAuthUrl).catch((err) => {
+      pendingOAuthResolve = null;
+      pendingOAuthReject = null;
+      reject(err);
+    });
+
+    setTimeout(() => {
+      if (pendingOAuthReject) {
+        const fn = pendingOAuthReject;
+        pendingOAuthResolve = null;
+        pendingOAuthReject = null;
+        fn(new Error('Tempo limite da autenticação OAuth expirado.'));
+      }
+    }, 180000);
+  });
+});
+
+ipcMain.handle('cloud-fetch', async (_event, payload) => {
+  const url = String(payload?.url || '').trim();
+  if (!/^https?:\/\//i.test(url)) {
+    throw new Error('URL inválida para cloud-fetch.');
+  }
+  const options = payload?.options || {};
+  const method = String(options.method || 'GET').toUpperCase();
+  const headers = options.headers && typeof options.headers === 'object' ? { ...options.headers } : {};
+  const init = { method, headers };
+
+  if (options.bodyBase64 && method !== 'GET' && method !== 'HEAD') {
+    init.body = Buffer.from(String(options.bodyBase64), 'base64');
+  }
+
+  const res = await fetch(url, init);
+  const resHeaders = {};
+  res.headers.forEach((value, key) => {
+    resHeaders[key] = value;
+  });
+
+  let bodyBase64 = '';
+  if (method !== 'HEAD') {
+    const ab = await res.arrayBuffer();
+    if (ab && ab.byteLength > 0) {
+      bodyBase64 = Buffer.from(ab).toString('base64');
+    }
+  }
+
+  return {
+    status: res.status,
+    headers: resHeaders,
+    bodyBase64
+  };
+});
+
 app.whenReady().then(async () => {
   server = await createLocalServer();
   createWindow();

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chaptrack-pwa-v64';
+const CACHE_NAME = 'chaptrack-pwa-v69';
 const IMAGE_CACHE_NAME = 'chaptrack-pwa-images-v1';
 const ASSETS = [
   './',
@@ -12,6 +12,17 @@ const ASSETS = [
   './supabase-client.js',
   './reading-extras.js',
   './security-sync.js',
+  '../cloud/pack.js',
+  '../cloud/merge.js',
+  '../cloud/sync.js',
+  '../cloud/oauth.js',
+  '../cloud/google.js',
+  '../cloud/onedrive.js',
+  '../cloud/dropbox.js',
+  '../cloud/webdav.js',
+  '../cloud/defaults.js',
+  '../cloud/supabase-config.json',
+  '../cloud/index.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon48.png',
@@ -20,7 +31,11 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll(ASSETS).catch(() =>
+        Promise.allSettled(ASSETS.map((url) => cache.add(url)))
+      )
+    )
   );
   self.skipWaiting();
 });

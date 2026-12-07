@@ -1725,6 +1725,89 @@ textarea {
   gap: 10px;
 }
 
+.cloud-dest-card {
+  margin-bottom: 10px;
+}
+
+.cloud-provider-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.cloud-fields-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cloud-advanced-details {
+  border: 1px dashed var(--border);
+  border-radius: 7px;
+  padding: 6px 9px;
+  background: var(--surface-2);
+}
+
+.cloud-advanced-details summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+  list-style-position: inside;
+}
+
+.cloud-advanced-details summary:hover {
+  color: var(--text);
+}
+
+.cloud-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cloud-provider-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.cloud-provider-status {
+  margin-left: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.cloud-provider-status.connected {
+  color: #22c55e;
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.cloud-provider-status.disconnected {
+  color: var(--text-muted);
+}
+
+.cloud-encrypt-row {
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
 /* Quick Filter Row & Chips */
 .filter-quick-row {
   display: flex;
@@ -3620,4 +3703,136 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Cloud Login Modal */
+.cloud-login-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.cloud-login-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cloud-login-provider-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.cloud-login-provider-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cloud-login-provider-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.cloud-login-provider-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.cloud-login-provider-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.cloud-login-provider-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.cloud-login-icon-google {
+  color: #34a853;
+}
+
+.cloud-login-icon-onedrive {
+  color: #0078d4;
+}
+
+.cloud-login-icon-dropbox {
+  color: #0061ff;
+}
+
+.cloud-login-provider-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cloud-login-provider-meta strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.cloud-login-provider-meta small {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.cloud-login-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.cloud-login-footer-btn {
+  background: transparent;
+  border: none;
+  padding: 4px 2px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.cloud-login-footer-btn:hover:not(:disabled) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.cloud-login-footer-btn.is-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.cloud-login-footer-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }

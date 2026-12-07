@@ -24,6 +24,11 @@
     "web": {
       "bundler": "metro",
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f382ffe2-1e46-4cdf-a270-bdc7bf6229e1"
+      }
     }
   }
 }
