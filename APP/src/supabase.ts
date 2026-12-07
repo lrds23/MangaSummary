@@ -5,9 +5,14 @@ import * as AuthSession from 'expo-auth-session';
 import Constants from 'expo-constants';
 import * as ExpoLinking from 'expo-linking';
 import { addAppLog } from './logger';
-import { mergeAltTitles, normalizeAltTitles } from './helpers';
+import {
+  mergeAltTitles,
+  mergeRelations,
+  normalizeAltTitles,
+  normalizeRelations,
+} from './helpers';
 import { DEFAULT_SUPABASE_CONFIG } from './config';
-import type { AltTitle } from './types';
+import type { AltTitle, RelationEntry } from './types';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -72,6 +77,7 @@ export interface ReadingItem {
   releaseDay?: string | number;
   altUrls?: string[];
   altTitles?: AltTitle[];
+  relations?: RelationEntry[];
   isFavorite?: boolean;
   history?: ReadingHistoryEntry[];
   relatedIds?: string[];
@@ -102,6 +108,7 @@ export interface ReadingDbRow {
   release_day: string;
   alt_urls: string[];
   alt_titles: AltTitle[];
+  relations: RelationEntry[];
   is_favorite: boolean;
   history: ReadingHistoryEntry[];
   related_ids: string[];
@@ -637,6 +644,7 @@ export function toDbRow(item: ReadingItem, userId: string): ReadingDbRow {
       item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '',
     alt_urls: Array.isArray(item.altUrls) ? item.altUrls : [],
     alt_titles: normalizeAltTitles(item.altTitles),
+    relations: normalizeRelations(item.relations),
     is_favorite: Boolean(item.isFavorite),
     history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
     related_ids: Array.isArray(item.relatedIds) ? item.relatedIds : [],
@@ -669,6 +677,7 @@ export function fromDbRow(row: ReadingDbRow): ReadingItem {
       row.release_day !== undefined && row.release_day !== null ? String(row.release_day) : '',
     altUrls: Array.isArray(row.alt_urls) ? row.alt_urls : [],
     altTitles: normalizeAltTitles(row.alt_titles),
+    relations: normalizeRelations(row.relations),
     isFavorite: Boolean(row.is_favorite),
     history: Array.isArray(row.history) ? row.history : [],
     relatedIds: Array.isArray(row.related_ids) ? row.related_ids : [],
@@ -776,10 +785,12 @@ function mergeLatestChapter(
   }
 
   const mergedAltTitles = mergeAltTitles(winnerItem.altTitles, otherItem.altTitles);
+  const mergedRelations = mergeRelations(winnerItem.relations, otherItem.relations);
 
   return {
     ...winnerItem,
     altTitles: mergedAltTitles,
+    relations: mergedRelations,
     latestChapter,
     latestChapterUrl,
   };
@@ -854,7 +865,8 @@ export async function syncReadings(localReadings: ReadingItem[]): Promise<SyncRe
       const mergedItem = mergeLatestChapter(remoteItem, localItem, remoteItem);
       mergedMap.set(localItem.id, mergedItem);
       if (
-        (mergedItem.altTitles?.length || 0) > normalizeAltTitles(remoteItem.altTitles).length
+        (mergedItem.altTitles?.length || 0) > normalizeAltTitles(remoteItem.altTitles).length ||
+        (mergedItem.relations?.length || 0) > normalizeRelations(remoteItem.relations).length
       ) {
         toPush.push(mergedItem);
       }
@@ -1208,4 +1220,74 @@ export async function syncSearchEngines(
     (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
   );
   return { synced: true, engines: merged };
+}
+
+// ---------------------------------------------------------------------------
+// Rules & Search History Sync via Supabase Auth user_metadata
+// ---------------------------------------------------------------------------
+
+export interface SiteRuleSnapshotEntry {
+  host: string;
+  regex?: string;
+  template: string;
+  updatedAt?: number;
+}
+
+export interface RulesSnapshot {
+  autoDomains: string[];
+  siteRules: Record<string, SiteRuleSnapshotEntry>;
+  searchHistory?: string[];
+  updatedAt: number;
+}
+
+export interface SyncRulesMetadataResult {
+  synced: boolean;
+  rules: RulesSnapshot;
+  source?: 'remote' | 'local' | 'equal';
+}
+
+export async function pushRulesMetadata(snapshot: RulesSnapshot): Promise<boolean> {
+  const ctx = await ensureValidSession();
+  if (!ctx || !snapshot) return false;
+  const res = await fetch(`${ctx.cfg.url}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      apikey: ctx.cfg.anonKey,
+      Authorization: `Bearer ${ctx.session.access_token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      data: { manga_summary_rules: snapshot },
+    }),
+  });
+  if (!res.ok) return false;
+  const updatedUser = (await res.json()) as SupabaseUser;
+  ctx.session.user = updatedUser;
+  await saveSession(ctx.session);
+  return true;
+}
+
+export async function syncRulesMetadata(
+  localSnapshot: RulesSnapshot
+): Promise<SyncRulesMetadataResult> {
+  const ctx = await ensureValidSession();
+  if (!ctx) return { synced: false, rules: localSnapshot };
+
+  const user = await fetchUser(ctx.cfg.url, ctx.cfg.anonKey, ctx.session.access_token);
+  ctx.session.user = user;
+  await saveSession(ctx.session);
+
+  const remote = (user?.user_metadata?.manga_summary_rules as RulesSnapshot | undefined) || null;
+  const localTs = Number(localSnapshot?.updatedAt || 0);
+  const remoteTs = Number(remote?.updatedAt || 0);
+
+  if (remote && remoteTs > localTs) {
+    return { synced: true, rules: remote, source: 'remote' };
+  }
+  if (!remote || localTs > remoteTs) {
+    const toPush: RulesSnapshot = { ...localSnapshot, updatedAt: localTs || Date.now() };
+    await pushRulesMetadata(toPush);
+    return { synced: true, rules: toPush, source: 'local' };
+  }
+  return { synced: true, rules: localSnapshot, source: 'equal' };
 }

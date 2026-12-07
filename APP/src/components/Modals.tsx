@@ -40,24 +40,31 @@ import {
 } from '../cloudSync';
 import {
   computeStats,
+  fetchCoversByTitle,
   fetchMetadataByTitle,
   formatReleaseSchedule,
   incrementChapterString,
   mergeAltTitles,
+  mergeRelations,
   normalizeAltTitles,
   normalizeCoverUrl,
+  normalizeRelations,
   normalizeSearchText,
   normalizeText,
   parseChapterNum,
   parseReleaseSchedule,
   parseTags,
+  type AutoBackupEntry,
+  type CoverSearchResult,
 } from '../helpers';
+import type { SiteRuleSnapshotEntry } from '../supabase';
 import type {
   AltTitle,
   AppNotification,
   LayoutPreset,
   PaletteKey,
   Reading,
+  RelationEntry,
   SupabaseConfig,
   SupabaseSession,
   ThemeColors,
@@ -93,6 +100,7 @@ interface ModalShellProps {
   title: string;
   colors: ThemeColors;
   headerRight?: React.ReactNode;
+  inline?: boolean;
   children: React.ReactNode;
 }
 
@@ -102,39 +110,49 @@ function ModalShell({
   title,
   colors,
   headerRight,
+  inline = false,
   children,
 }: ModalShellProps) {
+  const inner = (
+    <KeyboardAvoidingView
+      style={styles.overlay}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <Pressable style={styles.backdrop} onPress={onClose} />
+      <View
+        style={[
+          styles.sheet,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+            {title}
+          </Text>
+          <View style={styles.headerActions}>
+            {headerRight}
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.iconBtn, { backgroundColor: colors.surfaceAlt }]}
+              accessibilityLabel="Fechar"
+            >
+              <AppIcon name="close" size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        </View>
+        {children}
+      </View>
+    </KeyboardAvoidingView>
+  );
+
+  if (inline) {
+    if (!visible) return null;
+    return <View style={styles.inlineModalRoot}>{inner}</View>;
+  }
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <Pressable style={styles.backdrop} onPress={onClose} />
-        <View
-          style={[
-            styles.sheet,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
-              {title}
-            </Text>
-            <View style={styles.headerActions}>
-              {headerRight}
-              <TouchableOpacity
-                onPress={onClose}
-                style={[styles.iconBtn, { backgroundColor: colors.surfaceAlt }]}
-                accessibilityLabel="Fechar"
-              >
-                <AppIcon name="close" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-          </View>
-          {children}
-        </View>
-      </KeyboardAvoidingView>
+      {inner}
     </Modal>
   );
 }
@@ -146,6 +164,7 @@ function ModalShell({
 export interface ReadingFormData {
   title: string;
   altTitles: AltTitle[];
+  relations: RelationEntry[];
   chapter: string;
   latestChapter: string;
   type: string;
@@ -176,6 +195,87 @@ export interface ReadingFormModalProps {
   isWide?: boolean;
 }
 
+function isPcProxyEnv(): boolean {
+  return (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+    window.location.port === '48723'
+  );
+}
+
+function CoverPreviewThumb({
+  coverUrl,
+  sourceUrl = '',
+  nonce = 0,
+  colors,
+  style,
+  iconSize = 24,
+}: {
+  coverUrl: string;
+  sourceUrl?: string;
+  nonce?: number;
+  colors: ThemeColors;
+  style: object;
+  iconSize?: number;
+}) {
+  const normalized = normalizeCoverUrl(coverUrl);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    setAttempt(0);
+  }, [normalized, nonce]);
+
+  const resolvedUri = useMemo(() => {
+    if (!normalized) return '';
+    if (Platform.OS === 'web') {
+      const strategies = isPcProxyEnv() ? (['pcProxy', 'direct'] as const) : (['direct'] as const);
+      const strategy = strategies[attempt];
+      if (!strategy) return '';
+      if (strategy === 'pcProxy') {
+        return `/img-proxy?url=${encodeURIComponent(normalized)}&ref=${encodeURIComponent(sourceUrl || '')}${nonce ? `&refresh=1&v=${nonce}` : ''}`;
+      }
+      return nonce
+        ? `${normalized}${normalized.includes('?') ? '&' : '?'}_r=${nonce}`
+        : normalized;
+    }
+    const strategies = ['direct', 'wsrv'] as const;
+    const strategy = strategies[attempt];
+    if (!strategy) return '';
+    if (strategy === 'wsrv') {
+      return `https://wsrv.nl/?url=${encodeURIComponent(normalized)}&w=400&output=webp`;
+    }
+    return normalized;
+  }, [attempt, nonce, normalized, sourceUrl]);
+
+  return (
+    <View
+      style={[
+        style,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden',
+        },
+      ]}
+    >
+      {resolvedUri ? (
+        <Image
+          key={`${attempt}-${resolvedUri}`}
+          source={{ uri: resolvedUri }}
+          style={{ width: '100%', height: '100%' }}
+          resizeMode="cover"
+          onError={() => setAttempt((prev) => prev + 1)}
+        />
+      ) : (
+        <AppIcon name="book" size={iconSize} color={colors.textMuted} />
+      )}
+    </View>
+  );
+}
+
 export function ReadingFormModal({
   visible,
   onClose,
@@ -188,6 +288,13 @@ export function ReadingFormModal({
   const [title, setTitle] = useState('');
   const [altTitles, setAltTitles] = useState<AltTitle[]>([]);
   const [newAltTitle, setNewAltTitle] = useState('');
+  const [titleDropdownOpen, setTitleDropdownOpen] = useState(false);
+  const [titleOpenSnapshot, setTitleOpenSnapshot] = useState('');
+  const [relations, setRelations] = useState<RelationEntry[]>([]);
+  const [newRelType, setNewRelType] = useState<'sequel' | 'prequel'>('sequel');
+  const [newRelTitle, setNewRelTitle] = useState('');
+  const [newRelUrl, setNewRelUrl] = useState('');
+  const [coverModalOpen, setCoverModalOpen] = useState(false);
   const [chapter, setChapter] = useState('0');
   const [latestChapter, setLatestChapter] = useState('');
   const [type, setType] = useState<string>('Mangá');
@@ -217,6 +324,7 @@ export function ReadingFormModal({
     if (editing) {
       setTitle(editing.title || '');
       setAltTitles(normalizeAltTitles(editing.altTitles));
+      setRelations(normalizeRelations(editing.relations));
       setChapter(String(editing.chapter ?? '0'));
       setLatestChapter(editing.latestChapter || '');
       setType(editing.type || 'Mangá');
@@ -237,6 +345,7 @@ export function ReadingFormModal({
     } else {
       setTitle('');
       setAltTitles([]);
+      setRelations([]);
       setChapter('0');
       setLatestChapter('');
       setType('Mangá');
@@ -256,6 +365,12 @@ export function ReadingFormModal({
       setRelatedIds([]);
     }
     setNewAltTitle('');
+    setTitleDropdownOpen(false);
+    setTitleOpenSnapshot('');
+    setNewRelType('sequel');
+    setNewRelTitle('');
+    setNewRelUrl('');
+    setCoverModalOpen(false);
     setRelatedQuery('');
     setMetaMessage('');
     setError('');
@@ -347,6 +462,11 @@ export function ReadingFormModal({
       );
       setAltTitles(nextAltTitles);
 
+      if (Array.isArray(meta.relations) && meta.relations.length > 0) {
+        setRelations((prev) => mergeRelations(prev, meta.relations));
+        updatedCount++;
+      }
+
       setMetaMessage(
         updatedCount > 0
           ? `Atualizado(s) ${updatedCount} campo(s) via ${meta.publisher || 'busca'}.`
@@ -370,7 +490,9 @@ export function ReadingFormModal({
     const promotedTitle = entry.title.trim();
     if (!promotedTitle) return;
     const promotedKey = promotedTitle.toLowerCase();
-    const oldPrimary = title.trim();
+    const activeTitleTrimmed = title.trim();
+    const isFiltering = activeTitleTrimmed !== titleOpenSnapshot.trim();
+    const oldPrimary = isFiltering ? titleOpenSnapshot.trim() : activeTitleTrimmed;
     const remaining = altTitles.filter(
       (a) => a.title.trim().toLowerCase() !== promotedKey
     );
@@ -379,13 +501,53 @@ export function ReadingFormModal({
         ? mergeAltTitles(remaining, [{ title: oldPrimary, source: 'site' }])
         : remaining;
     setTitle(promotedTitle);
+    setTitleOpenSnapshot(promotedTitle);
     setAltTitles(nextAlts);
+    setTitleDropdownOpen(false);
     if (error) setError('');
   };
 
   const handleRemoveAltTitle = (targetTitle: string) => {
     const key = targetTitle.trim().toLowerCase();
     setAltTitles((prev) => prev.filter((a) => a.title.trim().toLowerCase() !== key));
+  };
+
+  const remainingAltTitles = useMemo(() => {
+    const activeLower = title.trim().toLowerCase();
+    return altTitles.filter((a) => a.title.trim().toLowerCase() !== activeLower);
+  }, [altTitles, title]);
+
+  const filteredAltTitles = useMemo(() => {
+    const currentTrim = title.trim();
+    const snapTrim = titleOpenSnapshot.trim();
+    if (!currentTrim || currentTrim === snapTrim) {
+      return remainingAltTitles;
+    }
+    const q = normalizeSearchText(currentTrim);
+    if (!q) return remainingAltTitles;
+    return remainingAltTitles.filter((a) => normalizeSearchText(a.title).includes(q));
+  }, [remainingAltTitles, title, titleOpenSnapshot]);
+
+  const handleAddRelation = () => {
+    const cleanRelTitle = newRelTitle.trim();
+    if (!cleanRelTitle) return;
+    const cleanRelUrl = newRelUrl.trim();
+    setRelations((prev) =>
+      mergeRelations(prev, [
+        {
+          relation_type: newRelType,
+          title: cleanRelTitle,
+          source: 'manual',
+          ...(cleanRelUrl ? { url: cleanRelUrl } : {}),
+        },
+      ])
+    );
+    setNewRelTitle('');
+    setNewRelUrl('');
+  };
+
+  const handleRemoveRelation = (index: number) => {
+    setRelations((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const toggleRelatedId = (id: string) => {
@@ -414,6 +576,7 @@ export function ReadingFormModal({
     onSave({
       title: title.trim(),
       altTitles: normalizeAltTitles(altTitles),
+      relations: normalizeRelations(relations),
       chapter: chapter.trim() || '0',
       latestChapter: latestChapter.trim(),
       type: type || 'Mangá',
@@ -464,7 +627,7 @@ export function ReadingFormModal({
         ) : null}
 
         <View style={styles.labelRow}>
-          <Text style={[styles.label, { color: colors.textMuted }]}>Título *</Text>
+          <Text style={[styles.label, { color: colors.textMuted }]}>Nome da obra *</Text>
           <TouchableOpacity
             onPress={handleFetchMetadata}
             disabled={fetchingMeta}
@@ -488,130 +651,184 @@ export function ReadingFormModal({
             )}
           </TouchableOpacity>
         </View>
-        <TextInput
-          value={title}
-          onChangeText={(v: string) => {
-            setTitle(v);
-            if (error) setError('');
-          }}
-          placeholder="Ex: Solo Leveling"
-          placeholderTextColor={colors.textMuted}
-          style={inputStyle}
-        />
-        {metaMessage ? (
-          <Text style={[styles.helperText, { color: colors.textMuted }]}>{metaMessage}</Text>
-        ) : null}
-
-        <Text style={[styles.label, { color: colors.textMuted }]}>
-          Títulos alternativos ({altTitles.length})
-        </Text>
-        <View
-          style={[
-            styles.altTitlesBox,
-            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-          ]}
-        >
-          {altTitles.length > 0 ? (
-            <View style={styles.altTitlesList}>
-              {altTitles.map((entry) => (
-                <View
-                  key={entry.title.toLowerCase()}
-                  style={[
-                    styles.altTitleRow,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.altTitleText, { color: colors.text }]} numberOfLines={2}>
-                    {entry.title}
-                  </Text>
-                  <View style={styles.altTitleMetaRow}>
-                    <View
-                      style={[
-                        styles.altTitleBadge,
-                        { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                      ]}
-                    >
-                      <Text style={[styles.altTitleBadgeText, { color: colors.textMuted }]}>
-                        {entry.source}
-                      </Text>
-                    </View>
-                    {entry.lang ? (
-                      <View
-                        style={[
-                          styles.altTitleBadge,
-                          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                        ]}
-                      >
-                        <Text style={[styles.altTitleBadgeText, { color: colors.accent }]}>
-                          {entry.lang}
-                        </Text>
-                      </View>
-                    ) : null}
-                    <TouchableOpacity
-                      onPress={() => handlePromoteAltTitle(entry)}
-                      accessibilityLabel={`Definir "${entry.title}" como título principal`}
-                      style={[
-                        styles.altTitlePromoteBtn,
-                        { backgroundColor: colors.accent + '22', borderColor: colors.accent },
-                      ]}
-                    >
-                      <Text style={[styles.altTitlePromoteText, { color: colors.accent }]}>
-                        Principal
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => handleRemoveAltTitle(entry.title)}
-                      accessibilityLabel={`Remover título alternativo "${entry.title}"`}
-                      style={[
-                        styles.altTitleRemoveBtn,
-                        { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                      ]}
-                    >
-                      <AppIcon name="close" size={12} color={colors.textMuted} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
-              Nenhum título alternativo cadastrado.
-            </Text>
-          )}
-          <View style={styles.altTitleAddRow}>
+        <View style={styles.comboboxWrap}>
+          <View style={styles.comboboxInputRow}>
             <TextInput
-              value={newAltTitle}
-              onChangeText={setNewAltTitle}
-              onSubmitEditing={handleAddManualAltTitle}
-              placeholder="Adicionar título alternativo..."
+              value={title}
+              onFocus={() => {
+                if (!titleDropdownOpen) {
+                  setTitleOpenSnapshot(title);
+                  setTitleDropdownOpen(true);
+                }
+              }}
+              onChangeText={(v: string) => {
+                setTitle(v);
+                if (!titleDropdownOpen) {
+                  setTitleDropdownOpen(true);
+                }
+                if (error) setError('');
+              }}
+              placeholder="Ex: Solo Leveling"
               placeholderTextColor={colors.textMuted}
+              style={[...inputStyle, styles.flex1, { paddingRight: 44 }]}
+            />
+            <TouchableOpacity
+              onPress={() => {
+                if (!titleDropdownOpen) {
+                  setTitleOpenSnapshot(title);
+                }
+                setTitleDropdownOpen((prev) => !prev);
+              }}
+              accessibilityLabel="Alternar títulos alternativos"
               style={[
-                styles.input,
-                styles.flex1,
+                styles.comboboxToggleBtn,
                 {
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
-                  color: colors.text,
-                  paddingVertical: 7,
-                },
-              ]}
-            />
-            <TouchableOpacity
-              onPress={handleAddManualAltTitle}
-              disabled={!newAltTitle.trim()}
-              accessibilityLabel="Adicionar título alternativo"
-              style={[
-                styles.altTitleAddBtn,
-                {
-                  backgroundColor: colors.accent,
-                  opacity: newAltTitle.trim() ? 1 : 0.45,
                 },
               ]}
             >
-              <AppIcon name="plus" size={16} color={colors.accentText} />
+              {remainingAltTitles.length > 0 ? (
+                <Text style={[styles.comboboxBadgeText, { color: colors.accent }]}>
+                  {remainingAltTitles.length}
+                </Text>
+              ) : null}
+              <AppIcon
+                name={titleDropdownOpen ? 'chevronUp' : 'chevronDown'}
+                size={14}
+                color={colors.textMuted}
+              />
             </TouchableOpacity>
           </View>
+
+          {titleDropdownOpen ? (
+            <View
+              style={[
+                styles.comboboxDropdown,
+                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+              ]}
+            >
+              <ScrollView
+                style={styles.comboboxListScroll}
+                contentContainerStyle={styles.comboboxListContent}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
+              >
+                {filteredAltTitles.length > 0 ? (
+                  filteredAltTitles.map((entry) => (
+                    <View
+                      key={entry.title.toLowerCase()}
+                      style={[
+                        styles.comboboxOptionRow,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <TouchableOpacity
+                        style={styles.comboboxOptionMain}
+                        onPress={() => handlePromoteAltTitle(entry)}
+                        accessibilityLabel={`Definir "${entry.title}" como título principal`}
+                      >
+                        <Text
+                          style={[styles.altTitleText, { color: colors.text }]}
+                          numberOfLines={2}
+                        >
+                          {entry.title}
+                        </Text>
+                        <View style={styles.altTitleMetaRow}>
+                          <View
+                            style={[
+                              styles.altTitleBadge,
+                              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                            ]}
+                          >
+                            <Text style={[styles.altTitleBadgeText, { color: colors.textMuted }]}>
+                              {entry.source}
+                            </Text>
+                          </View>
+                          {entry.lang ? (
+                            <View
+                              style={[
+                                styles.altTitleBadge,
+                                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                              ]}
+                            >
+                              <Text style={[styles.altTitleBadgeText, { color: colors.accent }]}>
+                                {entry.lang}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleRemoveAltTitle(entry.title)}
+                        accessibilityLabel={`Remover título alternativo "${entry.title}"`}
+                        style={[
+                          styles.altTitleRemoveBtn,
+                          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                        ]}
+                      >
+                        <AppIcon name="close" size={12} color={colors.textMuted} />
+                      </TouchableOpacity>
+                    </View>
+                  ))
+                ) : (
+                  <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 2 }]}>
+                    {remainingAltTitles.length === 0
+                      ? 'Nenhum título alternativo cadastrado.'
+                      : 'Nenhum título alternativo correspondente.'}
+                  </Text>
+                )}
+              </ScrollView>
+
+              <View
+                style={[
+                  styles.comboboxStickyFooter,
+                  { backgroundColor: colors.surface, borderTopColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.comboboxFooterLabel, { color: colors.textMuted }]}>
+                  Adicionar título alternativo
+                </Text>
+                <View style={styles.altTitleAddRow}>
+                  <TextInput
+                    value={newAltTitle}
+                    onChangeText={setNewAltTitle}
+                    onSubmitEditing={handleAddManualAltTitle}
+                    placeholder="Novo título alternativo..."
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.input,
+                      styles.flex1,
+                      {
+                        backgroundColor: colors.surfaceAlt,
+                        borderColor: colors.border,
+                        color: colors.text,
+                        paddingVertical: 6,
+                      },
+                    ]}
+                  />
+                  <TouchableOpacity
+                    onPress={handleAddManualAltTitle}
+                    disabled={!newAltTitle.trim()}
+                    accessibilityLabel="Adicionar título alternativo"
+                    style={[
+                      styles.altTitleAddBtn,
+                      {
+                        backgroundColor: colors.accent,
+                        opacity: newAltTitle.trim() ? 1 : 0.45,
+                      },
+                    ]}
+                  >
+                    <AppIcon name="plus" size={16} color={colors.accentText} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          ) : null}
         </View>
+        {metaMessage ? (
+          <Text style={[styles.helperText, { color: colors.textMuted }]}>{metaMessage}</Text>
+        ) : null}
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}>
@@ -763,73 +980,6 @@ export function ReadingFormModal({
           keyboardType="url"
           style={inputStyle}
         />
-
-        <Text style={[styles.label, { color: colors.textMuted }]}>URL da Capa</Text>
-        <View style={styles.coverRow}>
-          {isWide && coverUrl.trim() ? (
-            <Image
-              key={`cover-preview-left-${coverPreviewNonce}`}
-              source={{ uri: normalizeCoverUrl(coverUrl) || coverUrl.trim() }}
-              style={[styles.coverPreview, { borderColor: colors.border }]}
-              resizeMode="cover"
-            />
-          ) : null}
-          <TextInput
-            value={coverUrl}
-            onChangeText={setCoverUrl}
-            placeholder="https://.../cover.jpg"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            keyboardType="url"
-            style={[...inputStyle, styles.flex1, styles.coverInput]}
-          />
-          {!isWide && coverUrl.trim() ? (
-            <Image
-              key={`cover-preview-${coverPreviewNonce}`}
-              source={{ uri: normalizeCoverUrl(coverUrl) || coverUrl.trim() }}
-              style={[styles.coverPreview, { borderColor: colors.border }]}
-              resizeMode="cover"
-            />
-          ) : null}
-          <TouchableOpacity
-            disabled={!coverUrl.trim() || isRefreshingCover}
-            accessibilityLabel="Atualizar capa"
-            onPress={async () => {
-              const normalized = normalizeCoverUrl(coverUrl);
-              if (!normalized || isRefreshingCover) return;
-              setIsRefreshingCover(true);
-              try {
-                const isPcProxy =
-                  Platform.OS === 'web' &&
-                  typeof window !== 'undefined' &&
-                  (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
-                  window.location.port === '48723';
-                await invalidateCoverCache(normalized, url, isPcProxy);
-                setCoverPreviewNonce((n) => n + 1);
-              } finally {
-                setIsRefreshingCover(false);
-              }
-            }}
-            style={[
-              styles.coverRefreshBtn,
-              !isWide && styles.coverRefreshBtnIconOnly,
-              {
-                borderColor: colors.border,
-                backgroundColor: colors.surfaceAlt,
-                opacity: !coverUrl.trim() || isRefreshingCover ? 0.5 : 1,
-              },
-            ]}
-          >
-            {isRefreshingCover ? (
-              <ActivityIndicator size="small" color={colors.accent} />
-            ) : (
-              <AppIcon name="refresh" size={14} color={colors.accent} />
-            )}
-            {isWide ? (
-              <Text style={[styles.coverRefreshText, { color: colors.text }]}>Atualizar capa</Text>
-            ) : null}
-          </TouchableOpacity>
-        </View>
 
         <View style={styles.twoCol}>
           <View style={styles.flex1}>
@@ -1009,6 +1159,171 @@ export function ReadingFormModal({
           style={[...inputStyle, styles.textArea]}
         />
 
+        <Text style={[styles.label, { color: colors.textMuted }]}>
+          Sequências e Prequels ({relations.length})
+        </Text>
+        <View
+          style={[
+            styles.altTitlesBox,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          ]}
+        >
+          {relations.length > 0 ? (
+            <View style={styles.altTitlesList}>
+              {relations.map((rel, idx) => (
+                <View
+                  key={`${rel.relation_type}-${rel.title}-${idx}`}
+                  style={[
+                    styles.relationItemRow,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={styles.altTitleMetaRow}>
+                      <View
+                        style={[
+                          styles.altTitleBadge,
+                          {
+                            backgroundColor:
+                              rel.relation_type === 'sequel' ? '#38bdf822' : '#a855f722',
+                            borderColor:
+                              rel.relation_type === 'sequel' ? '#38bdf8' : '#a855f7',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.altTitleBadgeText,
+                            {
+                              color:
+                                rel.relation_type === 'sequel' ? '#38bdf8' : '#a855f7',
+                            },
+                          ]}
+                        >
+                          {rel.relation_type === 'sequel' ? '⏭ Sequência' : '⏮ Prequel'}
+                        </Text>
+                      </View>
+                      {rel.source ? (
+                        <View
+                          style={[
+                            styles.altTitleBadge,
+                            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                          ]}
+                        >
+                          <Text style={[styles.altTitleBadgeText, { color: colors.textMuted }]}>
+                            {rel.source}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={[styles.altTitleText, { color: colors.text }]} numberOfLines={2}>
+                      {rel.title}
+                    </Text>
+                    {rel.url ? (
+                      <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]} numberOfLines={1}>
+                        {rel.url}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => handleRemoveRelation(idx)}
+                    accessibilityLabel={`Remover relação ${rel.title}`}
+                    style={[
+                      styles.altTitleRemoveBtn,
+                      { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                    ]}
+                  >
+                    <AppIcon name="close" size={12} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+              Nenhuma sequência ou prequel cadastrada.
+            </Text>
+          )}
+
+          <View style={styles.relationAddBox}>
+            <View style={styles.relationTypeToggle}>
+              {(['sequel', 'prequel'] as const).map((rt) => {
+                const active = newRelType === rt;
+                return (
+                  <TouchableOpacity
+                    key={rt}
+                    onPress={() => setNewRelType(rt)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.accent : colors.surface,
+                        borderColor: active ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.accentText : colors.text },
+                      ]}
+                    >
+                      {rt === 'sequel' ? '⏭ Sequência' : '⏮ Prequel'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TextInput
+              value={newRelTitle}
+              onChangeText={setNewRelTitle}
+              placeholder="Título da sequência/prequel..."
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  color: colors.text,
+                  paddingVertical: 7,
+                },
+              ]}
+            />
+            <View style={styles.altTitleAddRow}>
+              <TextInput
+                value={newRelUrl}
+                onChangeText={setNewRelUrl}
+                placeholder="URL opcional (https://...)"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                keyboardType="url"
+                style={[
+                  styles.input,
+                  styles.flex1,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    color: colors.text,
+                    paddingVertical: 7,
+                  },
+                ]}
+              />
+              <TouchableOpacity
+                onPress={handleAddRelation}
+                disabled={!newRelTitle.trim()}
+                accessibilityLabel="Adicionar relação"
+                style={[
+                  styles.relationAddBtn,
+                  {
+                    backgroundColor: colors.accent,
+                    opacity: newRelTitle.trim() ? 1 : 0.45,
+                  },
+                ]}
+              >
+                <Text style={[styles.chipText, { color: colors.accentText }]}>+ Adicionar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
         {allReadings.length > 1 ? (
           <>
             <Text style={[styles.label, { color: colors.textMuted }]}>
@@ -1062,6 +1377,79 @@ export function ReadingFormModal({
           </>
         ) : null}
 
+        <View
+          style={[
+            styles.coverFooterCard,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          ]}
+        >
+          <CoverPreviewThumb
+            coverUrl={coverUrl}
+            sourceUrl={url}
+            nonce={coverPreviewNonce}
+            colors={colors}
+            style={styles.coverFooterPreview}
+            iconSize={22}
+          />
+          <View style={styles.coverFooterInfo}>
+            <Text style={[styles.sectionTitle, { color: colors.text, fontSize: 13 }]}>Capa</Text>
+            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]} numberOfLines={1}>
+              {coverUrl.trim() ? coverUrl.trim() : 'Nenhuma capa definida'}
+            </Text>
+            <View style={styles.coverFooterActions}>
+              <TouchableOpacity
+                disabled={!coverUrl.trim() || isRefreshingCover}
+                accessibilityLabel="Recarregar Capa"
+                onPress={async () => {
+                  const normalized = normalizeCoverUrl(coverUrl);
+                  if (!normalized || isRefreshingCover) return;
+                  setIsRefreshingCover(true);
+                  try {
+                    await invalidateCoverCache(normalized, url, isPcProxyEnv());
+                    setCoverPreviewNonce((n) => n + 1);
+                  } finally {
+                    setIsRefreshingCover(false);
+                  }
+                }}
+                style={[
+                  styles.coverRefreshBtn,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: colors.surface,
+                    opacity: !coverUrl.trim() || isRefreshingCover ? 0.5 : 1,
+                  },
+                ]}
+              >
+                {isRefreshingCover ? (
+                  <ActivityIndicator size="small" color={colors.accent} />
+                ) : (
+                  <AppIcon name="refresh" size={14} color={colors.accent} />
+                )}
+                <Text style={[styles.coverRefreshText, { color: colors.text }]}>
+                  Recarregar Capa
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setCoverModalOpen(true)}
+                accessibilityLabel="Editar a URL da capa"
+                {...(Platform.OS === 'web'
+                  ? ({
+                      title: 'Editar a URL da capa',
+                      'data-tooltip': 'Editar a URL da capa',
+                    } as Record<string, unknown>)
+                  : {})}
+                style={[
+                  styles.coverEditPencilBtn,
+                  { borderColor: colors.border, backgroundColor: colors.surface },
+                ]}
+              >
+                <AppIcon name="pencil" size={15} color={colors.accent} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
         <View style={styles.footerBtns}>
           <TouchableOpacity
             onPress={onClose}
@@ -1084,6 +1472,22 @@ export function ReadingFormModal({
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <CoverRecoveryModal
+        visible={coverModalOpen}
+        inline
+        formMode
+        initialTitle={title}
+        initialCoverUrl={coverUrl}
+        sourceUrl={url}
+        colors={colors}
+        onClose={() => setCoverModalOpen(false)}
+        onSaveFormCoverUrl={(nextCoverUrl) => {
+          setCoverUrl(nextCoverUrl);
+          setCoverPreviewNonce((n) => n + 1);
+          setCoverModalOpen(false);
+        }}
+      />
     </ModalShell>
   );
 }
@@ -1096,8 +1500,8 @@ export interface NotificationsModalProps {
   visible: boolean;
   onClose: () => void;
   notifications: AppNotification[];
-  onMarkAllRead: () => void;
-  onClearAll?: () => void;
+  onMarkSelectedRead: (ids: string[]) => void;
+  onDeleteSelected: (ids: string[]) => void;
   onToggleRead: (id: string) => void;
   onDelete: (id: string) => void;
   onOpenUrl?: (url: string) => void;
@@ -1108,14 +1512,69 @@ export function NotificationsModal({
   visible,
   onClose,
   notifications,
-  onMarkAllRead,
-  onClearAll,
+  onMarkSelectedRead,
+  onDeleteSelected,
   onToggleRead,
   onDelete,
   onOpenUrl,
   colors,
 }: NotificationsModalProps) {
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!visible) {
+      setSelectMode(false);
+      setSelectedIds(new Set());
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(notifications.map((n) => n.id));
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+      }
+      return next.size === prev.size ? prev : next;
+    });
+  }, [notifications]);
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkMarkRead = () => {
+    const targetIds =
+      selectedIds.size > 0
+        ? Array.from(selectedIds)
+        : notifications.map((n) => n.id);
+    if (targetIds.length === 0) return;
+    onMarkSelectedRead(targetIds);
+    setSelectedIds(new Set());
+    setSelectMode(false);
+  };
+
+  const handleBulkDelete = () => {
+    const targetIds =
+      selectedIds.size > 0
+        ? Array.from(selectedIds)
+        : notifications.map((n) => n.id);
+    if (targetIds.length === 0) return;
+    onDeleteSelected(targetIds);
+    setSelectedIds(new Set());
+    setSelectMode(false);
+  };
+
+  const markReadHint = 'Marcar selecionadas como lidas (ou todas se nenhuma estiver selecionada)';
+  const deleteHint = 'Apagar selecionadas (ou todas se nenhuma estiver selecionada)';
 
   return (
     <ModalShell
@@ -1123,45 +1582,81 @@ export function NotificationsModal({
       onClose={onClose}
       title={`Notificações${unreadCount > 0 ? ` (${unreadCount})` : ''}`}
       colors={colors}
-      headerRight={
-        notifications.length > 0 ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <TouchableOpacity
-              onPress={onMarkAllRead}
-              accessibilityLabel="Marcar todas como lidas"
+    >
+      {notifications.length > 0 ? (
+        <View
+          style={[
+            styles.notifToolbar,
+            { borderBottomColor: colors.border, backgroundColor: colors.surfaceAlt },
+          ]}
+        >
+          <TouchableOpacity
+            onPress={() => {
+              setSelectMode((prev) => !prev);
+              setSelectedIds(new Set());
+            }}
+            accessibilityLabel={selectMode ? 'Cancelar seleção' : 'Selecionar notificações'}
+            style={[
+              styles.notifToolbarBtn,
+              {
+                backgroundColor: selectMode ? colors.accent : colors.surface,
+                borderColor: selectMode ? colors.accent : colors.border,
+              },
+            ]}
+          >
+            <AppIcon
+              name={selectMode ? 'close' : 'check'}
+              size={13}
+              color={selectMode ? colors.accentText : colors.text}
+            />
+            <Text
               style={[
-                styles.headerActionBtn,
-                { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                styles.notifToolbarBtnText,
+                { color: selectMode ? colors.accentText : colors.text },
               ]}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <AppIcon name="check" size={13} color={colors.accent} />
-                <Text style={[styles.headerActionText, { color: colors.accent }]}>
-                  Marcar como Lidas
-                </Text>
-              </View>
-            </TouchableOpacity>
-            {onClearAll ? (
-              <TouchableOpacity
-                onPress={onClearAll}
-                accessibilityLabel="Apagar todas as notificações"
-                style={[
-                  styles.headerActionBtn,
-                  { backgroundColor: colors.surfaceAlt, borderColor: colors.danger + '66' },
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <AppIcon name="trash" size={13} color={colors.danger} />
-                  <Text style={[styles.headerActionText, { color: colors.danger }]}>
-                    Apagar todas
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        ) : null
-      }
-    >
+              {selectMode
+                ? `Cancelar${selectedIds.size > 0 ? ` (${selectedIds.size})` : ''}`
+                : 'Selecionar'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleBulkMarkRead}
+            accessibilityLabel={markReadHint}
+            {...(Platform.OS === 'web'
+              ? ({ title: markReadHint, 'data-tooltip': markReadHint } as Record<string, unknown>)
+              : {})}
+            style={[
+              styles.notifToolbarBtn,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <AppIcon name="check" size={13} color={colors.accent} />
+            <Text style={[styles.notifToolbarBtnText, { color: colors.accent }]}>
+              Marcar como lidas
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleBulkDelete}
+            accessibilityLabel={deleteHint}
+            {...(Platform.OS === 'web'
+              ? ({ title: deleteHint, 'data-tooltip': deleteHint } as Record<string, unknown>)
+              : {})}
+            style={[
+              styles.notifToolbarBtn,
+              { backgroundColor: colors.surface, borderColor: colors.danger + '66' },
+            ]}
+          >
+            <AppIcon name="trash" size={13} color={colors.danger} />
+            <Text style={[styles.notifToolbarBtnText, { color: colors.danger }]}>
+              Apagar
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
         {notifications.length === 0 ? (
           <View style={styles.emptyBox}>
@@ -1172,6 +1667,7 @@ export function NotificationsModal({
         ) : (
           notifications.map((notif) => {
             const hasUrl = Boolean(notif.url && notif.url.trim());
+            const isSelected = selectedIds.has(notif.id);
             const rawType = String(notif.type || '').toLowerCase();
             const notifMeta =
               rawType === 'error'
@@ -1180,51 +1676,106 @@ export function NotificationsModal({
                   ? { label: 'NOVO CAP.', color: colors.success, icon: 'sparkles' as const }
                   : { label: 'AVISO', color: colors.warning, icon: 'info' as const };
             const cardStyle = [
-              styles.card,
+              styles.notifCardBlock,
               {
                 backgroundColor: notif.isRead
                   ? notifMeta.color + '0F'
                   : notifMeta.color + '22',
-                borderColor: notif.isRead ? colors.border : notifMeta.color + '88',
+                borderColor: isSelected
+                  ? colors.accent
+                  : notif.isRead
+                    ? colors.border
+                    : notifMeta.color + '88',
                 borderLeftWidth: 4,
-                borderLeftColor: notifMeta.color,
+                borderLeftColor: isSelected ? colors.accent : notifMeta.color,
               },
             ];
             const cardInner = (
               <>
-                <View style={styles.notifContent}>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 4,
-                      alignSelf: 'flex-start',
-                      paddingHorizontal: 7,
-                      paddingVertical: 2,
-                      borderRadius: 999,
-                      backgroundColor: notifMeta.color + '24',
-                      borderWidth: 1,
-                      borderColor: notifMeta.color + '55',
-                      marginBottom: 4,
-                    }}
-                  >
-                    <AppIcon name={notifMeta.icon} size={11} color={notifMeta.color} />
-                    <Text style={{ fontSize: 10, fontWeight: '700', color: notifMeta.color }}>
-                      {notifMeta.label}
-                    </Text>
-                  </View>
-                  <View style={styles.notifHeaderRow}>
-                    <Text
-                      style={[
-                        styles.cardTitle,
-                        { color: colors.text, fontWeight: notif.isRead ? '600' : '700' },
-                      ]}
-                      numberOfLines={2}
+                <View style={styles.notifTopRow}>
+                  <View style={styles.notifTopLeft}>
+                    {selectMode ? (
+                      <TouchableOpacity
+                        onPress={() => toggleSelectId(notif.id)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: isSelected }}
+                        accessibilityLabel={
+                          isSelected ? 'Desmarcar notificação' : 'Selecionar notificação'
+                        }
+                        style={[
+                          styles.notifCheckbox,
+                          {
+                            borderColor: isSelected ? colors.accent : colors.border,
+                            backgroundColor: isSelected ? colors.accent : colors.surface,
+                          },
+                        ]}
+                      >
+                        {isSelected ? (
+                          <AppIcon name="check" size={12} color={colors.accentText} />
+                        ) : null}
+                      </TouchableOpacity>
+                    ) : null}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        paddingHorizontal: 7,
+                        paddingVertical: 2,
+                        borderRadius: 999,
+                        backgroundColor: notifMeta.color + '24',
+                        borderWidth: 1,
+                        borderColor: notifMeta.color + '55',
+                      }}
                     >
-                      {!notif.isRead ? '● ' : ''}
-                      {notif.title}
-                    </Text>
+                      <AppIcon name={notifMeta.icon} size={11} color={notifMeta.color} />
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: notifMeta.color }}>
+                        {notifMeta.label}
+                      </Text>
+                    </View>
                   </View>
+
+                  <View style={styles.notifActions}>
+                    <TouchableOpacity
+                      onPress={() => onToggleRead(notif.id)}
+                      style={[
+                        styles.smallActionBtn,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                      accessibilityLabel={
+                        notif.isRead ? 'Marcar como não lida' : 'Marcar como lida'
+                      }
+                    >
+                      {notif.isRead ? (
+                        <Text style={{ fontSize: 12, color: colors.textMuted }}>○</Text>
+                      ) : (
+                        <AppIcon name="check" size={14} color={colors.success} />
+                      )}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => onDelete(notif.id)}
+                      style={[
+                        styles.smallActionBtn,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                      accessibilityLabel="Excluir notificação"
+                    >
+                      <AppIcon name="close" size={14} color={colors.danger} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View style={styles.notifTextBlock}>
+                  <Text
+                    style={[
+                      styles.cardTitle,
+                      { color: colors.text, fontWeight: notif.isRead ? '600' : '700' },
+                    ]}
+                    numberOfLines={2}
+                  >
+                    {!notif.isRead ? '● ' : ''}
+                    {notif.title}
+                  </Text>
                   {notif.message ? (
                     <Text style={[styles.cardSub, { color: colors.textMuted }]}>
                       {notif.message}
@@ -1232,48 +1783,27 @@ export function NotificationsModal({
                   ) : null}
                   <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
                     {formatDateTime(notif.createdAt)}
-                    {hasUrl ? ' · Toque para abrir' : ''}
+                    {!selectMode && hasUrl ? ' · Toque para abrir' : ''}
                   </Text>
-                </View>
-
-                <View style={styles.notifActions}>
-                  <TouchableOpacity
-                    onPress={() => onToggleRead(notif.id)}
-                    style={[
-                      styles.smallActionBtn,
-                      { backgroundColor: colors.surface, borderColor: colors.border },
-                    ]}
-                    accessibilityLabel={
-                      notif.isRead ? 'Marcar como não lida' : 'Marcar como lida'
-                    }
-                  >
-                    {notif.isRead ? (
-                      <Text style={{ fontSize: 12, color: colors.textMuted }}>○</Text>
-                    ) : (
-                      <AppIcon name="check" size={14} color={colors.success} />
-                    )}
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => onDelete(notif.id)}
-                    style={[
-                      styles.smallActionBtn,
-                      { backgroundColor: colors.surface, borderColor: colors.border },
-                    ]}
-                    accessibilityLabel="Excluir notificação"
-                  >
-                    <AppIcon name="close" size={14} color={colors.danger} />
-                  </TouchableOpacity>
                 </View>
               </>
             );
 
-            if (hasUrl) {
+            if (selectMode || hasUrl) {
               return (
                 <TouchableOpacity
                   key={notif.id}
                   activeOpacity={0.75}
-                  accessibilityLabel={`Abrir notificação: ${notif.title}`}
+                  accessibilityLabel={
+                    selectMode
+                      ? `Selecionar notificação: ${notif.title}`
+                      : `Abrir notificação: ${notif.title}`
+                  }
                   onPress={() => {
+                    if (selectMode) {
+                      toggleSelectId(notif.id);
+                      return;
+                    }
                     if (!notif.isRead) onToggleRead(notif.id);
                     openExternalUrl(notif.url, onOpenUrl);
                   }}
@@ -2081,6 +2611,19 @@ export interface SettingsModalProps {
   onDisconnectCloud?: (dest: Exclude<CloudDestination, 'supabase'>) => Promise<void> | void;
   onToggleCloudEncrypt?: (enabled: boolean, pin: string) => Promise<boolean> | boolean;
   onSaveCloudPin?: (pin: string) => Promise<void> | void;
+  autoDomains?: string[];
+  onAddAutoDomain?: (domain: string) => Promise<void> | void;
+  onRemoveAutoDomain?: (domain: string) => Promise<void> | void;
+  siteRules?: Record<string, SiteRuleSnapshotEntry>;
+  onRemoveSiteRule?: (host: string) => Promise<void> | void;
+  onImportMalXml?: (xmlText: string) => Promise<string>;
+  onImportAniList?: (username: string) => Promise<string>;
+  autoBackups?: AutoBackupEntry[];
+  onCreateBackup?: () => Promise<void> | void;
+  onRestoreBackup?: (backup: AutoBackupEntry) => Promise<void> | void;
+  onRefreshBackups?: () => Promise<void> | void;
+  onFindDuplicates?: () => Reading[][];
+  onMergeDuplicateGroup?: (group: Reading[]) => Promise<void> | void;
 }
 
 export function SettingsModal({
@@ -2111,11 +2654,35 @@ export function SettingsModal({
   onDisconnectCloud,
   onToggleCloudEncrypt,
   onSaveCloudPin,
+  autoDomains = [],
+  onAddAutoDomain,
+  onRemoveAutoDomain,
+  siteRules = {},
+  onRemoveSiteRule,
+  onImportMalXml,
+  onImportAniList,
+  autoBackups = [],
+  onCreateBackup,
+  onRestoreBackup,
+  onRefreshBackups,
+  onFindDuplicates,
+  onMergeDuplicateGroup,
 }: SettingsModalProps) {
   const [sbUrl, setSbUrl] = useState(supabaseConfig.url || '');
   const [sbKey, setSbKey] = useState(supabaseConfig.anonKey || '');
   const [savedMsg, setSavedMsg] = useState('');
   const [logsText, setLogsText] = useState('');
+  const [newDomainInput, setNewDomainInput] = useState('');
+  const [showMalPaste, setShowMalPaste] = useState(false);
+  const [malXmlText, setMalXmlText] = useState('');
+  const [aniListUser, setAniListUser] = useState('');
+  const [importingMal, setImportingMal] = useState(false);
+  const [importingAniList, setImportingAniList] = useState(false);
+  const [importFeedback, setImportFeedback] = useState('');
+  const [importError, setImportError] = useState('');
+  const [duplicateGroups, setDuplicateGroups] = useState<Reading[][]>([]);
+  const [dupChecked, setDupChecked] = useState(false);
+  const [mergingDupIdx, setMergingDupIdx] = useState<number | null>(null);
 
   // File-cloud provider form states
   const activeDestination: CloudDestination = cloudConfig?.destination || 'supabase';
@@ -2153,7 +2720,12 @@ export function SettingsModal({
       setCloudMsg('');
       setCloudErr('');
       setPinInput(cloudPin || '');
+      setImportFeedback('');
+      setImportError('');
+      setDuplicateGroups([]);
+      setDupChecked(false);
       void refreshLogs();
+      void onRefreshBackups?.();
     }
   }, [visible, supabaseConfig, cloudPin]);
 
@@ -2617,6 +3189,9 @@ export function SettingsModal({
                 />
               </View>
 
+              <Text style={[styles.label, { color: colors.textMuted, marginTop: 8 }]}>
+                Segurança (PIN)
+              </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <TextInput
                   value={pinInput}
@@ -2625,7 +3200,7 @@ export function SettingsModal({
                   placeholderTextColor={colors.textMuted}
                   autoCapitalize="none"
                   secureTextEntry
-                  style={[...inputStyle, { flex: 1 }]}
+                  style={[...inputStyle, styles.flex1]}
                 />
                 <TouchableOpacity
                   onPress={() => void handleSavePinPress()}
@@ -2759,6 +3334,446 @@ export function SettingsModal({
         </View>
 
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Domínios com gravação automática ({autoDomains.length})
+          </Text>
+          <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+            Domínios onde capítulos lidos são registrados automaticamente.
+          </Text>
+          <View style={styles.altTitleAddRow}>
+            <TextInput
+              value={newDomainInput}
+              onChangeText={setNewDomainInput}
+              onSubmitEditing={() => {
+                const clean = newDomainInput.trim();
+                if (!clean || !onAddAutoDomain) return;
+                void onAddAutoDomain(clean);
+                setNewDomainInput('');
+              }}
+              placeholder="Ex: mangadex.org"
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+              style={[...inputStyle, styles.flex1]}
+            />
+            <TouchableOpacity
+              onPress={() => {
+                const clean = newDomainInput.trim();
+                if (!clean || !onAddAutoDomain) return;
+                void onAddAutoDomain(clean);
+                setNewDomainInput('');
+              }}
+              disabled={!newDomainInput.trim()}
+              accessibilityLabel="Adicionar domínio automático"
+              style={[
+                styles.altTitleAddBtn,
+                {
+                  backgroundColor: colors.accent,
+                  opacity: newDomainInput.trim() ? 1 : 0.45,
+                },
+              ]}
+            >
+              <AppIcon name="plus" size={16} color={colors.accentText} />
+            </TouchableOpacity>
+          </View>
+          {autoDomains.length === 0 ? (
+            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+              Nenhum domínio automático cadastrado.
+            </Text>
+          ) : (
+            <View style={styles.altTitlesList}>
+              {autoDomains.map((dom) => (
+                <View
+                  key={dom}
+                  style={[
+                    styles.settingsRowItem,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={[styles.settingsRowTitle, { color: colors.text }]} numberOfLines={1}>
+                    {dom}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => void onRemoveAutoDomain?.(dom)}
+                    accessibilityLabel={`Remover domínio ${dom}`}
+                    style={[
+                      styles.altTitleRemoveBtn,
+                      { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                    ]}
+                  >
+                    <AppIcon name="close" size={12} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Regras de URL aprendidas ({Object.keys(siteRules).length})
+          </Text>
+          <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+            Padrões detectados automaticamente ao salvar leituras com número de capítulo.
+          </Text>
+          {Object.keys(siteRules).length === 0 ? (
+            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+              Nenhuma regra aprendida ainda.
+            </Text>
+          ) : (
+            <View style={styles.altTitlesList}>
+              {Object.entries(siteRules).map(([host, rule]) => (
+                <View
+                  key={host}
+                  style={[
+                    styles.settingsRowItem,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.settingsRowTitle, { color: colors.text }]} numberOfLines={1}>
+                      {host} → {rule.template}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => void onRemoveSiteRule?.(host)}
+                    accessibilityLabel={`Remover regra de ${host}`}
+                    style={[
+                      styles.altTitleRemoveBtn,
+                      { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                    ]}
+                  >
+                    <AppIcon name="close" size={12} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Importar MAL / AniList
+          </Text>
+
+          <Text style={[styles.label, { color: colors.textMuted, marginTop: 2 }]}>
+            MyAnimeList (Arquivo XML)
+          </Text>
+          <View style={styles.syncBtnsRow}>
+            {Platform.OS === 'web' && typeof document !== 'undefined' ? (
+              <TouchableOpacity
+                disabled={importingMal}
+                accessibilityLabel="Selecionar arquivo XML do MAL"
+                onPress={() => {
+                  if (!onImportMalXml || importingMal) return;
+                  const input = document.createElement('input');
+                  input.type = 'file';
+                  input.accept = '.xml,text/xml,application/xml';
+                  input.onchange = async () => {
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    setImportingMal(true);
+                    setImportFeedback('');
+                    setImportError('');
+                    try {
+                      const text = await file.text();
+                      const msg = await onImportMalXml(text);
+                      setImportFeedback(msg);
+                    } catch (err) {
+                      setImportError(err instanceof Error ? err.message : 'Falha ao importar XML do MAL.');
+                    } finally {
+                      setImportingMal(false);
+                    }
+                  };
+                  input.click();
+                }}
+                style={[
+                  styles.secondaryBtn,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    opacity: importingMal ? 0.6 : 1,
+                  },
+                ]}
+              >
+                {importingMal ? (
+                  <ActivityIndicator size="small" color={colors.accent} />
+                ) : (
+                  <Text style={[styles.btnText, { color: colors.text, fontSize: 13 }]}>
+                    Escolher arquivo XML
+                  </Text>
+                )}
+              </TouchableOpacity>
+            ) : null}
+
+            <TouchableOpacity
+              onPress={() => setShowMalPaste((prev) => !prev)}
+              accessibilityLabel="Colar XML do MAL"
+              style={[
+                styles.secondaryBtn,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.btnText, { color: colors.text, fontSize: 13 }]}>
+                {showMalPaste ? 'Ocultar XML' : 'Colar XML do MAL'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {showMalPaste ? (
+            <View style={{ gap: 8, marginTop: 4 }}>
+              <TextInput
+                value={malXmlText}
+                onChangeText={setMalXmlText}
+                placeholder="Cole aqui o conteúdo exportado do MyAnimeList (.xml)..."
+                placeholderTextColor={colors.textMuted}
+                multiline
+                numberOfLines={4}
+                style={[...inputStyle, styles.textArea]}
+              />
+              <TouchableOpacity
+                disabled={!malXmlText.trim() || importingMal}
+                accessibilityLabel="Importar XML colado do MAL"
+                onPress={async () => {
+                  if (!onImportMalXml || !malXmlText.trim() || importingMal) return;
+                  setImportingMal(true);
+                  setImportFeedback('');
+                  setImportError('');
+                  try {
+                    const msg = await onImportMalXml(malXmlText);
+                    setImportFeedback(msg);
+                    setMalXmlText('');
+                  } catch (err) {
+                    setImportError(err instanceof Error ? err.message : 'Falha ao importar XML do MAL.');
+                  } finally {
+                    setImportingMal(false);
+                  }
+                }}
+                style={[
+                  styles.primaryBtn,
+                  {
+                    backgroundColor: colors.accent,
+                    opacity: !malXmlText.trim() || importingMal ? 0.5 : 1,
+                  },
+                ]}
+              >
+                {importingMal ? (
+                  <ActivityIndicator size="small" color={colors.accentText} />
+                ) : (
+                  <Text style={[styles.btnText, { color: colors.accentText, fontSize: 13 }]}>
+                    Importar XML do MAL
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          <Text style={[styles.label, { color: colors.textMuted, marginTop: 10 }]}>
+            AniList (Usuário público)
+          </Text>
+          <View style={styles.altTitleAddRow}>
+            <TextInput
+              value={aniListUser}
+              onChangeText={setAniListUser}
+              placeholder="Nome de usuário do AniList"
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+              style={[...inputStyle, styles.flex1]}
+            />
+            <TouchableOpacity
+              disabled={!aniListUser.trim() || importingAniList}
+              accessibilityLabel="Importar do AniList"
+              onPress={async () => {
+                if (!onImportAniList || !aniListUser.trim() || importingAniList) return;
+                setImportingAniList(true);
+                setImportFeedback('');
+                setImportError('');
+                try {
+                  const msg = await onImportAniList(aniListUser.trim());
+                  setImportFeedback(msg);
+                } catch (err) {
+                  setImportError(err instanceof Error ? err.message : 'Falha ao importar do AniList.');
+                } finally {
+                  setImportingAniList(false);
+                }
+              }}
+              style={[
+                styles.relationAddBtn,
+                {
+                  backgroundColor: colors.accent,
+                  opacity: !aniListUser.trim() || importingAniList ? 0.5 : 1,
+                },
+              ]}
+            >
+              {importingAniList ? (
+                <ActivityIndicator size="small" color={colors.accentText} />
+              ) : (
+                <Text style={[styles.chipText, { color: colors.accentText }]}>Importar</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {importFeedback ? (
+            <Text style={[styles.helperText, { color: colors.success }]}>{importFeedback}</Text>
+          ) : null}
+          {importError ? (
+            <Text style={[styles.helperText, { color: colors.danger }]}>{importError}</Text>
+          ) : null}
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>
+              Backups automáticos ({autoBackups.length}/5)
+            </Text>
+            <TouchableOpacity
+              onPress={() => void onCreateBackup?.()}
+              accessibilityLabel="Criar backup"
+              style={[
+                styles.headerActionBtn,
+                { backgroundColor: colors.surface, borderColor: colors.accent },
+              ]}
+            >
+              <Text style={[styles.headerActionText, { color: colors.accent }]}>
+                Criar backup
+              </Text>
+            </TouchableOpacity>
+          </View>
+          {autoBackups.length === 0 ? (
+            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+              Nenhum backup salvo neste dispositivo.
+            </Text>
+          ) : (
+            <View style={styles.altTitlesList}>
+              {autoBackups.map((bkp) => (
+                <View
+                  key={bkp.id}
+                  style={[
+                    styles.settingsRowItem,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.settingsRowTitle, { color: colors.text }]} numberOfLines={1}>
+                      {bkp.reason} · {bkp.count} obra(s)
+                    </Text>
+                    <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 1 }]}>
+                      {formatDateTime(bkp.createdAt)}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => void onRestoreBackup?.(bkp)}
+                    accessibilityLabel={`Restaurar backup ${formatDateTime(bkp.createdAt)}`}
+                    style={[
+                      styles.headerActionBtn,
+                      { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.headerActionText, { color: colors.accent }]}>
+                      Restaurar
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>
+              Mesclar duplicatas
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                const groups = onFindDuplicates ? onFindDuplicates() : [];
+                setDuplicateGroups(groups);
+                setDupChecked(true);
+              }}
+              accessibilityLabel="Buscar obras parecidas"
+              style={[
+                styles.headerActionBtn,
+                { backgroundColor: colors.surface, borderColor: colors.accent },
+              ]}
+            >
+              <Text style={[styles.headerActionText, { color: colors.accent }]}>
+                Buscar obras parecidas
+              </Text>
+            </TouchableOpacity>
+          </View>
+          {dupChecked && duplicateGroups.length === 0 ? (
+            <Text style={[styles.helperText, { color: colors.success, marginTop: 0 }]}>
+              Nenhuma duplicata encontrada na sua biblioteca.
+            </Text>
+          ) : null}
+          {duplicateGroups.length > 0 ? (
+            <View style={styles.altTitlesList}>
+              {duplicateGroups.map((group, idx) => (
+                <View
+                  key={group.map((g) => g.id).join('-')}
+                  style={[
+                    styles.dupGroupCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    {group.map((g) => (
+                      <Text
+                        key={g.id}
+                        style={[styles.settingsRowTitle, { color: colors.text }]}
+                        numberOfLines={1}
+                      >
+                        • {g.title} (Cap. {g.chapter || '0'}
+                        {g.publisher ? ` · ${g.publisher}` : ''})
+                      </Text>
+                    ))}
+                  </View>
+                  <TouchableOpacity
+                    disabled={mergingDupIdx === idx}
+                    onPress={async () => {
+                      if (!onMergeDuplicateGroup || mergingDupIdx === idx) return;
+                      setMergingDupIdx(idx);
+                      try {
+                        await onMergeDuplicateGroup(group);
+                        setDuplicateGroups((prev) => prev.filter((_, i) => i !== idx));
+                      } finally {
+                        setMergingDupIdx(null);
+                      }
+                    }}
+                    accessibilityLabel="Mesclar grupo duplicado"
+                    style={[
+                      styles.headerActionBtn,
+                      {
+                        backgroundColor: colors.accent,
+                        borderColor: colors.accent,
+                        opacity: mergingDupIdx === idx ? 0.6 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.headerActionText, { color: colors.accentText }]}>
+                      Mesclar
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+
+        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
           <View
             style={{
               flexDirection: 'row',
@@ -2863,29 +3878,71 @@ export function SettingsModal({
 
 export interface CoverRecoveryModalProps {
   visible: boolean;
-  item: Reading | null;
+  item?: Reading | null;
   colors: ThemeColors;
   onClose: () => void;
-  onRetryReload: (item: Reading) => void;
-  onSaveNewCoverUrl: (item: Reading, newUrl: string) => Promise<void> | void;
+  onRetryReload?: (item: Reading) => void;
+  onSaveNewCoverUrl?: (item: Reading, newUrl: string) => Promise<void> | void;
+  formMode?: boolean;
+  initialTitle?: string;
+  initialCoverUrl?: string;
+  sourceUrl?: string;
+  onSaveFormCoverUrl?: (newUrl: string) => void;
+  inline?: boolean;
 }
 
 export function CoverRecoveryModal({
   visible,
-  item,
+  item = null,
   colors,
   onClose,
   onRetryReload,
   onSaveNewCoverUrl,
+  formMode = false,
+  initialTitle = '',
+  initialCoverUrl = '',
+  sourceUrl = '',
+  onSaveFormCoverUrl,
+  inline = false,
 }: CoverRecoveryModalProps) {
   const [altCoverUrl, setAltCoverUrl] = useState('');
   const [saving, setSaving] = useState(false);
+  const [searchingCovers, setSearchingCovers] = useState(false);
+  const [coverResults, setCoverResults] = useState<CoverSearchResult[]>([]);
+  const [coverSearchError, setCoverSearchError] = useState('');
+
+  const effectiveTitle = (formMode ? initialTitle : item?.title) || '';
+  const effectiveSourceUrl = (formMode ? sourceUrl : item?.url) || '';
 
   useEffect(() => {
     if (!visible) return;
-    setAltCoverUrl(item?.coverUrl || '');
+    setAltCoverUrl(formMode ? initialCoverUrl || '' : item?.coverUrl || '');
     setSaving(false);
-  }, [visible, item]);
+    setSearchingCovers(false);
+    setCoverResults([]);
+    setCoverSearchError('');
+  }, [visible, formMode, initialCoverUrl, item]);
+
+  const handleSearchAlternativeCovers = async () => {
+    const cleanTitle = effectiveTitle.trim();
+    if (!cleanTitle) {
+      setCoverSearchError('Informe o nome da obra antes de buscar capas.');
+      return;
+    }
+    setSearchingCovers(true);
+    setCoverSearchError('');
+    try {
+      const results = await fetchCoversByTitle(cleanTitle);
+      setCoverResults(results);
+      if (results.length === 0) {
+        setCoverSearchError('Nenhuma capa alternativa encontrada para este título.');
+      }
+    } catch {
+      setCoverSearchError('Erro ao buscar capas alternativas.');
+    } finally {
+      setSearchingCovers(false);
+    }
+  };
 
   const inputStyle = [
     styles.input,
@@ -2893,35 +3950,79 @@ export function CoverRecoveryModal({
   ];
 
   const trimmedUrl = altCoverUrl.trim();
+  const canSave = formMode ? !saving : Boolean(item && trimmedUrl && !saving);
 
   return (
-    <ModalShell visible={visible} onClose={onClose} title="Recuperar Capa" colors={colors}>
-      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>{item?.title || ''}</Text>
+    <ModalShell
+      visible={visible}
+      onClose={onClose}
+      inline={inline}
+      title={formMode ? 'Editar Capa' : 'Recuperar Capa'}
+      colors={colors}
+    >
+      <ScrollView
+        style={styles.body}
+        contentContainerStyle={styles.bodyContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {effectiveTitle ? (
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{effectiveTitle}</Text>
+        ) : null}
         <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
-          A imagem de capa falhou ao carregar. Você pode tentar recarregar ou informar uma URL alternativa.
+          {formMode
+            ? 'Informe a URL da capa manualmente ou busque capas alternativas nos provedores.'
+            : 'A imagem de capa falhou ao carregar. Você pode tentar recarregar, informar uma URL ou buscar capas alternativas.'}
         </Text>
 
-        <TouchableOpacity
-          disabled={!item || saving}
-          accessibilityLabel="Tentar recarregar imagem"
-          onPress={() => {
-            if (!item) return;
-            onRetryReload(item);
-            onClose();
-          }}
+        <View
           style={[
-            styles.primaryBtn,
-            styles.coverRecoveryBtn,
-            { backgroundColor: colors.accent, marginTop: 8, opacity: !item || saving ? 0.6 : 1 },
+            styles.coverModalPreviewCard,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
           ]}
         >
-          <AppIcon name="refresh" size={15} color={colors.accentText} />
-          <Text style={[styles.btnText, { color: colors.accentText }]}>Tentar recarregar imagem</Text>
-        </TouchableOpacity>
+          <CoverPreviewThumb
+            coverUrl={trimmedUrl}
+            sourceUrl={effectiveSourceUrl}
+            colors={colors}
+            style={styles.coverModalPreviewImg}
+            iconSize={28}
+          />
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={[styles.label, { color: colors.textMuted, marginTop: 0, marginBottom: 0 }]}>
+              Pré-visualização
+            </Text>
+            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]} numberOfLines={2}>
+              {trimmedUrl || 'Nenhuma URL informada'}
+            </Text>
+            {!formMode && item && onRetryReload ? (
+              <TouchableOpacity
+                disabled={saving}
+                accessibilityLabel="Tentar recarregar imagem"
+                onPress={() => {
+                  onRetryReload(item);
+                  onClose();
+                }}
+                style={[
+                  styles.coverRefreshBtn,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    alignSelf: 'flex-start',
+                    opacity: saving ? 0.6 : 1,
+                  },
+                ]}
+              >
+                <AppIcon name="refresh" size={14} color={colors.accent} />
+                <Text style={[styles.coverRefreshText, { color: colors.text }]}>
+                  Recarregar atual
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
 
-        <Text style={[styles.label, { color: colors.textMuted, marginTop: 14 }]}>
-          Nova URL de imagem alternativa
+        <Text style={[styles.label, { color: colors.textMuted, marginTop: 8 }]}>
+          URL da Capa
         </Text>
         <TextInput
           value={altCoverUrl}
@@ -2933,35 +4034,123 @@ export function CoverRecoveryModal({
           style={inputStyle}
         />
 
-        <TouchableOpacity
-          disabled={!item || !trimmedUrl || saving}
-          accessibilityLabel="Salvar nova capa"
-          onPress={async () => {
-            if (!item || !trimmedUrl || saving) return;
-            setSaving(true);
-            try {
-              await onSaveNewCoverUrl(item, trimmedUrl);
-            } finally {
-              setSaving(false);
-            }
-          }}
-          style={[
-            styles.primaryBtn,
-            {
-              backgroundColor: colors.surfaceAlt,
-              borderWidth: 1,
-              borderColor: colors.accent,
-              marginTop: 10,
-              opacity: !item || !trimmedUrl || saving ? 0.5 : 1,
-            },
-          ]}
-        >
-          {saving ? (
-            <ActivityIndicator size="small" color={colors.accent} />
-          ) : (
-            <Text style={[styles.btnText, { color: colors.accent }]}>Salvar nova capa</Text>
-          )}
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+          <TouchableOpacity
+            disabled={searchingCovers}
+            accessibilityLabel="Buscar capas alternativas"
+            onPress={() => void handleSearchAlternativeCovers()}
+            style={[
+              styles.secondaryBtn,
+              {
+                flexDirection: 'row',
+                gap: 6,
+                backgroundColor: colors.surfaceAlt,
+                borderColor: colors.border,
+                opacity: searchingCovers ? 0.6 : 1,
+              },
+            ]}
+          >
+            {searchingCovers ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <AppIcon name="search" size={14} color={colors.accent} />
+            )}
+            <Text style={[styles.btnText, { color: colors.text, fontSize: 13 }]}>
+              Buscar capas alternativas
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            disabled={!canSave}
+            accessibilityLabel={formMode ? 'Aplicar capa' : 'Salvar nova capa'}
+            onPress={async () => {
+              if (!canSave) return;
+              if (formMode) {
+                onSaveFormCoverUrl?.(trimmedUrl);
+                return;
+              }
+              if (!item || !onSaveNewCoverUrl) return;
+              setSaving(true);
+              try {
+                await onSaveNewCoverUrl(item, trimmedUrl);
+              } finally {
+                setSaving(false);
+              }
+            }}
+            style={[
+              styles.primaryBtn,
+              {
+                backgroundColor: colors.accent,
+                opacity: canSave ? 1 : 0.5,
+              },
+            ]}
+          >
+            {saving ? (
+              <ActivityIndicator size="small" color={colors.accentText} />
+            ) : (
+              <Text style={[styles.btnText, { color: colors.accentText, fontSize: 13 }]}>
+                {formMode ? 'Aplicar Capa' : 'Salvar nova capa'}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {coverSearchError ? (
+          <Text style={[styles.helperText, { color: colors.textMuted }]}>{coverSearchError}</Text>
+        ) : null}
+
+        {coverResults.length > 0 ? (
+          <View style={{ marginTop: 8, gap: 8 }}>
+            <Text style={[styles.label, { color: colors.textMuted, marginTop: 0 }]}>
+              Capas encontradas ({coverResults.length})
+            </Text>
+            <View style={styles.coverResultsGrid}>
+              {coverResults.map((res) => {
+                const selected = normalizeCoverUrl(trimmedUrl) === normalizeCoverUrl(res.coverUrl);
+                return (
+                  <TouchableOpacity
+                    key={`${res.source}-${res.coverUrl}`}
+                    activeOpacity={0.8}
+                    onPress={() => setAltCoverUrl(res.coverUrl)}
+                    accessibilityLabel={`Selecionar capa de ${res.source}`}
+                    style={[
+                      styles.coverResultCard,
+                      {
+                        backgroundColor: colors.surfaceAlt,
+                        borderColor: selected ? colors.accent : colors.border,
+                        borderWidth: selected ? 2 : 1,
+                      },
+                    ]}
+                  >
+                    <CoverPreviewThumb
+                      coverUrl={res.coverUrl}
+                      sourceUrl={effectiveSourceUrl}
+                      colors={colors}
+                      style={styles.coverResultThumb}
+                      iconSize={20}
+                    />
+                    <View
+                      style={[
+                        styles.coverResultBadge,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                      ]}
+                    >
+                      <Text style={[styles.altTitleBadgeText, { color: colors.accent }]} numberOfLines={1}>
+                        {res.source}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[styles.helperText, { color: colors.text, marginTop: 0 }]}
+                      numberOfLines={2}
+                    >
+                      {res.title}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
     </ModalShell>
   );
@@ -3807,5 +4996,248 @@ const styles = StyleSheet.create({
   cloudLoginFooterBtnText: {
     fontSize: 13,
     fontWeight: '600',
+  },
+  inlineModalRoot: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 999,
+  },
+  comboboxWrap: {
+    position: 'relative',
+    gap: 6,
+  },
+  comboboxInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  comboboxToggleBtn: {
+    position: 'absolute',
+    right: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    borderRadius: 7,
+    borderWidth: 1,
+  },
+  comboboxBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  comboboxDropdown: {
+    borderWidth: 1,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  comboboxListScroll: {
+    maxHeight: 200,
+  },
+  comboboxListContent: {
+    padding: 8,
+    gap: 6,
+  },
+  comboboxOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  comboboxOptionMain: {
+    flex: 1,
+    gap: 4,
+  },
+  comboboxStickyFooter: {
+    borderTopWidth: 1,
+    padding: 8,
+    gap: 6,
+  },
+  comboboxFooterLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  relationItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  relationAddBox: {
+    gap: 6,
+    marginTop: 2,
+  },
+  relationTypeToggle: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  relationAddBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coverFooterCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 10,
+  },
+  coverFooterPreview: {
+    width: 56,
+    height: 78,
+    borderRadius: 8,
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  coverFooterInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 5,
+  },
+  coverFooterActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  coverEditPencilBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notifToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  notifToolbarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  notifToolbarBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  notifCardBlock: {
+    flexDirection: 'column',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 11,
+    borderWidth: 1,
+    gap: 6,
+  },
+  notifTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  notifTopLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  notifCheckbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notifTextBlock: {
+    width: '100%',
+    gap: 2,
+  },
+  coverModalPreviewCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 4,
+  },
+  coverModalPreviewImg: {
+    width: 68,
+    height: 96,
+    borderRadius: 8,
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  coverResultsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  coverResultCard: {
+    width: '48%',
+    flexGrow: 1,
+    borderRadius: 10,
+    padding: 8,
+    gap: 6,
+    alignItems: 'center',
+  },
+  coverResultThumb: {
+    width: 84,
+    height: 116,
+    borderRadius: 7,
+    borderWidth: 1,
+  },
+  coverResultBadge: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    alignSelf: 'center',
+  },
+  settingsRowItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  settingsRowTitle: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  dupGroupCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
 });

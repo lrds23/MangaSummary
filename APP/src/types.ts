@@ -9,6 +9,16 @@ export interface AltTitle {
   lang?: string;
 }
 
+export interface RelationEntry {
+  relation_type: 'sequel' | 'prequel';
+  title: string;
+  source?: string;
+  external_id?: string;
+  url?: string;
+}
+
+export type WorkStatusCategory = 'hiatus' | 'ongoing' | 'completed' | 'dropped' | 'axed' | '';
+
 export interface HistoryEntry {
   chapter: string;
   url: string;
@@ -34,6 +44,7 @@ export interface Reading {
   releaseDay: string;
   altUrls: AltUrl[];
   altTitles: AltTitle[];
+  relations: RelationEntry[];
   isFavorite: boolean;
   history: HistoryEntry[];
   relatedIds: string[];

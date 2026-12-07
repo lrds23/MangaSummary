@@ -6,11 +6,16 @@ import {
   getDaysSinceUpdate,
   getFallbackChapterUrl,
   getRelatedReadings,
+  getWorkStatusBorderColor,
   isReleaseToday,
   isStalledReading,
   normalizeCoverUrl,
+  normalizeRelations,
+  normalizeSearchText,
+  normForDup,
   parseChapterNum,
   parseTags,
+  type SiteRuleInput,
 } from '../helpers';
 import {
   cacheImageInBackground,
@@ -54,6 +59,7 @@ export interface ReadingCardProps {
   onJumpToRelated: (id: string) => void;
   coverRetryNonce?: number;
   onRecoverCover?: (item: Reading) => void;
+  siteRules?: Record<string, SiteRuleInput> | null;
 }
 
 /**
@@ -78,6 +84,7 @@ function ReadingCardComponent({
   onJumpToRelated,
   coverRetryNonce,
   onRecoverCover,
+  siteRules = null,
 }: ReadingCardProps) {
   const normalizedCover = normalizeCoverUrl(item.coverUrl);
   const [coverAttempt, setCoverAttempt] = useState(0);
@@ -202,7 +209,9 @@ function ReadingCardComponent({
   }, [normalizedCover, coverAttempt, coverRetryNonce, Boolean(coverSource)]);
 
   const fallbackChapterUrl = getFallbackChapterUrl(item);
-  const titleUrl = item.url ? ensureChapterUrl(item.url, item.chapter, null, fallbackChapterUrl) : '';
+  const titleUrl = item.url
+    ? ensureChapterUrl(item.url, item.chapter, null, fallbackChapterUrl, siteRules)
+    : '';
   const tags = parseTags(item.tags);
   const allGenres = parseTags(item.genres);
   const visibleGenres = isWide ? allGenres : allGenres.slice(0, 2);
@@ -227,6 +236,22 @@ function ReadingCardComponent({
   const stalled = isStalledReading(item);
   const stalledDays = stalled ? getDaysSinceUpdate(item) : 0;
   const relatedReadings = getRelatedReadings(allReadings, item);
+  const itemRelations = normalizeRelations(item.relations);
+
+  const findRelatedReadingMatch = (relTitle: string): Reading | undefined => {
+    const targetDup = normForDup(relTitle);
+    const targetSearch = normalizeSearchText(relTitle);
+    if (!targetDup && !targetSearch) return undefined;
+    return allReadings.find((r) => {
+      if (!r || r.id === item.id) return false;
+      const candidates = [r.title, ...(r.altTitles || []).map((a) => a.title)].filter(Boolean);
+      return candidates.some((c) => {
+        const cd = normForDup(c);
+        if (targetDup && cd && cd === targetDup) return true;
+        return Boolean(targetSearch) && normalizeSearchText(c) === targetSearch;
+      });
+    });
+  };
 
   const curChapNum = parseChapterNum(item.chapter);
   const latestChapNum = parseChapterNum(item.latestChapter);
@@ -245,7 +270,7 @@ function ReadingCardComponent({
     ? nextChapterToRead === String(item.latestChapter) && item.latestChapterUrl
       ? item.latestChapterUrl
       : item.url
-        ? ensureChapterUrl(item.url, nextChapterToRead, null, fallbackChapterUrl)
+        ? ensureChapterUrl(item.url, nextChapterToRead, null, fallbackChapterUrl, siteRules)
         : ''
     : '';
 
@@ -261,14 +286,17 @@ function ReadingCardComponent({
           ? colors.danger
           : colors.accent;
 
+  const statusBorderColor = getWorkStatusBorderColor(item.siteStatus);
+
   const siteStatusColor =
-    item.siteStatus === 'Completa'
+    statusBorderColor ||
+    (item.siteStatus === 'Completa'
       ? colors.success
       : item.siteStatus === 'Hiatus' || item.siteStatus === 'Parada'
         ? colors.warning
         : item.siteStatus === 'Dropped' || item.siteStatus === 'Cancelada'
           ? colors.danger
-          : colors.accent;
+          : colors.accent);
 
   const handlePrimaryPress = () => {
     if (selectMode) {
@@ -432,10 +460,47 @@ function ReadingCardComponent({
       </TouchableOpacity>
     ) : null;
 
+  const renderRelationPills = () =>
+    itemRelations.map((rel, idx) => {
+      const matched = findRelatedReadingMatch(rel.title);
+      const isSequel = rel.relation_type === 'sequel';
+      const prefix = isSequel ? '⏭ Sequência' : '⏮ Prequel';
+      const label = `${prefix}: ${rel.title}`;
+      const clickable = Boolean(matched || rel.url);
+      const pillBorderColor = matched ? colors.accent : isSequel ? '#38bdf8' : '#a855f7';
+      return (
+        <TouchableOpacity
+          key={`rel-entry-${rel.relation_type}-${rel.title}-${idx}`}
+          disabled={!clickable}
+          onPress={() => {
+            if (matched) {
+              onJumpToRelated(matched.id);
+            } else if (rel.url) {
+              onOpenUrl(rel.url);
+            }
+          }}
+          accessibilityLabel={label}
+          style={[
+            styles.pill,
+            {
+              backgroundColor: colors.surfaceAlt,
+              borderColor: pillBorderColor,
+              opacity: clickable ? 1 : 0.78,
+            },
+          ]}
+        >
+          <Text style={[styles.pillText, { color: pillBorderColor }]} numberOfLines={1}>
+            {label}
+          </Text>
+        </TouchableOpacity>
+      );
+    });
+
   const cardBaseStyle = [
     {
       backgroundColor: colors.surface,
-      borderColor: selected ? colors.accent : colors.border,
+      borderColor: selected ? colors.accent : statusBorderColor || colors.border,
+      borderWidth: selected || statusBorderColor ? 1.5 : 1,
     },
     selected && styles.cardSelected,
   ];
@@ -598,6 +663,7 @@ function ReadingCardComponent({
                 <Text style={[styles.pillText, { color: colors.textMuted }]}>{genre}</Text>
               </TouchableOpacity>
             ))}
+            {renderRelationPills()}
           </View>
 
           <View style={styles.showcaseFooter}>
@@ -671,6 +737,7 @@ function ReadingCardComponent({
               {renderTypePill()}
               {renderStatusPill()}
               {renderSiteStatusPill()}
+              {renderRelationPills()}
             </View>
 
             <View style={styles.compactActionRow}>
@@ -906,6 +973,7 @@ function ReadingCardComponent({
                 </Text>
               </TouchableOpacity>
             ))}
+            {renderRelationPills()}
           </View>
         </View>
       </View>

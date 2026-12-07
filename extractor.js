@@ -31,7 +31,7 @@
         node['@graph'].forEach(pushNode);
       }
       rawNodes.push(node);
-      for (const nestedKey of ['mainEntity', 'mainEntityOfPage', 'about', 'isPartOf']) {
+      for (const nestedKey of ['mainEntity', 'mainEntityOfPage', 'about', 'isPartOf', 'potentialAction']) {
         if (node[nestedKey] && typeof node[nestedKey] === 'object') {
           pushNode(node[nestedKey]);
         }
@@ -851,6 +851,9 @@
     if (/\b(?:stalled|parado|parada|pausado|pausada)\b/.test(norm)) {
       return 'Parada';
     }
+    if (/\b(?:axed)\b/.test(norm)) {
+      return 'Axed';
+    }
     if (/\b(?:cancell?ed|cancelado|cancelada)\b/.test(norm)) {
       return 'Cancelada';
     }
@@ -904,7 +907,8 @@
       'Completa',
       'Dropped',
       'Parada',
-      'Cancelada'
+      'Cancelada',
+      'Axed'
     ]);
     const statusNodes = document.querySelectorAll('[class*="status" i]');
     for (const el of statusNodes) {
@@ -1098,6 +1102,109 @@
 
   const { latestChapter, latestChapterUrl } = extractLatestChapter();
 
+  // 11. Extract SearchAction template from JSON-LD
+  const extractJsonLdSearchTemplate = () => {
+    const SEARCH_PLACEHOLDER = '%termo-da-busca%';
+    const actions = [];
+    const seenActions = new Set();
+
+    const addActionCandidate = (act) => {
+      const resolved = resolveLdRef(act);
+      if (!resolved || typeof resolved !== 'object') return;
+      if (Array.isArray(resolved)) {
+        resolved.forEach(addActionCandidate);
+        return;
+      }
+      if (seenActions.has(resolved)) return;
+      seenActions.add(resolved);
+      const types = getLdTypes(resolved).map((t) => String(t || '').toLowerCase());
+      if (types.includes('searchaction')) {
+        actions.push(resolved);
+      }
+    };
+
+    for (const node of jsonLdItems) {
+      addActionCandidate(node);
+      if (node?.potentialAction) {
+        addActionCandidate(node.potentialAction);
+      }
+    }
+
+    const resolveValidTemplate = (rawStr) => {
+      const str = cleanText(rawStr);
+      if (!str || !str.includes(SEARCH_PLACEHOLDER)) return '';
+      try {
+        const u = new URL(str, window.location.origin);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+        const href = u.href;
+        return href.includes(SEARCH_PLACEHOLDER) ? href : '';
+      } catch {
+        return '';
+      }
+    };
+
+    const extractQueryInputParam = (qiRaw) => {
+      if (!qiRaw) return '';
+      const list = Array.isArray(qiRaw) ? qiRaw : [qiRaw];
+      for (const qi of list) {
+        if (typeof qi === 'string') {
+          const m = qi.match(/\bname=([a-zA-Z0-9_.-]+)/i);
+          if (m && m[1]) return m[1];
+        } else if (qi && typeof qi === 'object') {
+          const nameVal = cleanText(qi.valueName || qi.name || '');
+          if (nameVal) return nameVal;
+        }
+      }
+      return '';
+    };
+
+    for (const action of actions) {
+      const rawTargets = Array.isArray(action.target) ? action.target : [action.target];
+      const candidates = [];
+      for (const t of rawTargets) {
+        const resolvedT = resolveLdRef(t);
+        if (!resolvedT) continue;
+        if (typeof resolvedT === 'string') {
+          candidates.push(resolvedT);
+        } else if (typeof resolvedT === 'object') {
+          if (typeof resolvedT.urlTemplate === 'string') candidates.push(resolvedT.urlTemplate);
+          if (typeof resolvedT.url === 'string') candidates.push(resolvedT.url);
+        }
+      }
+      if (typeof action.urlTemplate === 'string') candidates.push(action.urlTemplate);
+
+      for (const cand of candidates) {
+        if (/\{[^}]+\}/.test(cand)) {
+          const replaced = cand.replace(/\{[^}]+\}/g, SEARCH_PLACEHOLDER);
+          const valid = resolveValidTemplate(replaced);
+          if (valid) return valid;
+        }
+      }
+
+      const qiParam = extractQueryInputParam(action['query-input']);
+      if (qiParam) {
+        const paramName = /^(?:search_term_string|search_term)$/i.test(qiParam) ? 'q' : qiParam;
+        for (const cand of candidates) {
+          const trimmed = cleanText(cand);
+          if (!trimmed) continue;
+          let withParam = '';
+          if (trimmed.endsWith('=')) {
+            withParam = `${trimmed}${SEARCH_PLACEHOLDER}`;
+          } else {
+            const sep = trimmed.includes('?') ? (/[?&]$/.test(trimmed) ? '' : '&') : '?';
+            withParam = `${trimmed}${sep}${encodeURIComponent(paramName)}=${SEARCH_PLACEHOLDER}`;
+          }
+          const valid = resolveValidTemplate(withParam);
+          if (valid) return valid;
+        }
+      }
+    }
+
+    return '';
+  };
+
+  const searchTemplate = extractJsonLdSearchTemplate();
+
   return {
     url,
     title,
@@ -1106,10 +1213,12 @@
     latestChapterUrl,
     type,
     publisher,
+    siteName: siteNameGlobal || publisher || '',
     author,
     genres,
     coverUrl,
     siteStatus,
-    siteRating
+    siteRating,
+    searchTemplate
   };
 })();

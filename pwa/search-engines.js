@@ -60,8 +60,13 @@
   const normalizeTemplate = (rawTemplate) => {
     let t = (rawTemplate || '').trim();
     if (!t) return '';
-    if (t.includes('%s') && !t.includes(PLACEHOLDER)) {
-      t = t.replace(/%s/g, PLACEHOLDER);
+    if (!t.includes(PLACEHOLDER)) {
+      if (t.includes('%s')) {
+        t = t.replace(/%s/g, PLACEHOLDER);
+      }
+      if (/\{[^}]+\}/.test(t)) {
+        t = t.replace(/\{[^}]+\}/g, PLACEHOLDER);
+      }
     }
     return t;
   };
@@ -131,6 +136,24 @@
     });
   };
 
+  const registerDiscoveredTemplate = async ({ url = '', name = '', template = '' } = {}) => {
+    const normTemplate = normalizeTemplate(template);
+    const host = getHostname(url) || getHostname(normTemplate);
+    if (!host || !normTemplate) return null;
+
+    const engines = await getEngines();
+    const existing = engines.find((e) => e.host === host);
+    if (existing && existing.template) return null;
+
+    return upsertEngine({
+      id: existing?.id,
+      host,
+      name: (name || '').trim() || existing?.name || formatHostLabel(host),
+      template: normTemplate,
+      enabled: existing ? existing.enabled : true
+    });
+  };
+
   const buildSearchUrl = (template, term) => {
     const cleanTerm = (term || '').trim();
     const encoded = encodeURIComponent(cleanTerm);
@@ -149,7 +172,9 @@
     upsertEngine,
     removeEngine,
     toggleEngine,
+    normalizeTemplate,
     registerFromReadingUrl,
+    registerDiscoveredTemplate,
     buildSearchUrl
   };
 })();

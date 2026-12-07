@@ -21,6 +21,11 @@
   };
   let currentRating = 0;
   let currentAltTitles = [];
+  let currentRelations = [];
+  let committedPrimaryTitle = '';
+  let isTitleDropdownOpen = false;
+  let notifSelectMode = false;
+  const selectedNotifIds = new Set();
   let lastActiveTab = 'save';
   let toastTimer = null;
 
@@ -120,7 +125,13 @@
 
   const form = $('readingForm');
   const entryIdInput = $('entryId');
+  const titleCombobox = $('titleCombobox');
   const titleInput = $('titleInput');
+  const titleComboboxToggleBtn = $('titleComboboxToggleBtn');
+  const titleComboboxDropdown = $('titleComboboxDropdown');
+  const titleComboboxList = $('titleComboboxList');
+  const openAddAltTitleBtn = $('openAddAltTitleBtn');
+  const addAltTitleInlineRow = $('addAltTitleInlineRow');
   const enrichFormBtn = $('enrichFormBtn');
   const chapterInput = $('chapterInput');
   const latestChapterInput = $('latestChapterInput');
@@ -139,9 +150,13 @@
   const siteRatingInput = $('siteRatingInput');
   const altUrlsList = $('altUrlsList');
   const addAltUrlBtn = $('addAltUrlBtn');
-  const altTitlesList = $('altTitlesList');
   const newAltTitleInput = $('newAltTitleInput');
   const addAltTitleBtn = $('addAltTitleBtn');
+  const relationsList = $('relationsList');
+  const relationTypeInput = $('relationTypeInput');
+  const relationTitleInput = $('relationTitleInput');
+  const relationUrlInput = $('relationUrlInput');
+  const addRelationBtn = $('addRelationBtn');
   const relatedReadingsSection = $('relatedReadingsSection');
   const relatedSelectInput = $('relatedSelectInput');
   const linkRelatedBtn = $('linkRelatedBtn');
@@ -151,7 +166,9 @@
 
   const coverPreviewImg = $('coverPreviewImg');
   const coverPlaceholder = $('coverPlaceholder');
-  const coverUrlThumbImg = $('coverUrlThumbImg');
+  const footerCoverPreviewImg = $('footerCoverPreviewImg');
+  const footerCoverPlaceholder = $('footerCoverPlaceholder');
+  const footerCoverStatus = $('footerCoverStatus');
   const refreshCoverBtn = $('refreshCoverBtn');
 
   const decChapterBtn = $('decChapterBtn');
@@ -221,13 +238,17 @@
   const notificationsBadge = $('notificationsBadge');
   const notificationsModal = $('notificationsModal');
   const closeNotificationsBtn = $('closeNotificationsBtn');
+  const selectNotifsBtn = $('selectNotifsBtn');
   const markAllNotifsReadBtn = $('markAllNotifsReadBtn');
   const clearAllNotifsBtn = $('clearAllNotifsBtn');
   const notificationsList = $('notificationsList');
   const notificationsEmpty = $('notificationsEmpty');
   const coverRecoveryModal = $('coverRecoveryModal');
+  const coverRecoveryModalTitle = $('coverRecoveryModalTitle');
   const closeCoverRecoveryModalBtn = $('closeCoverRecoveryModalBtn');
   const coverRecoveryTitle = $('coverRecoveryTitle');
+  const coverRecoveryPreviewImg = $('coverRecoveryPreviewImg');
+  const coverRecoveryPreviewPlaceholder = $('coverRecoveryPreviewPlaceholder');
   const coverRecoveryRetryBtn = $('coverRecoveryRetryBtn');
   const coverRecoveryUrlInput = $('coverRecoveryUrlInput');
   const coverRecoverySaveBtn = $('coverRecoverySaveBtn');
@@ -267,7 +288,6 @@
   const subtabBtns = document.querySelectorAll('.subtab-btn');
   const subtabPanels = document.querySelectorAll('.subtab-panel');
   const themesGrid = $('themesGrid');
-  const iconsConfigList = $('iconsConfigList');
   const resetIconsBtn = $('resetIconsBtn');
   const prefSyncReadings = $('prefSyncReadings');
   const prefSyncSearchEngines = $('prefSyncSearchEngines');
@@ -524,6 +544,64 @@
       if (Array.isArray(list)) combined.push(...list);
     }
     return normalizeAltTitles(combined);
+  };
+
+  const getWorkStatusCategoryFallback = (raw) => {
+    const s = normalizeSearch(raw);
+    if (!s) return '';
+    if (s.includes('hiat') || s.includes('parad') || s.includes('paus') || s.includes('stall')) return 'hiatus';
+    if (s.includes('going') || s.includes('andamento') || s.includes('lancamento') || s.includes('releasing') || s.includes('publish')) {
+      return 'ongoing';
+    }
+    if (s.includes('complet') || s.includes('finish') || s.includes('finaliz') || s.includes('conclu')) {
+      return 'completed';
+    }
+    if (s.includes('drop') || s.includes('abandon')) return 'dropped';
+    if (s.includes('axed') || s.includes('cancel') || s.includes('machad')) return 'axed';
+    return '';
+  };
+
+  const normalizeRelations = (raw) => {
+    if (globalThis.ReadingExtras?.normalizeRelations) {
+      return globalThis.ReadingExtras.normalizeRelations(raw);
+    }
+    if (!Array.isArray(raw)) return [];
+    const allowedTypes = new Set(['sequel', 'prequel']);
+    const map = new Map();
+    for (const entry of raw) {
+      if (!entry || typeof entry !== 'object') continue;
+      const rawType = String(entry.relation_type || entry.relationType || entry.type || '')
+        .trim()
+        .toLowerCase();
+      const relationType = allowedTypes.has(rawType) ? rawType : '';
+      const title = String(entry.title || '').replace(/\s+/g, ' ').trim();
+      if (!relationType || !title) continue;
+      const url = String(entry.url || '').trim();
+      const source = entry.source ? String(entry.source).trim().toLowerCase() : '';
+      const key = `${relationType}|${title.toLowerCase()}`;
+      const existing = map.get(key);
+      if (!existing) {
+        const next = { relation_type: relationType, title };
+        if (source) next.source = source;
+        if (url) next.url = url;
+        map.set(key, next);
+      } else {
+        if (!existing.url && url) existing.url = url;
+        if (!existing.source && source) existing.source = source;
+      }
+    }
+    return Array.from(map.values());
+  };
+
+  const mergeRelations = (...lists) => {
+    if (globalThis.ReadingExtras?.mergeRelations) {
+      return globalThis.ReadingExtras.mergeRelations(...lists);
+    }
+    const combined = [];
+    for (const list of lists) {
+      if (Array.isArray(list)) combined.push(...list);
+    }
+    return normalizeRelations(combined);
   };
 
   const parseTags = (str) =>
@@ -940,46 +1018,66 @@
   let coverPreviewSeq = 0;
   const updateCoverPreview = (url, forceRefresh = false) => {
     const seq = ++coverPreviewSeq;
-    const applyPreviewSrc = (srcUrl, rawUrl) => {
-      if (seq !== coverPreviewSeq) return;
-      const showImg = (imgEl) => {
-        if (!imgEl) return;
+    const setStatus = (txt) => {
+      if (footerCoverStatus) footerCoverStatus.textContent = txt;
+    };
+    const showPreviewImgs = (srcUrl) => {
+      const imgs = [coverPreviewImg, footerCoverPreviewImg].filter(Boolean);
+      imgs.forEach((imgEl) => {
         imgEl.referrerPolicy = 'no-referrer';
         imgEl.src = srcUrl;
         imgEl.classList.remove('hidden');
-      };
-      showImg(coverPreviewImg);
-      showImg(coverUrlThumbImg);
-      coverPlaceholder.classList.add('hidden');
+      });
+      if (coverPlaceholder) coverPlaceholder.classList.add('hidden');
+      if (footerCoverPlaceholder) footerCoverPlaceholder.classList.add('hidden');
+    };
+    const hidePreviewImgs = (statusMsg = 'Nenhuma capa definida') => {
+      const imgs = [coverPreviewImg, footerCoverPreviewImg].filter(Boolean);
+      imgs.forEach((imgEl) => {
+        imgEl.src = '';
+        imgEl.classList.add('hidden');
+      });
+      if (coverPlaceholder) coverPlaceholder.classList.remove('hidden');
+      if (footerCoverPlaceholder) footerCoverPlaceholder.classList.remove('hidden');
+      setStatus(statusMsg);
+    };
+
+    const applyPreviewSrc = (srcUrl, rawUrl) => {
+      if (seq !== coverPreviewSeq) return;
+      showPreviewImgs(srcUrl);
+      try {
+        const host = new URL(rawUrl).hostname.replace(/^www\./i, '');
+        setStatus(host || 'Capa carregada');
+      } catch {
+        setStatus('Capa carregada');
+      }
       let triedWarmFallback = srcUrl.startsWith('blob:');
-      coverPreviewImg.onload = () => {
+      const onLoaded = () => {
+        if (seq !== coverPreviewSeq) return;
         if (srcUrl && !srcUrl.startsWith('blob:')) {
           warmExtCoverCache(rawUrl, false);
         }
       };
-      coverPreviewImg.onerror = async () => {
+      const onFailed = async () => {
         if (seq !== coverPreviewSeq) return;
         if (!triedWarmFallback) {
           triedWarmFallback = true;
           const fallbackUrl = await warmExtCoverCache(rawUrl, false);
           if (seq !== coverPreviewSeq) return;
           if (fallbackUrl) {
-            coverPreviewImg.src = fallbackUrl;
-            if (coverUrlThumbImg) {
-              coverUrlThumbImg.src = fallbackUrl;
-              coverUrlThumbImg.classList.remove('hidden');
-            }
+            showPreviewImgs(fallbackUrl);
             return;
           }
         }
-        coverPreviewImg.classList.add('hidden');
-        if (coverUrlThumbImg) coverUrlThumbImg.classList.add('hidden');
-        coverPlaceholder.classList.remove('hidden');
+        hidePreviewImgs('Falha ao carregar capa');
       };
-      if (coverUrlThumbImg) {
-        coverUrlThumbImg.onerror = () => {
-          coverUrlThumbImg.classList.add('hidden');
-        };
+      if (coverPreviewImg) {
+        coverPreviewImg.onload = onLoaded;
+        coverPreviewImg.onerror = onFailed;
+      }
+      if (footerCoverPreviewImg) {
+        footerCoverPreviewImg.onload = onLoaded;
+        footerCoverPreviewImg.onerror = onFailed;
       }
     };
 
@@ -1000,13 +1098,7 @@
         applyPreviewSrc(resolved, url);
       });
     } else {
-      coverPreviewImg.src = '';
-      coverPreviewImg.classList.add('hidden');
-      if (coverUrlThumbImg) {
-        coverUrlThumbImg.src = '';
-        coverUrlThumbImg.classList.add('hidden');
-      }
-      coverPlaceholder.classList.remove('hidden');
+      hidePreviewImgs('Nenhuma capa definida');
     }
   };
 
@@ -1181,7 +1273,6 @@
       renderEngines();
       if ($('tab-settings').classList.contains('active')) {
         renderThemesGrid();
-        renderIconsConfig();
       }
     }
 
@@ -1539,7 +1630,6 @@
           renderEngines();
           if ($('tab-settings').classList.contains('active')) {
             renderThemesGrid();
-            renderIconsConfig();
           }
           anySynced = true;
         }
@@ -1694,75 +1784,6 @@
         pushAppearanceIfEnabled();
       });
       themesGrid.appendChild(btn);
-    }
-  };
-
-  const renderIconsConfig = () => {
-    if (!globalThis.AppPreferences || !iconsConfigList) return;
-    const labels = {
-      series: 'Página do Mangá',
-      chapter: 'Capítulo Salvo',
-      edit: 'Editar',
-      delete: 'Excluir'
-    };
-    iconsConfigList.innerHTML = '';
-    for (const [key, label] of Object.entries(labels)) {
-      const row = document.createElement('div');
-      row.className = 'icon-config-row';
-      const lbl = document.createElement('span');
-      lbl.className = 'icon-config-label';
-      lbl.textContent = label;
-
-      const presetsWrap = document.createElement('div');
-      presetsWrap.className = 'icon-presets';
-      const defaultHeroMap = {
-        series: 'home',
-        chapter: 'book',
-        edit: 'pencil',
-        delete: 'trash',
-        search: 'search'
-      };
-      for (const ico of globalThis.AppPreferences.ICON_PRESETS[key] || []) {
-        const pBtn = document.createElement('button');
-        pBtn.type = 'button';
-        pBtn.className = `icon-preset-btn${appIcons[key] === ico ? ' active' : ''}`;
-        if (ico === DEFAULT_APP_ICON_EMOJIS[key] && defaultHeroMap[key]) {
-          pBtn.innerHTML = heroIcon(defaultHeroMap[key], 14);
-          pBtn.title = 'Ícone padrão';
-        } else {
-          pBtn.textContent = ico;
-        }
-        pBtn.addEventListener('click', async () => {
-          appIcons = await globalThis.AppPreferences.setIcons({ ...appIcons, [key]: ico });
-          applyIconsToStaticUI();
-          renderList();
-          renderEngines();
-          renderIconsConfig();
-          pushAppearanceIfEnabled();
-        });
-        presetsWrap.appendChild(pBtn);
-      }
-
-      const customInp = document.createElement('input');
-      customInp.type = 'text';
-      customInp.className = 'icon-custom-input';
-      customInp.maxLength = 4;
-      customInp.value = appIcons[key] || '';
-      customInp.title = 'Emoji ou ícone personalizado';
-      customInp.addEventListener('change', async () => {
-        const val = customInp.value.trim();
-        if (!val) return;
-        appIcons = await globalThis.AppPreferences.setIcons({ ...appIcons, [key]: val });
-        applyIconsToStaticUI();
-        renderList();
-        renderEngines();
-        renderIconsConfig();
-        pushAppearanceIfEnabled();
-      });
-      presetsWrap.appendChild(customInp);
-
-      row.append(lbl, presetsWrap);
-      iconsConfigList.appendChild(row);
     }
   };
 
@@ -2011,7 +2032,6 @@
     await refreshAutoBackupsUI();
     await refreshLogsUI();
     renderThemesGrid();
-    renderIconsConfig();
     renderSyncPrefsUI();
     await renderCloudDestinationUI();
     switchTab('settings');
@@ -2064,16 +2084,17 @@
   }
   closeSettingsBtn.addEventListener('click', closeSettingsModal);
 
-  resetIconsBtn.addEventListener('click', async () => {
-    if (!globalThis.AppPreferences) return;
-    appIcons = await globalThis.AppPreferences.resetIcons();
-    applyIconsToStaticUI();
-    renderList();
-    renderEngines();
-    renderIconsConfig();
-    pushAppearanceIfEnabled();
-    showToast('Ícones restaurados!');
-  });
+  if (resetIconsBtn) {
+    resetIconsBtn.addEventListener('click', async () => {
+      if (!globalThis.AppPreferences) return;
+      appIcons = await globalThis.AppPreferences.resetIcons();
+      applyIconsToStaticUI();
+      renderList();
+      renderEngines();
+      pushAppearanceIfEnabled();
+      showToast('Ícones restaurados!');
+    });
+  }
 
   const saveSyncPrefsFromUI = async (triggerSync = false) => {
     if (!globalThis.AppPreferences) return;
@@ -2582,69 +2603,139 @@
     addAltUrlBtn.addEventListener('click', () => addAltUrlRow('', ''));
   }
 
-  const renderAltTitlesEditor = (altTitles = []) => {
-    currentAltTitles = normalizeAltTitles(altTitles);
-    if (!altTitlesList) return;
-    altTitlesList.innerHTML = '';
+  const updateTitleComboboxToggle = () => {
+    if (!titleComboboxToggleBtn) return;
+    const primaryKey = (titleInput?.value || '').trim().toLowerCase();
+    const count = currentAltTitles.filter(
+      (entry) => entry.title.trim().toLowerCase() !== primaryKey
+    ).length;
+    titleComboboxToggleBtn.textContent = count > 0 ? `▾ ${count}` : '▾';
+    titleComboboxToggleBtn.title = `Ver e gerenciar títulos alternativos (${count})`;
+  };
 
-    for (const entry of currentAltTitles) {
-      const row = document.createElement('div');
-      row.className = 'alt-title-row';
+  const resetInlineAddAltTitle = () => {
+    if (addAltTitleInlineRow) addAltTitleInlineRow.classList.add('hidden');
+    if (openAddAltTitleBtn) openAddAltTitleBtn.classList.remove('hidden');
+    if (newAltTitleInput) newAltTitleInput.value = '';
+  };
+
+  const closeTitleCombobox = () => {
+    isTitleDropdownOpen = false;
+    if (titleComboboxDropdown) titleComboboxDropdown.classList.add('hidden');
+    if (titleComboboxToggleBtn) titleComboboxToggleBtn.setAttribute('aria-expanded', 'false');
+    resetInlineAddAltTitle();
+  };
+
+  const renderTitleComboboxList = () => {
+    if (!titleComboboxList) return;
+    titleComboboxList.innerHTML = '';
+
+    const rawInput = (titleInput?.value || '').trim();
+    const inputKey = rawInput.toLowerCase();
+    const committedKey = committedPrimaryTitle.trim().toLowerCase();
+
+    const remaining = currentAltTitles.filter(
+      (entry) => entry.title.trim().toLowerCase() !== inputKey
+    );
+
+    const shouldFilter = Boolean(rawInput) && inputKey !== committedKey;
+    const queryNorm = shouldFilter ? normalizeSearch(rawInput) : '';
+    const visible = shouldFilter
+      ? remaining.filter((entry) => normalizeSearch(entry.title).includes(queryNorm))
+      : remaining;
+
+    if (visible.length === 0) {
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'title-combobox-empty';
+      emptyEl.textContent = shouldFilter
+        ? 'Nenhum título alternativo corresponde à busca.'
+        : 'Nenhum título alternativo cadastrado.';
+      titleComboboxList.appendChild(emptyEl);
+      return;
+    }
+
+    for (const entry of visible) {
+      const opt = document.createElement('div');
+      opt.className = 'title-combobox-option';
+      opt.setAttribute('role', 'option');
+      opt.tabIndex = 0;
+      opt.title = `Definir "${entry.title}" como título principal`;
 
       const textEl = document.createElement('span');
-      textEl.className = 'alt-title-text';
+      textEl.className = 'title-combobox-option-text';
       textEl.textContent = entry.title;
-      textEl.title = entry.title;
 
       const sourceBadge = document.createElement('span');
       sourceBadge.className = 'alt-title-badge';
       sourceBadge.textContent = entry.source || 'manual';
 
-      row.append(textEl, sourceBadge);
+      opt.append(textEl, sourceBadge);
 
       if (entry.lang) {
         const langBadge = document.createElement('span');
         langBadge.className = 'alt-title-lang';
         langBadge.textContent = entry.lang;
-        row.appendChild(langBadge);
+        opt.appendChild(langBadge);
       }
-
-      const promoteBtn = document.createElement('button');
-      promoteBtn.type = 'button';
-      promoteBtn.className = 'mini-btn alt-title-promote-btn';
-      promoteBtn.textContent = 'Principal';
-      promoteBtn.title = 'Definir como título principal';
-      promoteBtn.addEventListener('click', () => {
-        const oldPrimary = titleInput ? titleInput.value.trim() : '';
-        if (titleInput) {
-          titleInput.value = entry.title;
-          syncTitleTooltip();
-        }
-        const promotedKey = entry.title.trim().toLowerCase();
-        const remaining = currentAltTitles.filter(
-          (item) => item.title.trim().toLowerCase() !== promotedKey
-        );
-        const nextList =
-          oldPrimary && oldPrimary.toLowerCase() !== promotedKey
-            ? mergeAltTitles(remaining, [{ title: oldPrimary, source: 'site' }])
-            : remaining;
-        renderAltTitlesEditor(nextList);
-      });
 
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
       rmBtn.className = 'small-icon-btn delete alt-title-rm-btn';
       rmBtn.title = 'Remover título alternativo';
       rmBtn.textContent = '×';
-      rmBtn.addEventListener('click', () => {
+      rmBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
         const key = entry.title.trim().toLowerCase();
         renderAltTitlesEditor(
           currentAltTitles.filter((item) => item.title.trim().toLowerCase() !== key)
         );
       });
 
-      row.append(promoteBtn, rmBtn);
-      altTitlesList.appendChild(row);
+      const promoteEntry = () => {
+        const prevPrimary = committedPrimaryTitle.trim();
+        if (titleInput) {
+          titleInput.value = entry.title;
+          syncTitleTooltip();
+        }
+        const promotedKey = entry.title.trim().toLowerCase();
+        const withoutPromoted = currentAltTitles.filter(
+          (item) => item.title.trim().toLowerCase() !== promotedKey
+        );
+        const nextList =
+          prevPrimary && prevPrimary.toLowerCase() !== promotedKey
+            ? mergeAltTitles(withoutPromoted, [{ title: prevPrimary, source: 'site' }])
+            : withoutPromoted;
+        committedPrimaryTitle = entry.title;
+        renderAltTitlesEditor(nextList);
+        closeTitleCombobox();
+      };
+
+      opt.addEventListener('click', promoteEntry);
+      opt.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          promoteEntry();
+        }
+      });
+
+      opt.appendChild(rmBtn);
+      titleComboboxList.appendChild(opt);
+    }
+  };
+
+  const openTitleCombobox = () => {
+    if (!titleComboboxDropdown) return;
+    isTitleDropdownOpen = true;
+    renderTitleComboboxList();
+    titleComboboxDropdown.classList.remove('hidden');
+    if (titleComboboxToggleBtn) titleComboboxToggleBtn.setAttribute('aria-expanded', 'true');
+  };
+
+  const renderAltTitlesEditor = (altTitles = []) => {
+    currentAltTitles = normalizeAltTitles(altTitles);
+    updateTitleComboboxToggle();
+    if (isTitleDropdownOpen) {
+      renderTitleComboboxList();
     }
   };
 
@@ -2654,16 +2745,156 @@
     if (!raw) return;
     renderAltTitlesEditor(mergeAltTitles(currentAltTitles, [{ title: raw, source: 'manual' }]));
     newAltTitleInput.value = '';
+    newAltTitleInput.focus();
   };
 
+  if (openAddAltTitleBtn) {
+    openAddAltTitleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openAddAltTitleBtn.classList.add('hidden');
+      if (addAltTitleInlineRow) addAltTitleInlineRow.classList.remove('hidden');
+      if (newAltTitleInput) newAltTitleInput.focus();
+    });
+  }
   if (addAltTitleBtn) {
-    addAltTitleBtn.addEventListener('click', addManualAltTitle);
+    addAltTitleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      addManualAltTitle();
+    });
   }
   if (newAltTitleInput) {
     newAltTitleInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         addManualAltTitle();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTitleCombobox();
+      }
+    });
+  }
+  if (titleComboboxToggleBtn) {
+    titleComboboxToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isTitleDropdownOpen) {
+        closeTitleCombobox();
+      } else {
+        openTitleCombobox();
+        if (titleInput) titleInput.focus();
+      }
+    });
+  }
+  document.addEventListener('click', (e) => {
+    if (isTitleDropdownOpen && titleCombobox && !titleCombobox.contains(e.target)) {
+      closeTitleCombobox();
+    }
+  });
+
+  const renderRelationsEditor = (relations = []) => {
+    currentRelations = normalizeRelations(relations);
+    if (!relationsList) return;
+    relationsList.innerHTML = '';
+
+    for (const rel of currentRelations) {
+      const relType =
+        String(rel.relation_type || rel.relationType || rel.type || '').toLowerCase() === 'prequel'
+          ? 'prequel'
+          : 'sequel';
+      const row = document.createElement('div');
+      row.className = 'relation-row';
+
+      const typeBadge = document.createElement('span');
+      typeBadge.className = `relation-type-badge is-${relType}`;
+      typeBadge.textContent = relType === 'prequel' ? 'Prequel' : 'Sequência';
+
+      const titleEl = document.createElement('span');
+      titleEl.className = 'relation-title';
+      titleEl.textContent = rel.title;
+      titleEl.title = rel.title;
+
+      row.append(typeBadge, titleEl);
+
+      if (rel.url && /^https?:\/\//i.test(rel.url)) {
+        const linkEl = document.createElement('a');
+        linkEl.className = 'relation-url-link';
+        linkEl.href = rel.url;
+        linkEl.target = '_blank';
+        linkEl.rel = 'noopener noreferrer';
+        linkEl.title = rel.url;
+        linkEl.innerHTML = heroIcon('external', 12);
+        row.appendChild(linkEl);
+      }
+
+      if (rel.source) {
+        const sourceBadge = document.createElement('span');
+        sourceBadge.className = 'alt-title-badge';
+        sourceBadge.textContent = rel.source;
+        row.appendChild(sourceBadge);
+      }
+
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'small-icon-btn delete alt-title-rm-btn';
+      rmBtn.title = 'Remover relação';
+      rmBtn.textContent = '×';
+      rmBtn.addEventListener('click', () => {
+        const targetTitleKey = rel.title.trim().toLowerCase();
+        renderRelationsEditor(
+          currentRelations.filter((item) => {
+            const itemType =
+              String(item.relation_type || item.relationType || item.type || '').toLowerCase() === 'prequel'
+                ? 'prequel'
+                : 'sequel';
+            return !(itemType === relType && item.title.trim().toLowerCase() === targetTitleKey);
+          })
+        );
+      });
+
+      row.appendChild(rmBtn);
+      relationsList.appendChild(row);
+    }
+  };
+
+  const addManualRelation = () => {
+    if (!relationTitleInput) return;
+    const relationType = relationTypeInput?.value === 'prequel' ? 'prequel' : 'sequel';
+    const title = relationTitleInput.value.trim();
+    const url = relationUrlInput ? relationUrlInput.value.trim() : '';
+    if (!title) {
+      showToast('Informe o título da sequência ou prequel.');
+      relationTitleInput.focus();
+      return;
+    }
+    if (url && !/^https?:\/\//i.test(url)) {
+      showToast('URL inválida (use http:// ou https://).');
+      if (relationUrlInput) relationUrlInput.focus();
+      return;
+    }
+    const entry = url
+      ? { relation_type: relationType, title, url, source: 'manual' }
+      : { relation_type: relationType, title, source: 'manual' };
+    renderRelationsEditor(mergeRelations(currentRelations, [entry]));
+    relationTitleInput.value = '';
+    if (relationUrlInput) relationUrlInput.value = '';
+  };
+
+  if (addRelationBtn) {
+    addRelationBtn.addEventListener('click', addManualRelation);
+  }
+  if (relationTitleInput) {
+    relationTitleInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addManualRelation();
+      }
+    });
+  }
+  if (relationUrlInput) {
+    relationUrlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addManualRelation();
       }
     });
   }
@@ -2767,13 +2998,29 @@
   };
 
   if (titleInput) {
-    titleInput.addEventListener('input', syncTitleTooltip);
+    titleInput.addEventListener('focus', () => {
+      openTitleCombobox();
+    });
+    titleInput.addEventListener('input', () => {
+      syncTitleTooltip();
+      updateTitleComboboxToggle();
+      openTitleCombobox();
+    });
+    titleInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isTitleDropdownOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTitleCombobox();
+      }
+    });
   }
 
   const clearForm = () => {
     entryIdInput.value = '';
+    committedPrimaryTitle = '';
     titleInput.value = '';
     syncTitleTooltip();
+    closeTitleCombobox();
     chapterInput.value = '';
     if (latestChapterInput) latestChapterInput.value = '';
     typeInput.value = 'Mangá';
@@ -2791,6 +3038,9 @@
     if (siteRatingInput) siteRatingInput.value = '';
     renderAltUrlsEditor([]);
     renderAltTitlesEditor([]);
+    renderRelationsEditor([]);
+    if (relationTitleInput) relationTitleInput.value = '';
+    if (relationUrlInput) relationUrlInput.value = '';
     if (newAltTitleInput) newAltTitleInput.value = '';
     renderRelatedEditor('');
     setRatingUI(0);
@@ -2800,9 +3050,12 @@
   };
 
   const populateForm = (item) => {
+    const nextTitle = String(item.title || '').trim();
     entryIdInput.value = item.id || '';
+    committedPrimaryTitle = nextTitle;
     titleInput.value = item.title || '';
     syncTitleTooltip();
+    closeTitleCombobox();
     chapterInput.value = item.chapter || '';
     if (latestChapterInput) latestChapterInput.value = item.latestChapter || '';
     typeInput.value = item.type || 'Mangá';
@@ -2834,6 +3087,9 @@
     }
     renderAltUrlsEditor(Array.isArray(item.altUrls) ? item.altUrls : []);
     renderAltTitlesEditor(Array.isArray(item.altTitles) ? item.altTitles : []);
+    renderRelationsEditor(Array.isArray(item.relations) ? item.relations : []);
+    if (relationTitleInput) relationTitleInput.value = '';
+    if (relationUrlInput) relationUrlInput.value = '';
     if (newAltTitleInput) newAltTitleInput.value = '';
     renderRelatedEditor(item.id || '');
     setRatingUI(item.rating || 0);
@@ -2983,6 +3239,27 @@
         ? globalThis.SiteRules.getSeriesUrl(data.url || tab.url)
         : data.url || tab.url;
 
+      if (data.searchTemplate && globalThis.SearchEngines?.registerDiscoveredTemplate) {
+        Promise.resolve(
+          globalThis.SearchEngines.registerDiscoveredTemplate({
+            url: data.url || tab.url,
+            name: data.siteName || data.publisher || '',
+            template: data.searchTemplate
+          })
+        )
+          .then((res) => {
+            if (res?.created && res.engine && window.SupabaseSync?.upsertSearchEngine) {
+              syncCloudAction(
+                () => window.SupabaseSync.upsertSearchEngine(res.engine),
+                'popup:engineAutoSync',
+                'engines'
+              );
+            }
+            return renderEngines();
+          })
+          .catch(() => {});
+      }
+
       const existing = findExistingMatch(data);
       forceSaveAsNew = false;
       if (existing) {
@@ -3007,10 +3284,12 @@
             ? [{ title: existingTitleClean, source: 'site' }]
             : []
         );
+        const mergedRelations = mergeRelations(existing.relations, data.relations);
         populateForm({
           ...existing,
           title: nextTitle,
           altTitles: mergedAltTitles,
+          relations: mergedRelations,
           url: baseSeriesUrl || cleanExistingUrl,
           chapter: data.chapter || existing.chapter,
           latestChapter: data.latestChapter || existing.latestChapter || '',
@@ -3032,6 +3311,7 @@
           url: baseSeriesUrl,
           title: data.title || tab.title || '',
           altTitles: scrapedTitle ? normalizeAltTitles([{ title: scrapedTitle, source: 'site' }]) : [],
+          relations: normalizeRelations(data.relations),
           chapter: data.chapter || '',
           latestChapter: data.latestChapter || '',
           type: data.type || 'Mangá',
@@ -3044,6 +3324,29 @@
           notes: ''
         });
         setBanner('info', 'Dados extraídos automaticamente do site.');
+      }
+
+      const skipEnrich = Boolean(options && options.skipEnrich);
+      const formTitleAfterExtract = (titleInput?.value || '').trim();
+      const formEntryIdAfterExtract = entryIdInput ? entryIdInput.value.trim() : '';
+      const formUrlAfterExtract = (urlInput?.value || '').trim();
+      if (!skipEnrich && formTitleAfterExtract && globalThis.ReadingExtras?.fetchMetadataByTitle) {
+        globalThis.ReadingExtras.fetchMetadataByTitle(formTitleAfterExtract, formUrlAfterExtract)
+          .then((meta) => {
+            if (!meta) return;
+            const curTitle = (titleInput?.value || '').trim();
+            const curId = entryIdInput ? entryIdInput.value.trim() : '';
+            if (curId !== formEntryIdAfterExtract) return;
+            if (normalizeText(curTitle) !== normalizeText(formTitleAfterExtract)) return;
+
+            if (Array.isArray(meta.altTitles) && meta.altTitles.length > 0) {
+              renderAltTitlesEditor(mergeAltTitles(currentAltTitles, meta.altTitles));
+            }
+            if (Array.isArray(meta.relations) && meta.relations.length > 0) {
+              renderRelationsEditor(mergeRelations(currentRelations, meta.relations));
+            }
+          })
+          .catch(() => {});
       }
     } catch (err) {
       if (globalThis.AppLogger) {
@@ -3144,6 +3447,14 @@
           filled++;
         }
         renderAltTitlesEditor(nextAlts);
+
+        const prevRelsJson = JSON.stringify(currentRelations);
+        const nextRels = mergeRelations(currentRelations, meta.relations);
+        if (JSON.stringify(nextRels) !== prevRelsJson) {
+          filled++;
+        }
+        renderRelationsEditor(nextRels);
+
         showToast(filled > 0 ? 'Dados preenchidos!' : 'Nenhum dado novo encontrado.');
       } catch {
         showToast('Erro ao buscar metadados online.');
@@ -3179,19 +3490,13 @@
 
   if (pickCoverApiBtn) {
     pickCoverApiBtn.addEventListener('click', () => {
-      const title = titleInput.value.trim();
-      if (!title) {
-        showToast('Digite o nome da obra antes de buscar capas.');
-        titleInput.focus();
-        return;
-      }
       openCoverRecoveryModal(
         {
           id: entryIdInput?.value || '',
-          title,
+          title: titleInput.value.trim(),
           coverUrl: coverUrlInput.value.trim()
         },
-        { formMode: true, autoSearch: true }
+        { formMode: true, autoSearch: false }
       );
     });
   }
@@ -3208,7 +3513,7 @@
         await invalidateExtCoverCache(url);
         const refreshed = await warmExtCoverCache(url, true);
         updateCoverPreview(url, !refreshed);
-        showToast(refreshed ? 'Capa atualizada!' : 'Tentando recarregar capa...');
+        showToast(refreshed ? 'Capa recarregada!' : 'Tentando recarregar capa...');
       } finally {
         refreshCoverBtn.disabled = false;
       }
@@ -3379,6 +3684,7 @@
       siteRating,
       altUrls: getAltUrlsFromEditor(),
       altTitles: normalizeAltTitles(currentAltTitles),
+      relations: normalizeRelations(currentRelations),
       rating: currentRating,
       isFavorite: Boolean(matchedExisting?.isFavorite),
       relatedIds: Array.isArray(matchedExisting?.relatedIds) ? matchedExisting.relatedIds : [],
@@ -3412,6 +3718,7 @@
     }
 
     await saveReadings();
+    committedPrimaryTitle = title;
     forceSaveAsNew = false;
     if (learnedRuleFromSubmit) {
       await pushRulesIfEnabled();
@@ -3698,6 +4005,12 @@
       const card = document.createElement('article');
       card.className = 'card';
       card.dataset.readingId = item.id || '';
+      const wsCat = globalThis.ReadingExtras?.getWorkStatusCategory
+        ? globalThis.ReadingExtras.getWorkStatusCategory(item.siteStatus)
+        : getWorkStatusCategoryFallback(item.siteStatus);
+      if (wsCat) {
+        card.classList.add('card-work-status-' + wsCat);
+      }
 
       if (bulkSelectMode) {
         const bulkCb = document.createElement('input');
@@ -3997,6 +4310,55 @@
           focusReadingCard(rel.id);
         });
         metaDiv.appendChild(relChip);
+      }
+
+      const itemRelations = Array.isArray(item.relations) ? item.relations : [];
+      for (const rel of itemRelations) {
+        if (!rel || !rel.title) continue;
+        const relType =
+          String(rel.relation_type || rel.relationType || rel.type || '').toLowerCase() === 'prequel'
+            ? 'prequel'
+            : 'sequel';
+        const prefix = relType === 'prequel' ? '⏮ Prequel' : '⏭ Sequência';
+        const relPill = document.createElement('button');
+        relPill.type = 'button';
+        relPill.className = `pill pill-relation pill-relation-${relType}`;
+        relPill.textContent = `${prefix}: ${rel.title}`;
+        relPill.title = `${relType === 'prequel' ? 'Prequel' : 'Sequência'}: ${rel.title}`;
+        relPill.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const targetNorm = normalizeText(rel.title);
+          const match = targetNorm
+            ? readings.find(
+                (r) =>
+                  r.id !== item.id &&
+                  (normalizeText(r.title) === targetNorm ||
+                    (Array.isArray(r.altTitles) &&
+                      r.altTitles.some((a) => normalizeText(a?.title) === targetNorm)))
+              ) ||
+              readings.find(
+                (r) =>
+                  normalizeText(r.title) === targetNorm ||
+                  (Array.isArray(r.altTitles) &&
+                    r.altTitles.some((a) => normalizeText(a?.title) === targetNorm))
+              )
+            : null;
+          if (match) {
+            focusReadingCard(match.id);
+            return;
+          }
+          if (rel.url && /^https?:\/\//i.test(rel.url)) {
+            chrome.tabs.create({ url: rel.url });
+            return;
+          }
+          if (multiSearchInput) {
+            multiSearchInput.value = rel.title;
+          }
+          switchTab('search');
+          await saveSearchHistory(rel.title);
+          await renderSearchResults(rel.title);
+        });
+        metaDiv.appendChild(relPill);
       }
       bodyDiv.appendChild(metaDiv);
 
@@ -5474,6 +5836,25 @@
       const rawUrl = data.url || cand.tab.url;
       let seriesUrl = rawUrl;
 
+      if (data.searchTemplate && globalThis.SearchEngines?.registerDiscoveredTemplate) {
+        globalThis.SearchEngines.registerDiscoveredTemplate({
+          url: rawUrl,
+          name: data.siteName || data.publisher || '',
+          template: data.searchTemplate
+        })
+          .then((res) => {
+            if (res?.created && res.engine && window.SupabaseSync?.upsertSearchEngine) {
+              syncCloudAction(
+                () => window.SupabaseSync.upsertSearchEngine(res.engine),
+                'popup:engineAutoSync',
+                'engines'
+              );
+            }
+            return renderEngines();
+          })
+          .catch(() => {});
+      }
+
       if (globalThis.SiteRules) {
         if (data.chapter && rawUrl) {
           const learned = await globalThis.SiteRules.learnFromUrl(rawUrl, data.chapter);
@@ -5505,6 +5886,7 @@
             existing.title ? [{ title: existing.title, source: 'site' }] : [],
             data.title ? [{ title: data.title, source: 'site' }] : []
           ),
+          relations: mergeRelations(existing.relations, data.relations),
           history: nextHistory,
           updatedAt: now
         };
@@ -5557,6 +5939,7 @@
           releaseDay: '',
           altUrls: [],
           altTitles: data.title ? normalizeAltTitles([{ title: data.title, source: 'site' }]) : [],
+          relations: normalizeRelations(data.relations),
           relatedIds: [],
           rating: 0,
           isFavorite: false,
@@ -5914,13 +6297,28 @@
     );
   };
 
+  const updateSelectNotifsBtnUI = () => {
+    if (!selectNotifsBtn) return;
+    selectNotifsBtn.textContent = notifSelectMode ? 'Cancelar' : 'Selecionar';
+    selectNotifsBtn.classList.toggle('active', notifSelectMode);
+    selectNotifsBtn.setAttribute('aria-pressed', String(notifSelectMode));
+  };
+
   const closeNotificationsModal = () => {
+    notifSelectMode = false;
+    selectedNotifIds.clear();
+    updateSelectNotifsBtnUI();
     if (notificationsModal) notificationsModal.classList.add('hidden');
   };
 
   const renderNotifications = () => {
     if (!notificationsList) return;
     notificationsList.innerHTML = '';
+
+    const activeIds = new Set(notifications.map((n) => n.id));
+    for (const sid of Array.from(selectedNotifIds)) {
+      if (!activeIds.has(sid)) selectedNotifIds.delete(sid);
+    }
 
     const sorted = [...notifications].sort(
       (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
@@ -5946,35 +6344,32 @@
       const card = document.createElement('div');
       card.className = `notif-card notif-kind-${kind}`;
       if (!notif.isRead) card.classList.add('unread');
-      if (notif.url) card.classList.add('clickable');
+      if (notif.url || notifSelectMode) card.classList.add('clickable');
 
-      const main = document.createElement('div');
-      main.className = 'notif-card-main';
+      const topBar = document.createElement('div');
+      topBar.className = 'notif-card-top';
+
+      const topLeft = document.createElement('div');
+      topLeft.className = 'notif-card-top-left';
+
+      if (notifSelectMode) {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'notif-select-cb';
+        cb.checked = selectedNotifIds.has(notif.id);
+        cb.setAttribute('aria-label', `Selecionar ${notif.title || 'notificação'}`);
+        cb.addEventListener('click', (e) => e.stopPropagation());
+        cb.addEventListener('change', () => {
+          if (cb.checked) selectedNotifIds.add(notif.id);
+          else selectedNotifIds.delete(notif.id);
+        });
+        topLeft.appendChild(cb);
+      }
 
       const badgeEl = document.createElement('span');
       badgeEl.className = `notif-type-badge kind-${kind}`;
       badgeEl.innerHTML = `${heroIcon(icon, 11)}<span>${label}</span>`;
-      main.appendChild(badgeEl);
-
-      const titleEl = document.createElement('div');
-      titleEl.className = 'notif-card-title';
-      titleEl.textContent = notif.title || 'Notificação';
-      main.appendChild(titleEl);
-
-      if (notif.message) {
-        const msgEl = document.createElement('div');
-        msgEl.className = 'notif-card-msg';
-        msgEl.textContent = notif.message;
-        main.appendChild(msgEl);
-      }
-
-      const metaEl = document.createElement('div');
-      metaEl.className = 'notif-card-meta';
-      const dateStr = notif.createdAt
-        ? new Date(notif.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-        : '';
-      metaEl.textContent = notif.url ? `${dateStr ? `${dateStr} • ` : ''}Clique para abrir` : dateStr;
-      main.appendChild(metaEl);
+      topLeft.appendChild(badgeEl);
 
       const actions = document.createElement('div');
       actions.className = 'notif-card-actions';
@@ -6007,6 +6402,7 @@
       deleteBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         notifications = notifications.filter((n) => n.id !== notif.id);
+        selectedNotifIds.delete(notif.id);
         await saveNotifications();
         updateNotificationsBadge();
         renderNotifications();
@@ -6015,8 +6411,38 @@
 
       actions.appendChild(toggleReadBtn);
       actions.appendChild(deleteBtn);
+      topBar.append(topLeft, actions);
 
-      if (notif.url) {
+      const main = document.createElement('div');
+      main.className = 'notif-card-main';
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'notif-card-title';
+      titleEl.textContent = notif.title || 'Notificação';
+      main.appendChild(titleEl);
+
+      if (notif.message) {
+        const msgEl = document.createElement('div');
+        msgEl.className = 'notif-card-msg';
+        msgEl.textContent = notif.message;
+        main.appendChild(msgEl);
+      }
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'notif-card-meta';
+      const dateStr = notif.createdAt
+        ? new Date(notif.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+        : '';
+      metaEl.textContent = notif.url ? `${dateStr ? `${dateStr} • ` : ''}Clique para abrir` : dateStr;
+      main.appendChild(metaEl);
+
+      if (notifSelectMode) {
+        card.addEventListener('click', () => {
+          if (selectedNotifIds.has(notif.id)) selectedNotifIds.delete(notif.id);
+          else selectedNotifIds.add(notif.id);
+          renderNotifications();
+        });
+      } else if (notif.url) {
         card.addEventListener('click', async () => {
           chrome.tabs.create({ url: notif.url });
           if (!notif.isRead) {
@@ -6037,13 +6463,21 @@
         });
       }
 
-      card.appendChild(main);
-      card.appendChild(actions);
+      card.append(topBar, main);
       frag.appendChild(card);
     }
 
     notificationsList.appendChild(frag);
   };
+
+  if (selectNotifsBtn) {
+    selectNotifsBtn.addEventListener('click', () => {
+      notifSelectMode = !notifSelectMode;
+      if (!notifSelectMode) selectedNotifIds.clear();
+      updateSelectNotifsBtnUI();
+      renderNotifications();
+    });
+  }
 
   const openNotificationsModal = () => {
     if (!notificationsModal) return;
@@ -6065,6 +6499,47 @@
 
   // Cover Recovery Modal
   let coverApiSearchSeq = 0;
+  let coverRecoveryPreviewSeq = 0;
+
+  const updateCoverRecoveryPreview = (rawUrl) => {
+    if (!coverRecoveryPreviewImg || !coverRecoveryPreviewPlaceholder) return;
+    const seq = ++coverRecoveryPreviewSeq;
+    const clean = String(rawUrl || '').trim();
+    if (!clean || !/^https?:\/\//i.test(clean)) {
+      coverRecoveryPreviewImg.src = '';
+      coverRecoveryPreviewImg.classList.add('hidden');
+      coverRecoveryPreviewPlaceholder.classList.remove('hidden');
+      return;
+    }
+    let triedWarmFallback = false;
+    coverRecoveryPreviewImg.referrerPolicy = 'no-referrer';
+    coverRecoveryPreviewImg.onload = () => {
+      if (seq !== coverRecoveryPreviewSeq) return;
+      coverRecoveryPreviewImg.classList.remove('hidden');
+      coverRecoveryPreviewPlaceholder.classList.add('hidden');
+    };
+    coverRecoveryPreviewImg.onerror = async () => {
+      if (seq !== coverRecoveryPreviewSeq) return;
+      if (!triedWarmFallback) {
+        triedWarmFallback = true;
+        const fallbackUrl = await warmExtCoverCache(clean, false);
+        if (seq !== coverRecoveryPreviewSeq) return;
+        if (fallbackUrl) {
+          coverRecoveryPreviewImg.src = fallbackUrl;
+          return;
+        }
+      }
+      coverRecoveryPreviewImg.classList.add('hidden');
+      coverRecoveryPreviewPlaceholder.classList.remove('hidden');
+    };
+    resolveCachedExtCover(clean, false).then((resolved) => {
+      if (seq !== coverRecoveryPreviewSeq) return;
+      if (resolved && resolved.startsWith('blob:')) triedWarmFallback = true;
+      coverRecoveryPreviewImg.src = resolved;
+      coverRecoveryPreviewImg.classList.remove('hidden');
+      coverRecoveryPreviewPlaceholder.classList.add('hidden');
+    });
+  };
 
   const runCoverApiSearch = async (title) => {
     const cleanTitle = String(title || '').trim();
@@ -6113,6 +6588,7 @@
               .forEach((el) => el.classList.remove('selected'));
             optBtn.classList.add('selected');
             if (coverRecoveryUrlInput) coverRecoveryUrlInput.value = c.coverUrl;
+            updateCoverRecoveryPreview(c.coverUrl);
           });
           coverRecoveryApiGrid.appendChild(optBtn);
         }
@@ -6131,8 +6607,14 @@
     if (!coverRecoveryModal || !item) return;
     activeCoverRecoveryFormMode = Boolean(options.formMode);
     activeCoverRecoveryId = activeCoverRecoveryFormMode ? null : item.id;
+    if (coverRecoveryModalTitle) {
+      coverRecoveryModalTitle.textContent = activeCoverRecoveryFormMode
+        ? 'Editar Capa da Obra'
+        : 'Recuperar Capa';
+    }
     if (coverRecoveryTitle) coverRecoveryTitle.textContent = item.title || 'Obra sem título';
     if (coverRecoveryUrlInput) coverRecoveryUrlInput.value = item.coverUrl || '';
+    updateCoverRecoveryPreview(item.coverUrl || '');
     if (coverRecoveryRetryBtn) {
       coverRecoveryRetryBtn.classList.toggle('hidden', activeCoverRecoveryFormMode);
     }
@@ -6145,22 +6627,29 @@
       coverRecoveryApiStatus.classList.add('hidden');
     }
     coverRecoveryModal.classList.remove('hidden');
-    if (options.autoSearch && item.title) {
-      runCoverApiSearch(item.title);
-    }
   };
 
   const closeCoverRecoveryModal = () => {
     coverApiSearchSeq++;
+    coverRecoveryPreviewSeq++;
     if (coverRecoveryModal) coverRecoveryModal.classList.add('hidden');
     activeCoverRecoveryId = null;
     activeCoverRecoveryFormMode = false;
   };
 
+  if (coverRecoveryUrlInput) {
+    coverRecoveryUrlInput.addEventListener('input', () => {
+      updateCoverRecoveryPreview(coverRecoveryUrlInput.value.trim());
+    });
+  }
+
   if (coverRecoveryApiBtn) {
     coverRecoveryApiBtn.addEventListener('click', () => {
-      const title = coverRecoveryTitle ? coverRecoveryTitle.textContent.trim() : '';
-      if (title && title !== 'Obra sem título') {
+      const modalTitle = coverRecoveryTitle ? coverRecoveryTitle.textContent.trim() : '';
+      const fallbackTitle = activeCoverRecoveryFormMode && titleInput ? titleInput.value.trim() : '';
+      const title = modalTitle && modalTitle !== 'Obra sem título' ? modalTitle : fallbackTitle;
+      if (title) {
+        if (coverRecoveryTitle && title !== modalTitle) coverRecoveryTitle.textContent = title;
         runCoverApiSearch(title);
       } else {
         showToast('Título da obra não informado.');
@@ -6195,17 +6684,21 @@
   if (coverRecoverySaveBtn) {
     coverRecoverySaveBtn.addEventListener('click', async () => {
       const newUrl = coverRecoveryUrlInput ? coverRecoveryUrlInput.value.trim() : '';
-      if (!newUrl || !/^https?:\/\//i.test(newUrl)) {
-        showToast('Informe uma URL de imagem válida (http/https).');
-        return;
-      }
       if (activeCoverRecoveryFormMode) {
+        if (newUrl && !/^https?:\/\//i.test(newUrl)) {
+          showToast('Informe uma URL de imagem válida (http/https).');
+          return;
+        }
         if (coverUrlInput) {
           coverUrlInput.value = newUrl;
           updateCoverPreview(newUrl);
         }
         closeCoverRecoveryModal();
-        showToast('Capa selecionada no formulário!');
+        showToast(newUrl ? 'Capa selecionada no formulário!' : 'Capa removida do formulário.');
+        return;
+      }
+      if (!newUrl || !/^https?:\/\//i.test(newUrl)) {
+        showToast('Informe uma URL de imagem válida (http/https).');
         return;
       }
       const item = readings.find((r) => r.id === activeCoverRecoveryId);
@@ -6238,10 +6731,11 @@
   }
   if (markAllNotifsReadBtn) {
     markAllNotifsReadBtn.addEventListener('click', async () => {
+      const hasSelected = selectedNotifIds.size > 0;
       const now = Date.now();
       const changed = [];
       notifications = notifications.map((n) => {
-        if (!n.isRead) {
+        if (!n.isRead && (!hasSelected || selectedNotifIds.has(n.id))) {
           const updated = { ...n, isRead: true, updatedAt: now };
           changed.push(updated);
           return updated;
@@ -6259,13 +6753,20 @@
   }
   if (clearAllNotifsBtn) {
     clearAllNotifsBtn.addEventListener('click', async () => {
-      if (notifications.length === 0) return;
-      const oldIds = notifications.map((n) => n.id).filter(Boolean);
-      notifications = [];
+      const hasSelected = selectedNotifIds.size > 0;
+      const targetList = hasSelected
+        ? notifications.filter((n) => selectedNotifIds.has(n.id))
+        : notifications;
+      if (targetList.length === 0) return;
+      const delIds = targetList.map((n) => n.id).filter(Boolean);
+      notifications = hasSelected
+        ? notifications.filter((n) => !selectedNotifIds.has(n.id))
+        : [];
+      selectedNotifIds.clear();
       await saveNotifications();
       updateNotificationsBadge();
       renderNotifications();
-      for (const id of oldIds) {
+      for (const id of delIds) {
         await syncNotificationDelete(id);
       }
     });
@@ -6662,7 +7163,8 @@
     const date = new Date().toISOString().slice(0, 10);
     const payload = readings.map((r) => ({
       ...r,
-      altTitles: normalizeAltTitles(r.altTitles)
+      altTitles: normalizeAltTitles(r.altTitles),
+      relations: normalizeRelations(r.relations)
     }));
     downloadFile(`chaptrack-${date}.json`, JSON.stringify(payload, null, 2), 'application/json');
     showToast('JSON exportado!');
@@ -6754,6 +7256,7 @@
         siteRating: Number(item.siteRating) > 0 ? Number(item.siteRating) : 0,
         altUrls: Array.isArray(item.altUrls) ? item.altUrls : [],
         altTitles: normalizeAltTitles(item.altTitles),
+        relations: normalizeRelations(item.relations),
         rating: Math.max(0, Math.min(5, Number(item.rating) || 0)),
         isFavorite: existing ? Boolean(existing.isFavorite) : Boolean(item.isFavorite),
         history: Array.isArray(existing?.history) && existing.history.length
@@ -7064,6 +7567,10 @@
     if (pinLockOverlay && !pinLockOverlay.classList.contains('hidden')) return;
 
     if (e.key === 'Escape') {
+      if (isTitleDropdownOpen) {
+        closeTitleCombobox();
+        return;
+      }
       if (headerMenuDropdown && !headerMenuDropdown.classList.contains('hidden')) {
         closeHeaderMenu();
         return;

@@ -42,18 +42,31 @@ import {
   buildSearchUrl,
   checkMangaDexChapter,
   ensureChapterUrl,
+  fetchAniListMangaList,
+  findDuplicateGroups,
+  getAutoBackups,
   getFallbackChapterUrl,
   incrementChapterString,
   isReleaseToday,
   isStalledReading,
+  learnSiteRuleFromUrl,
+  maybeDailyBackup,
+  mergeDuplicateGroup,
+  mergeImportedReading,
   normalizeAltTitles,
   normalizeCoverUrl,
+  normalizeRelations,
   normalizeSearchText,
   normalizeSiteStatus,
   normalizeText,
+  normForDup,
   parseChapterNum,
+  parseMalXml,
   parseTags,
   recordHistory,
+  saveAutoBackup,
+  type AutoBackupEntry,
+  type SiteRuleInput,
 } from './src/helpers';
 import { initImageCache, invalidateCoverCache } from './src/imageCache';
 import {
@@ -66,11 +79,13 @@ import {
   handleWebOAuthCallback,
   pullReadingsOnly,
   pushReadingsOnly,
+  pushRulesMetadata,
   saveConfig,
   signInWithGoogle,
   signOut,
   syncNotifications,
   syncReadings,
+  syncRulesMetadata,
   syncSearchEngines,
   upsertBatch,
   upsertNotification,
@@ -80,7 +95,9 @@ import {
 import type {
   NotificationItem as SupabaseNotificationItem,
   ReadingItem as SupabaseReadingItem,
+  RulesSnapshot,
   SearchEngineItem as SupabaseSearchEngineItem,
+  SiteRuleSnapshotEntry,
 } from './src/supabase';
 import {
   connectCloudProvider,
@@ -196,6 +213,7 @@ function normalizeReading(raw: Partial<Reading> & { id: string; title: string; u
         )
       : [],
     altTitles: normalizeAltTitles(raw.altTitles),
+    relations: normalizeRelations(raw.relations),
     isFavorite: Boolean(raw.isFavorite),
     history: Array.isArray(raw.history)
       ? raw.history.map((h) => ({
@@ -452,6 +470,9 @@ export default function App() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [searchEngines, setSearchEngines] = useState<SearchEngine[]>(DEFAULT_SEARCH_ENGINES);
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
+  const [autoDomains, setAutoDomains] = useState<string[]>([]);
+  const [siteRules, setSiteRules] = useState<Record<string, SiteRuleSnapshotEntry>>({});
+  const [autoBackups, setAutoBackups] = useState<AutoBackupEntry[]>([]);
 
   // Auth & Sync
   const [supabaseConfig, setSupabaseConfig] = useState<SupabaseConfig>(DEFAULT_SUPABASE_CONFIG);
@@ -584,6 +605,9 @@ export default function App() {
     readings,
     notifications,
     searchEngines,
+    searchHistory,
+    autoDomains,
+    siteRules,
     session,
     paletteKey,
     themeMode,
@@ -597,6 +621,9 @@ export default function App() {
       readings,
       notifications,
       searchEngines,
+      searchHistory,
+      autoDomains,
+      siteRules,
       session,
       paletteKey,
       themeMode,
@@ -609,6 +636,9 @@ export default function App() {
     readings,
     notifications,
     searchEngines,
+    searchHistory,
+    autoDomains,
+    siteRules,
     session,
     paletteKey,
     themeMode,
@@ -617,6 +647,88 @@ export default function App() {
     cloudConnected,
     cloudPin,
   ]);
+
+  const parseRulesSnapshot = useCallback(
+    (raw: unknown, fallbackHistory: string[] = []): RulesSnapshot => {
+      const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+      const parsedDomains = Array.isArray(obj.autoDomains)
+        ? Array.from(
+            new Set(
+              obj.autoDomains
+                .map((d) => String(d || '').trim().replace(/^www\./i, '').toLowerCase())
+                .filter(Boolean)
+            )
+          )
+        : [];
+      const parsedSiteRules: Record<string, SiteRuleSnapshotEntry> = {};
+      if (obj.siteRules && typeof obj.siteRules === 'object' && !Array.isArray(obj.siteRules)) {
+        for (const [hostKey, val] of Object.entries(obj.siteRules as Record<string, unknown>)) {
+          if (!val || typeof val !== 'object') continue;
+          const v = val as Record<string, unknown>;
+          const host = String(v.host || hostKey || '').trim().replace(/^www\./i, '').toLowerCase();
+          const template = String(v.template || '').trim();
+          const regex = v.regex ? String(v.regex) : undefined;
+          if (!host || !template) continue;
+          parsedSiteRules[host] = {
+            host,
+            template,
+            ...(regex ? { regex } : {}),
+            updatedAt: Number(v.updatedAt) || 0,
+          };
+        }
+      }
+      const parsedHistory = Array.isArray(obj.searchHistory)
+        ? obj.searchHistory.map((h) => String(h || '').trim()).filter(Boolean).slice(0, 15)
+        : fallbackHistory;
+      return {
+        autoDomains: parsedDomains,
+        siteRules: parsedSiteRules,
+        searchHistory: parsedHistory,
+        updatedAt: Number(obj.updatedAt) || 0,
+      };
+    },
+    []
+  );
+
+  const persistRulesSnapshot = useCallback(
+    async (
+      nextAutoDomains: string[],
+      nextSiteRules: Record<string, SiteRuleSnapshotEntry>,
+      nextSearchHistory?: string[]
+    ) => {
+      const cur = latestStateRef.current;
+      const snapshot: RulesSnapshot = {
+        autoDomains: nextAutoDomains,
+        siteRules: nextSiteRules,
+        searchHistory: nextSearchHistory ?? cur.searchHistory,
+        updatedAt: Date.now(),
+      };
+      setAutoDomains(nextAutoDomains);
+      setSiteRules(nextSiteRules);
+      cloudRulesRef.current = snapshot as unknown as Record<string, unknown>;
+      latestStateRef.current = {
+        ...latestStateRef.current,
+        autoDomains: nextAutoDomains,
+        siteRules: nextSiteRules,
+      };
+      await AsyncStorage.setItem(STORAGE_KEYS.CLOUD_RULES, JSON.stringify(snapshot));
+
+      const dest = latestStateRef.current.cloudConfig?.destination || 'supabase';
+      if (dest === 'supabase' && latestStateRef.current.session) {
+        pushRulesMetadata(snapshot).catch(() => {});
+      } else if (dest !== 'supabase' && latestStateRef.current.cloudConnected) {
+        scheduleCloudAutoSync(
+          () => buildLocalCloudData(),
+          (err, res) => {
+            if (!err && res?.synced) setLastSyncedAt(Date.now());
+          },
+          2000
+        );
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   const activeCloudDestination: CloudDestination = cloudConfig?.destination || 'supabase';
   const isSupabaseDestination = activeCloudDestination === 'supabase';
@@ -750,13 +862,21 @@ export default function App() {
       if (merged.rules !== undefined) {
         cloudRulesRef.current = merged.rules;
         if (merged.rules) {
-          await AsyncStorage.setItem(STORAGE_KEYS.CLOUD_RULES, JSON.stringify(merged.rules));
+          const parsedRules = parseRulesSnapshot(merged.rules, latestStateRef.current.searchHistory);
+          setAutoDomains(parsedRules.autoDomains);
+          setSiteRules(parsedRules.siteRules);
+          if (Array.isArray(parsedRules.searchHistory) && parsedRules.searchHistory.length > 0) {
+            await persistSearchHistory(parsedRules.searchHistory);
+          }
+          await AsyncStorage.setItem(STORAGE_KEYS.CLOUD_RULES, JSON.stringify(parsedRules));
         } else {
+          setAutoDomains([]);
+          setSiteRules({});
           await AsyncStorage.removeItem(STORAGE_KEYS.CLOUD_RULES);
         }
       }
     },
-    [persistEngines, persistNotifications, persistReadings]
+    [parseRulesSnapshot, persistEngines, persistNotifications, persistReadings, persistSearchHistory]
   );
 
   const triggerFileCloudAutoSync = useCallback(() => {
@@ -843,10 +963,25 @@ export default function App() {
           return;
         }
 
-        const [rRes, nRes, eRes] = await Promise.all([
+        const curRulesSnap = parseRulesSnapshot(
+          cloudRulesRef.current || {
+            autoDomains: latestStateRef.current.autoDomains,
+            siteRules: latestStateRef.current.siteRules,
+            searchHistory: latestStateRef.current.searchHistory,
+            updatedAt: 0,
+          },
+          latestStateRef.current.searchHistory
+        );
+
+        const [rRes, nRes, eRes, rulesRes] = await Promise.all([
           syncReadings(localReadings as unknown as SupabaseReadingItem[]),
           syncNotifications(localNotifs as unknown as SupabaseNotificationItem[]),
           syncSearchEngines(localEngines as unknown as SupabaseSearchEngineItem[]),
+          syncRulesMetadata(curRulesSnap).catch(() => ({
+            synced: false,
+            rules: curRulesSnap,
+            source: undefined as 'remote' | 'local' | 'equal' | undefined,
+          })),
         ]);
 
         if (rRes.synced) {
@@ -867,8 +1002,22 @@ export default function App() {
           );
           await persistEngines(normalizedEngines);
         }
+        if (rulesRes.synced && rulesRes.rules) {
+          const parsedRules = parseRulesSnapshot(rulesRes.rules, latestStateRef.current.searchHistory);
+          cloudRulesRef.current = parsedRules as unknown as Record<string, unknown>;
+          setAutoDomains(parsedRules.autoDomains);
+          setSiteRules(parsedRules.siteRules);
+          if (
+            rulesRes.source === 'remote' &&
+            Array.isArray(parsedRules.searchHistory) &&
+            parsedRules.searchHistory.length > 0
+          ) {
+            await persistSearchHistory(parsedRules.searchHistory);
+          }
+          await AsyncStorage.setItem(STORAGE_KEYS.CLOUD_RULES, JSON.stringify(parsedRules));
+        }
 
-        if (rRes.synced || nRes.synced || eRes.synced) {
+        if (rRes.synced || nRes.synced || eRes.synced || rulesRes.synced) {
           setLastSyncedAt(Date.now());
           if (!silent) showToast('Sincronizado com a nuvem!', 'success');
         }
@@ -890,6 +1039,8 @@ export default function App() {
       persistEngines,
       persistNotifications,
       persistReadings,
+      persistSearchHistory,
+      parseRulesSnapshot,
       showToast,
     ]
   );
@@ -1063,6 +1214,18 @@ export default function App() {
         setSearchEngines(parsedEngines.length > 0 ? parsedEngines : DEFAULT_SEARCH_ENGINES);
         setSearchHistory(Array.isArray(parsedHistory) ? parsedHistory : []);
 
+        if (parsedReadings.length > 0) {
+          void maybeDailyBackup(parsedReadings).then(() =>
+            getAutoBackups().then((bkps) => {
+              if (mounted) setAutoBackups(bkps);
+            })
+          );
+        } else {
+          void getAutoBackups().then((bkps) => {
+            if (mounted) setAutoBackups(bkps);
+          });
+        }
+
         if (rawPalette && rawPalette in PALETTES) {
           setPaletteKey(rawPalette as PaletteKey);
         }
@@ -1075,9 +1238,17 @@ export default function App() {
         if (rawAppUpdatedAt && Number(rawAppUpdatedAt) > 0) {
           appearanceUpdatedAtRef.current = Number(rawAppUpdatedAt);
         }
+        let loadedAutoDomains: string[] = [];
+        let loadedSiteRules: Record<string, SiteRuleSnapshotEntry> = {};
         if (rawCloudRules) {
           try {
-            cloudRulesRef.current = JSON.parse(rawCloudRules) as Record<string, unknown>;
+            const rawParsed = JSON.parse(rawCloudRules) as Record<string, unknown>;
+            const snap = parseRulesSnapshot(rawParsed, Array.isArray(parsedHistory) ? parsedHistory : []);
+            cloudRulesRef.current = snap as unknown as Record<string, unknown>;
+            loadedAutoDomains = snap.autoDomains;
+            loadedSiteRules = snap.siteRules;
+            setAutoDomains(loadedAutoDomains);
+            setSiteRules(loadedSiteRules);
           } catch {
             cloudRulesRef.current = null;
           }
@@ -1118,6 +1289,9 @@ export default function App() {
           readings: parsedReadings,
           notifications: parsedNotifs,
           searchEngines: parsedEngines.length > 0 ? parsedEngines : DEFAULT_SEARCH_ENGINES,
+          searchHistory: Array.isArray(parsedHistory) ? parsedHistory : [],
+          autoDomains: loadedAutoDomains,
+          siteRules: loadedSiteRules,
           cloudConfig: storedCloudCfg,
           cloudConnected: initialCloudConnected,
           cloudPin: storedCloudPin,
@@ -1390,7 +1564,13 @@ export default function App() {
 
       if (editingReading) {
         const chapterChanged = String(data.chapter) !== String(editingReading.chapter);
-        const nextUrl = ensureChapterUrl(data.url, data.chapter, null, getFallbackChapterUrl(editingReading));
+        const nextUrl = ensureChapterUrl(
+          data.url,
+          data.chapter,
+          null,
+          getFallbackChapterUrl(editingReading),
+          siteRules as Record<string, SiteRuleInput>
+        );
         const nextHistory = chapterChanged
           ? recordHistory(editingReading.history, data.chapter, nextUrl)
           : editingReading.history;
@@ -1413,6 +1593,7 @@ export default function App() {
           ...editingReading,
           ...data,
           altTitles: normalizeAltTitles(data.altTitles),
+          relations: normalizeRelations(data.relations),
           siteStatus: nextSiteStatus,
           releaseDay: nextReleaseDay,
           history: nextHistory,
@@ -1422,11 +1603,18 @@ export default function App() {
         };
         nextReadings = readings.map((r) => (r.id === editingReading.id ? savedItem : r));
       } else {
-        const nextUrl = ensureChapterUrl(data.url, data.chapter);
+        const nextUrl = ensureChapterUrl(
+          data.url,
+          data.chapter,
+          null,
+          '',
+          siteRules as Record<string, SiteRuleInput>
+        );
         savedItem = normalizeReading({
           id: generateId('rd'),
           ...data,
           altTitles: normalizeAltTitles(data.altTitles),
+          relations: normalizeRelations(data.relations),
           isFavorite: false,
           history: data.chapter && data.chapter !== '0' ? recordHistory([], data.chapter, nextUrl) : [],
           altUrls: [],
@@ -1437,6 +1625,21 @@ export default function App() {
       }
 
       await persistReadings(nextReadings);
+
+      if (data.url && data.chapter && data.chapter !== '0') {
+        const learned = learnSiteRuleFromUrl(data.url, data.chapter);
+        if (learned) {
+          const existingRule = siteRules[learned.host];
+          if (!existingRule || existingRule.template !== learned.template) {
+            const nextSiteRules: Record<string, SiteRuleSnapshotEntry> = {
+              ...siteRules,
+              [learned.host]: learned,
+            };
+            void persistRulesSnapshot(autoDomains, nextSiteRules);
+          }
+        }
+      }
+
       if (editingReading) {
         const oldCoverNorm = normalizeCoverUrl(editingReading.coverUrl);
         const newCoverNorm = normalizeCoverUrl(data.coverUrl);
@@ -1463,7 +1666,18 @@ export default function App() {
         triggerFileCloudAutoSync();
       }
     },
-    [editingReading, isSupabaseDestination, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]
+    [
+      autoDomains,
+      editingReading,
+      isSupabaseDestination,
+      persistReadings,
+      persistRulesSnapshot,
+      readings,
+      session,
+      showToast,
+      siteRules,
+      triggerFileCloudAutoSync,
+    ]
   );
 
   const handleOpenHistory = useCallback((rd: Reading) => {
@@ -1567,7 +1781,15 @@ export default function App() {
   const handlePlusOne = useCallback(
     async (item: Reading) => {
       const nextChap = incrementChapterString(item.chapter);
-      const nextUrl = item.url ? ensureChapterUrl(item.url, nextChap, null, getFallbackChapterUrl(item)) : '';
+      const nextUrl = item.url
+        ? ensureChapterUrl(
+            item.url,
+            nextChap,
+            null,
+            getFallbackChapterUrl(item),
+            siteRules as Record<string, SiteRuleInput>
+          )
+        : '';
       const nextHistory = recordHistory(item.history, nextChap, nextUrl);
 
       const latestNum = parseChapterNum(item.latestChapter);
@@ -1603,7 +1825,7 @@ export default function App() {
         triggerFileCloudAutoSync();
       }
     },
-    [isSupabaseDestination, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]
+    [isSupabaseDestination, persistReadings, readings, session, showToast, siteRules, triggerFileCloudAutoSync]
   );
 
   const handleToggleFavorite = useCallback(
@@ -1760,18 +1982,30 @@ export default function App() {
   }, [addSystemNotification, isSupabaseDestination, notifications, persistNotifications, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]);
 
   // Notifications handlers
-  const handleMarkAllRead = useCallback(async () => {
-    const now = Date.now();
-    const next = notifications.map((n) => (n.isRead ? n : { ...n, isRead: true, updatedAt: now }));
-    await persistNotifications(next);
-    if (isSupabaseDestination && session) {
-      for (const n of next) {
-        upsertNotification(n as unknown as SupabaseNotificationItem).catch(() => {});
+  const handleMarkSelectedNotifsRead = useCallback(
+    async (ids: string[]) => {
+      const now = Date.now();
+      const applyAll = !ids || ids.length === 0;
+      const idSet = new Set(ids);
+      const changed: AppNotification[] = [];
+      const next = notifications.map((n) => {
+        if (!applyAll && !idSet.has(n.id)) return n;
+        if (n.isRead) return n;
+        const up = { ...n, isRead: true, updatedAt: now };
+        changed.push(up);
+        return up;
+      });
+      await persistNotifications(next);
+      if (isSupabaseDestination && session) {
+        for (const n of changed) {
+          upsertNotification(n as unknown as SupabaseNotificationItem).catch(() => {});
+        }
+      } else if (changed.length > 0) {
+        triggerFileCloudAutoSync();
       }
-    } else {
-      triggerFileCloudAutoSync();
-    }
-  }, [isSupabaseDestination, notifications, persistNotifications, session, triggerFileCloudAutoSync]);
+    },
+    [isSupabaseDestination, notifications, persistNotifications, session, triggerFileCloudAutoSync]
+  );
 
   const handleToggleNotifRead = useCallback(
     async (id: string) => {
@@ -1816,29 +2050,238 @@ export default function App() {
     [isSupabaseDestination, notifications, persistNotifications, triggerFileCloudAutoSync]
   );
 
-  const handleClearAllNotifs = useCallback(async () => {
-    const now = Date.now();
-    const oldNotifs = notifications.filter((n) => Boolean(n.id));
-    await persistNotifications([]);
-    if (isSupabaseDestination) {
-      if (session) {
-        for (const n of oldNotifs) {
-          deleteNotification(n.id).catch(() => {});
+  const handleDeleteSelectedNotifs = useCallback(
+    async (ids: string[]) => {
+      const now = Date.now();
+      const applyAll = !ids || ids.length === 0;
+      const idSet = new Set(ids);
+      const removed = notifications.filter((n) => (applyAll ? Boolean(n.id) : idSet.has(n.id)));
+      const remaining = applyAll ? [] : notifications.filter((n) => !idSet.has(n.id));
+      await persistNotifications(remaining);
+      if (isSupabaseDestination) {
+        if (session) {
+          for (const n of removed) {
+            deleteNotification(n.id).catch(() => {});
+          }
+        }
+      } else if (removed.length > 0) {
+        const remIds = new Set(removed.map((n) => n.id));
+        notifTombstonesRef.current = [
+          ...removed.map((n) => ({ ...n, deletedAt: now, updatedAt: now })),
+          ...notifTombstonesRef.current.filter((t) => !remIds.has(t.id)),
+        ].slice(0, 300);
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES,
+          JSON.stringify(notifTombstonesRef.current)
+        );
+        triggerFileCloudAutoSync();
+      }
+    },
+    [isSupabaseDestination, notifications, persistNotifications, session, triggerFileCloudAutoSync]
+  );
+
+  // Settings Parity Handlers (Domains, Rules, MAL/AniList Import, Backups, Duplicate Merge)
+  const handleAddAutoDomain = useCallback(
+    async (rawDomain: string) => {
+      let clean = String(rawDomain || '').trim();
+      if (!clean) return;
+      if (/^https?:\/\//i.test(clean)) {
+        clean = extractHost(clean);
+      } else {
+        clean = clean.replace(/^www\./i, '').split('/')[0].toLowerCase();
+      }
+      if (!clean || autoDomains.includes(clean)) return;
+      await persistRulesSnapshot([...autoDomains, clean], siteRules);
+      showToast(`Domínio "${clean}" adicionado.`, 'success');
+    },
+    [autoDomains, persistRulesSnapshot, showToast, siteRules]
+  );
+
+  const handleRemoveAutoDomain = useCallback(
+    async (domain: string) => {
+      await persistRulesSnapshot(
+        autoDomains.filter((d) => d !== domain),
+        siteRules
+      );
+      showToast(`Domínio "${domain}" removido.`, 'info');
+    },
+    [autoDomains, persistRulesSnapshot, showToast, siteRules]
+  );
+
+  const handleRemoveSiteRule = useCallback(
+    async (host: string) => {
+      const next = { ...siteRules };
+      delete next[host];
+      await persistRulesSnapshot(autoDomains, next);
+      showToast(`Regra de "${host}" removida.`, 'info');
+    },
+    [autoDomains, persistRulesSnapshot, showToast, siteRules]
+  );
+
+  const refreshBackupsList = useCallback(async () => {
+    const list = await getAutoBackups();
+    setAutoBackups(list);
+  }, []);
+
+  const importReadingsList = useCallback(
+    async (incomingList: Array<Partial<Reading>>, label: string): Promise<string> => {
+      if (readings.length > 0) {
+        const updatedBkps = await saveAutoBackup(readings, `Pré-importação (${label})`);
+        setAutoBackups(updatedBkps);
+      }
+
+      const working = [...readings];
+      const changedItems: Reading[] = [];
+      let added = 0;
+      let merged = 0;
+
+      for (const inc of incomingList) {
+        const incTitle = String(inc.title || '').trim();
+        if (!incTitle) continue;
+        const incNorm = normForDup(incTitle);
+        const existingIdx = working.findIndex((r) => {
+          if (normForDup(r.title) === incNorm) return true;
+          return (r.altTitles || []).some((a) => normForDup(a.title) === incNorm);
+        });
+
+        if (existingIdx >= 0) {
+          const mergedRaw = mergeImportedReading(working[existingIdx], inc);
+          if (mergedRaw) {
+            const normalizedMerged = normalizeReading(
+              mergedRaw as Partial<Reading> & { id: string; title: string; url: string }
+            );
+            working[existingIdx] = normalizedMerged;
+            changedItems.push(normalizedMerged);
+            merged++;
+          }
+        } else {
+          const created = normalizeReading({
+            id: generateId('rd'),
+            title: incTitle,
+            url: inc.url || '',
+            ...inc,
+          });
+          working.unshift(created);
+          changedItems.push(created);
+          added++;
         }
       }
-    } else if (oldNotifs.length > 0) {
-      const idSet = new Set(oldNotifs.map((n) => n.id));
-      notifTombstonesRef.current = [
-        ...oldNotifs.map((n) => ({ ...n, deletedAt: now, updatedAt: now })),
-        ...notifTombstonesRef.current.filter((t) => !idSet.has(t.id)),
-      ].slice(0, 300);
-      await AsyncStorage.setItem(
-        STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES,
-        JSON.stringify(notifTombstonesRef.current)
-      );
-      triggerFileCloudAutoSync();
+
+      await persistReadings(working);
+      if (changedItems.length > 0) {
+        if (isSupabaseDestination && session) {
+          upsertBatch(changedItems as unknown as SupabaseReadingItem[]).catch(() => {});
+        } else {
+          triggerFileCloudAutoSync();
+        }
+      }
+
+      const summary = `${added} adicionada(s), ${merged} mesclada(s) (${label}).`;
+      showToast(summary, 'success');
+      return summary;
+    },
+    [isSupabaseDestination, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]
+  );
+
+  const handleImportMalXml = useCallback(
+    async (xmlText: string): Promise<string> => {
+      const parsed = parseMalXml(xmlText);
+      if (parsed.length === 0) {
+        throw new Error('Nenhuma obra encontrada no XML do MyAnimeList.');
+      }
+      return importReadingsList(parsed as Array<Partial<Reading>>, 'MAL');
+    },
+    [importReadingsList]
+  );
+
+  const handleImportAniList = useCallback(
+    async (username: string): Promise<string> => {
+      const list = await fetchAniListMangaList(username);
+      if (list.length === 0) {
+        throw new Error('Nenhuma obra encontrada na lista do AniList.');
+      }
+      return importReadingsList(list as Array<Partial<Reading>>, 'AniList');
+    },
+    [importReadingsList]
+  );
+
+  const handleCreateBackup = useCallback(async () => {
+    if (readings.length === 0) {
+      showToast('Nenhuma obra para fazer backup.', 'info');
+      return;
     }
-  }, [isSupabaseDestination, notifications, persistNotifications, session, triggerFileCloudAutoSync]);
+    const updated = await saveAutoBackup(readings, 'Manual');
+    setAutoBackups(updated);
+    showToast(`Backup criado (${readings.length} obra(s))!`, 'success');
+  }, [readings, showToast]);
+
+  const handleRestoreBackup = useCallback(
+    async (backup: AutoBackupEntry) => {
+      if (!Array.isArray(backup?.readings)) return;
+      const now = Date.now();
+      const restored = backup.readings.map((r) =>
+        normalizeReading({
+          ...(r as Partial<Reading>),
+          id: r.id || generateId('rd'),
+          title: r.title || 'Sem título',
+          url: r.url || '',
+          updatedAt: now,
+        })
+      );
+      await persistReadings(restored);
+      if (isSupabaseDestination && session) {
+        upsertBatch(restored as unknown as SupabaseReadingItem[]).catch(() => {});
+      } else {
+        triggerFileCloudAutoSync();
+      }
+      showToast(`Backup restaurado (${restored.length} obra(s))!`, 'success');
+    },
+    [isSupabaseDestination, persistReadings, session, showToast, triggerFileCloudAutoSync]
+  );
+
+  const handleFindDuplicates = useCallback((): Reading[][] => {
+    return findDuplicateGroups(readings);
+  }, [readings]);
+
+  const handleMergeDuplicateGroup = useCallback(
+    async (group: Reading[]) => {
+      if (!Array.isArray(group) || group.length < 2) return;
+      const now = Date.now();
+      const { mergedItem, removedIds } = mergeDuplicateGroup(group);
+      const normalizedMerged = normalizeReading(
+        mergedItem as Partial<Reading> & { id: string; title: string; url: string }
+      );
+      const removedSet = new Set(removedIds);
+      const removedObjects = readings.filter((r) => removedSet.has(r.id));
+      const nextReadings = readings
+        .filter((r) => !removedSet.has(r.id))
+        .map((r) => (r.id === normalizedMerged.id ? normalizedMerged : r));
+
+      await persistReadings(nextReadings);
+      showToast(`Mesclado em "${normalizedMerged.title}"!`, 'success');
+
+      if (isSupabaseDestination) {
+        if (session) {
+          upsertReading(normalizedMerged as unknown as SupabaseReadingItem).catch(() => {});
+        }
+        for (const id of removedIds) {
+          deleteReading(id).catch(() => {});
+        }
+      } else {
+        const newTombs = removedObjects.map((it) => ({ ...it, deletedAt: now, updatedAt: now }));
+        readingTombstonesRef.current = [
+          ...newTombs,
+          ...readingTombstonesRef.current.filter((t) => !removedSet.has(t.id)),
+        ].slice(0, 500);
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.CLOUD_READING_TOMBSTONES,
+          JSON.stringify(readingTombstonesRef.current)
+        );
+        triggerFileCloudAutoSync();
+      }
+    },
+    [isSupabaseDestination, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]
+  );
 
   // Filter & Sort logic
   const availableTags = useMemo(() => {
@@ -3309,6 +3752,7 @@ export default function App() {
                     onFilterBy={handleFilterBy}
                     onJumpToRelated={handleJumpToRelated}
                     onRecoverCover={handleOpenCoverRecovery}
+                    siteRules={siteRules as Record<string, SiteRuleInput>}
                   />
                 )}
                 ListEmptyComponent={
@@ -3752,8 +4196,8 @@ export default function App() {
         visible={notificationsVisible}
         onClose={() => setNotificationsVisible(false)}
         notifications={notifications}
-        onMarkAllRead={handleMarkAllRead}
-        onClearAll={handleClearAllNotifs}
+        onMarkSelectedRead={handleMarkSelectedNotifsRead}
+        onDeleteSelected={handleDeleteSelectedNotifs}
         onToggleRead={handleToggleNotifRead}
         onDelete={handleDeleteNotif}
         onOpenUrl={openUrl}
@@ -3816,6 +4260,19 @@ export default function App() {
         onDisconnectCloud={handleDisconnectCloud}
         onToggleCloudEncrypt={handleToggleCloudEncrypt}
         onSaveCloudPin={handleSaveCloudPin}
+        autoDomains={autoDomains}
+        onAddAutoDomain={handleAddAutoDomain}
+        onRemoveAutoDomain={handleRemoveAutoDomain}
+        siteRules={siteRules}
+        onRemoveSiteRule={handleRemoveSiteRule}
+        onImportMalXml={handleImportMalXml}
+        onImportAniList={handleImportAniList}
+        autoBackups={autoBackups}
+        onCreateBackup={handleCreateBackup}
+        onRestoreBackup={handleRestoreBackup}
+        onRefreshBackups={refreshBackupsList}
+        onFindDuplicates={handleFindDuplicates}
+        onMergeDuplicateGroup={handleMergeDuplicateGroup}
       />
 
       <CloudLoginModal

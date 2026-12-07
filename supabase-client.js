@@ -288,6 +288,62 @@
     return normalizeAltTitlesSafe(combined);
   };
 
+  const normalizeRelationsSafe = (raw) => {
+    if (globalThis.ReadingExtras?.normalizeRelations) {
+      return globalThis.ReadingExtras.normalizeRelations(raw);
+    }
+    if (!Array.isArray(raw)) return [];
+    const map = new Map();
+    for (const entry of raw) {
+      if (!entry || typeof entry !== 'object') continue;
+      const relationType = String(entry.relation_type || entry.relationType || '')
+        .trim()
+        .toLowerCase();
+      if (relationType !== 'sequel' && relationType !== 'prequel') continue;
+      const title = String(entry.title || '').replace(/\s+/g, ' ').trim();
+      if (!title) continue;
+      const normTitle =
+        title
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+          .replace(/\s+/g, ' ')
+          .trim() || title.toLowerCase();
+      const key = `${relationType}|${normTitle}`;
+      const source = entry.source ? String(entry.source).trim().toLowerCase() : '';
+      const externalId =
+        entry.external_id !== undefined && entry.external_id !== null
+          ? String(entry.external_id).trim()
+          : '';
+      const url = entry.url ? String(entry.url).trim() : '';
+      const existing = map.get(key);
+      if (!existing) {
+        const normalized = { relation_type: relationType, title };
+        if (source) normalized.source = source;
+        if (externalId) normalized.external_id = externalId;
+        if (url) normalized.url = url;
+        map.set(key, normalized);
+      } else {
+        if (!existing.url && url) existing.url = url;
+        if (!existing.external_id && externalId) existing.external_id = externalId;
+        if (!existing.source && source) existing.source = source;
+      }
+    }
+    return Array.from(map.values());
+  };
+
+  const mergeRelationsSafe = (...lists) => {
+    if (globalThis.ReadingExtras?.mergeRelations) {
+      return globalThis.ReadingExtras.mergeRelations(...lists);
+    }
+    const combined = [];
+    for (const list of lists) {
+      if (Array.isArray(list)) combined.push(...list);
+    }
+    return normalizeRelationsSafe(combined);
+  };
+
   // Row mappers
   const toDbRow = (item, userId) => ({
     id: item.id,
@@ -309,6 +365,7 @@
     release_day: item.releaseDay !== undefined && item.releaseDay !== null ? String(item.releaseDay) : '',
     alt_urls: Array.isArray(item.altUrls) ? item.altUrls : [],
     alt_titles: normalizeAltTitlesSafe(item.altTitles),
+    relations: normalizeRelationsSafe(item.relations),
     is_favorite: Boolean(item.isFavorite),
     history: Array.isArray(item.history) ? item.history.slice(0, 500) : [],
     related_ids: Array.isArray(item.relatedIds) ? item.relatedIds : [],
@@ -338,6 +395,7 @@
     releaseDay: row.release_day !== undefined && row.release_day !== null ? String(row.release_day) : '',
     altUrls: Array.isArray(row.alt_urls) ? row.alt_urls : [],
     altTitles: normalizeAltTitlesSafe(row.alt_titles),
+    relations: normalizeRelationsSafe(row.relations),
     isFavorite: Boolean(row.is_favorite),
     history: Array.isArray(row.history) ? row.history : [],
     relatedIds: Array.isArray(row.related_ids) ? row.related_ids : [],
@@ -476,6 +534,7 @@
       siteStatus: winnerItem.siteStatus || otherItem.siteStatus || '',
       siteRating: Number(winnerItem.siteRating) || Number(otherItem.siteRating) || 0,
       altTitles: mergeAltTitlesSafe(winnerItem.altTitles, otherItem.altTitles),
+      relations: mergeRelationsSafe(winnerItem.relations, otherItem.relations),
       latestChapter,
       latestChapterUrl
     };

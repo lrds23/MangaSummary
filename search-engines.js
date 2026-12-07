@@ -64,7 +64,20 @@
     if (t.includes('%s') && !t.includes(PLACEHOLDER)) {
       t = t.replace(/%s/g, PLACEHOLDER);
     }
+    if (/\{[^}]+\}/.test(t) && !t.includes(PLACEHOLDER)) {
+      t = t.replace(/\{[^}]+\}/g, PLACEHOLDER);
+    }
     return t;
+  };
+
+  const canonicalizeTemplate = (tmpl) => {
+    try {
+      const u = new URL(tmpl);
+      const path = u.pathname.replace(/\/+$/, '');
+      return `${u.origin.toLowerCase()}${path}${u.search}${u.hash}`;
+    } catch {
+      return String(tmpl || '').trim().replace(/\/+$/, '');
+    }
   };
 
   // Detect a search URL pattern from an actual browser search URL
@@ -190,6 +203,34 @@
     });
   };
 
+  const registerDiscoveredTemplate = async ({ url, name, template } = {}) => {
+    const normTemplate = normalizeTemplate(template);
+    if (!normTemplate || !/^https?:\/\//i.test(normTemplate) || !normTemplate.includes(PLACEHOLDER)) {
+      return { engine: null, created: false };
+    }
+    const cleanHost = getHostname(normTemplate || url);
+    if (!cleanHost) return { engine: null, created: false };
+
+    const canonTarget = canonicalizeTemplate(normTemplate);
+    const engines = await getEngines();
+    const existing = engines.find(
+      (e) =>
+        (e.host && e.host === cleanHost) ||
+        (e.template && canonicalizeTemplate(normalizeTemplate(e.template)) === canonTarget)
+    );
+    if (existing) {
+      return { engine: existing, created: false };
+    }
+
+    const record = await upsertEngine({
+      host: cleanHost,
+      name: (name || '').trim() || formatHostLabel(cleanHost),
+      template: normTemplate,
+      enabled: true
+    });
+    return { engine: record, created: true };
+  };
+
   const buildSearchUrl = (template, term) => {
     const cleanTerm = (term || '').trim();
     const encoded = encodeURIComponent(cleanTerm);
@@ -212,6 +253,7 @@
     detectSearchTemplateFromUrl,
     captureFromUrl,
     registerFromReadingUrl,
+    registerDiscoveredTemplate,
     buildSearchUrl
   };
 })();

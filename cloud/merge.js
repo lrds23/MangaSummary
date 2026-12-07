@@ -40,6 +40,56 @@
     return normalizeAltTitles(combined);
   };
 
+  const normRelationTitle = (str) =>
+    String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  const normalizeRelations = (raw) => {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Map();
+    for (const entry of raw) {
+      if (!entry || typeof entry !== 'object') continue;
+      const rawType = String(entry.relation_type || entry.relationType || entry.type || '')
+        .trim()
+        .toLowerCase();
+      if (rawType !== 'sequel' && rawType !== 'prequel') continue;
+      const title = String(entry.title || '').trim();
+      if (!title) continue;
+      const key = `${rawType}|${normRelationTitle(title) || title.toLowerCase()}`;
+      const source = entry.source ? String(entry.source).trim().toLowerCase() : '';
+      const externalId =
+        entry.external_id !== undefined && entry.external_id !== null && String(entry.external_id).trim()
+          ? String(entry.external_id).trim()
+          : '';
+      const url = entry.url ? String(entry.url).trim() : '';
+      const existing = seen.get(key);
+      if (!existing) {
+        const clean = { relation_type: rawType, title };
+        if (source) clean.source = source;
+        if (externalId) clean.external_id = externalId;
+        if (url) clean.url = url;
+        seen.set(key, clean);
+      } else {
+        if (!existing.url && url) existing.url = url;
+        if (!existing.external_id && externalId) existing.external_id = externalId;
+        if (!existing.source && source) existing.source = source;
+      }
+    }
+    return Array.from(seen.values());
+  };
+
+  const mergeRelations = (...lists) => {
+    const combined = [];
+    for (const list of lists) {
+      if (Array.isArray(list)) combined.push(...list);
+    }
+    return normalizeRelations(combined);
+  };
+
   const effectiveTimestamp = (item) => {
     if (!item || typeof item !== 'object') return 0;
     const u = Number(item.updatedAt) || 0;
@@ -79,7 +129,8 @@
       siteRating: Number(winnerItem.siteRating) || Number(otherItem.siteRating) || 0,
       latestChapter,
       latestChapterUrl,
-      altTitles: mergeAltTitles(winnerItem.altTitles, otherItem.altTitles)
+      altTitles: mergeAltTitles(winnerItem.altTitles, otherItem.altTitles),
+      relations: mergeRelations(winnerItem.relations, otherItem.relations)
     };
   };
 
@@ -234,6 +285,8 @@
     parseChapterNum,
     normalizeAltTitles,
     mergeAltTitles,
+    normalizeRelations,
+    mergeRelations,
     mergeReadingFields,
     mergeByIdList,
     mergeSingleObject,

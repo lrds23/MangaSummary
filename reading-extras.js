@@ -45,6 +45,58 @@
     return Array.from(map.values());
   };
 
+  const normalizeRelationTitle = (title) =>
+    String(title || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const normalizeRelations = (raw) => {
+    if (!Array.isArray(raw)) return [];
+    const map = new Map();
+    for (const entry of raw) {
+      if (!entry || typeof entry !== 'object') continue;
+      const relationType = String(entry.relation_type || entry.relationType || '')
+        .trim()
+        .toLowerCase();
+      if (relationType !== 'sequel' && relationType !== 'prequel') continue;
+      const title = String(entry.title || '').replace(/\s+/g, ' ').trim();
+      if (!title) continue;
+      const normTitle = normalizeRelationTitle(title) || title.toLowerCase();
+      const key = `${relationType}|${normTitle}`;
+      const source = entry.source ? String(entry.source).trim().toLowerCase() : '';
+      const externalId =
+        entry.external_id !== undefined && entry.external_id !== null
+          ? String(entry.external_id).trim()
+          : '';
+      const url = entry.url ? String(entry.url).trim() : '';
+      const existing = map.get(key);
+      if (!existing) {
+        const normalized = { relation_type: relationType, title };
+        if (source) normalized.source = source;
+        if (externalId) normalized.external_id = externalId;
+        if (url) normalized.url = url;
+        map.set(key, normalized);
+      } else {
+        if (!existing.url && url) existing.url = url;
+        if (!existing.external_id && externalId) existing.external_id = externalId;
+        if (!existing.source && source) existing.source = source;
+      }
+    }
+    return Array.from(map.values());
+  };
+
+  const mergeRelations = (...lists) => {
+    const combined = [];
+    for (const list of lists) {
+      if (Array.isArray(list)) combined.push(...list);
+    }
+    return normalizeRelations(combined);
+  };
+
   const mergeAltTitles = (...lists) => {
     const combined = [];
     for (const list of lists) {
@@ -405,10 +457,39 @@
     if (/\b(?:stalled|parado|parada|pausado|pausada)\b/.test(norm)) {
       return 'Parada';
     }
+    if (/\b(?:axed)\b/.test(norm)) {
+      return 'Axed';
+    }
     if (/\b(?:cancell?ed|cancelado|cancelada)\b/.test(norm)) {
       return 'Cancelada';
     }
     return clean.length <= 32 ? clean : '';
+  };
+
+  const getWorkStatusCategory = (siteStatus) => {
+    const norm = String(siteStatus || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!norm) return '';
+    if (/\b(?:hiatus|hiato|on hiatus|em hiato|parada|stalled|pausado|pausada)\b/.test(norm)) {
+      return 'hiatus';
+    }
+    if (/\b(?:ongoing|on[- ]?going|releasing|publishing|em andamento|em lancamento|publicando|ativo)\b/.test(norm)) {
+      return 'ongoing';
+    }
+    if (/\b(?:completed?|complete|completa|completo|finished|finalizado|finalizada|concluido|concluida)\b/.test(norm)) {
+      return 'completed';
+    }
+    if (/\b(?:dropped|dropado|abandonado|abandonada)\b/.test(norm)) {
+      return 'dropped';
+    }
+    if (/\b(?:axed|cancell?ed|cancelado|cancelada)\b/.test(norm)) {
+      return 'axed';
+    }
+    return '';
   };
 
   const mergeImportedReading = (existing, incoming) => {
@@ -475,6 +556,7 @@
           ? [{ title: String(incoming.title).trim(), source: 'site' }]
           : []
       ),
+      relations: mergeRelations(existing.relations, incoming.relations),
       history,
       updatedAt: Date.now()
     };
@@ -503,6 +585,17 @@
                 }
               }
             }
+            relations {
+              edges {
+                relationType(version: 2)
+                node {
+                  id
+                  type
+                  siteUrl
+                  title { english romaji native }
+                }
+              }
+            }
           }
         }
       `;
@@ -521,6 +614,21 @@
         m.title?.native ? { title: m.title.native, source: 'anilist', lang: 'orig' } : null,
         ...(Array.isArray(m.synonyms) ? m.synonyms.map((s) => ({ title: s, source: 'anilist' })) : [])
       ];
+      const rawRelations = [];
+      for (const edge of Array.isArray(m.relations?.edges) ? m.relations.edges : []) {
+        const rt = edge?.relationType;
+        const node = edge?.node;
+        if ((rt !== 'SEQUEL' && rt !== 'PREQUEL') || (node?.type && node.type !== 'MANGA')) continue;
+        const relTitle = node?.title?.english || node?.title?.romaji || node?.title?.native || '';
+        if (!relTitle) continue;
+        rawRelations.push({
+          relation_type: rt === 'SEQUEL' ? 'sequel' : 'prequel',
+          title: relTitle,
+          source: 'anilist',
+          external_id: String(node?.id || ''),
+          url: node?.siteUrl || ''
+        });
+      }
       return {
         title: m.title?.english || m.title?.romaji || m.title?.native || cleanTitle,
         type: mapAniListType(m),
@@ -532,7 +640,8 @@
         siteRating: m.averageScore ? Number((m.averageScore / 10).toFixed(1)) : 0,
         latestChapter: m.chapters && Number.isFinite(Number(m.chapters)) && Number(m.chapters) > 0 ? String(m.chapters) : '',
         sourceUrl: m.siteUrl || '',
-        altTitles: normalizeAltTitles(rawAltTitles)
+        altTitles: normalizeAltTitles(rawAltTitles),
+        relations: normalizeRelations(rawRelations)
       };
     } catch {
       return null;
@@ -547,7 +656,7 @@
 
   const fetchMangaDexMetadata = async (cleanTitle) => {
     try {
-      const url = `https://api.mangadex.org/manga?title=${encodeURIComponent(cleanTitle)}&limit=3&includes[]=author&includes[]=artist&includes[]=cover_art`;
+      const url = `https://api.mangadex.org/manga?title=${encodeURIComponent(cleanTitle)}&limit=3&includes[]=author&includes[]=artist&includes[]=cover_art&includes[]=manga`;
       const res = await fetch(url, { headers: { Accept: 'application/json' } });
       if (!res.ok) return null;
       const json = await res.json();
@@ -599,6 +708,27 @@
         }
       }
 
+      const rawRelations = [];
+      for (const r of rels) {
+        if (r?.type === 'manga' && (r.related === 'sequel' || r.related === 'prequel')) {
+          const relTitleObj = r.attributes?.title || {};
+          const relTitle =
+            relTitleObj.en ||
+            relTitleObj['pt-br'] ||
+            relTitleObj['ja-ro'] ||
+            Object.values(relTitleObj)[0] ||
+            '';
+          if (!relTitle) continue;
+          rawRelations.push({
+            relation_type: r.related,
+            title: relTitle,
+            source: 'mangadex',
+            external_id: r.id || '',
+            url: r.id ? 'https://mangadex.org/title/' + r.id : ''
+          });
+        }
+      }
+
       return {
         title: resolvedTitle,
         type: mapMangaDexType(attrs.originalLanguage),
@@ -610,7 +740,8 @@
         siteRating: 0,
         latestChapter,
         sourceUrl: `https://mangadex.org/title/${best.id}`,
-        altTitles: normalizeAltTitles(rawAltTitles)
+        altTitles: normalizeAltTitles(rawAltTitles),
+        relations: normalizeRelations(rawRelations)
       };
     } catch {
       return null;
@@ -660,6 +791,39 @@
       const mappedType =
         rawType === 'manhwa' ? 'Manhwa' : rawType === 'manhua' ? 'Manhua' : rawType === 'novel' || rawType === 'light novel' ? 'Novel' : 'Mangá';
 
+      const rawRelations = [];
+      if (best?.mal_id) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        try {
+          const relRes = await fetch(`https://api.jikan.moe/v4/manga/${best.mal_id}/relations`, {
+            headers: { Accept: 'application/json' },
+            signal: controller.signal
+          });
+          if (relRes.ok) {
+            const relJson = await relRes.json();
+            for (const rel of relJson?.data || []) {
+              if (!/^(?:sequel|prequel)$/i.test(String(rel?.relation || '').trim())) continue;
+              const relType = String(rel.relation).trim().toLowerCase();
+              for (const e of Array.isArray(rel?.entry) ? rel.entry : []) {
+                if (!e?.name) continue;
+                rawRelations.push({
+                  relation_type: relType,
+                  title: e.name || '',
+                  source: 'jikan',
+                  external_id: e.mal_id ? String(e.mal_id) : '',
+                  url: e.url || ''
+                });
+              }
+            }
+          }
+        } catch {
+          // Ignore non-fatal relations fetch error
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
       return {
         title: best.title_english || best.title || cleanTitle,
         type: mappedType,
@@ -671,7 +835,8 @@
         siteRating: best.score && Number.isFinite(Number(best.score)) ? Number(Number(best.score).toFixed(1)) : 0,
         latestChapter: best.chapters && Number.isFinite(Number(best.chapters)) && Number(best.chapters) > 0 ? String(best.chapters) : '',
         sourceUrl: best.url || '',
-        altTitles: normalizeAltTitles(rawAltTitles)
+        altTitles: normalizeAltTitles(rawAltTitles),
+        relations: normalizeRelations(rawRelations)
       };
     } catch {
       return null;
@@ -680,12 +845,19 @@
 
   const fetchKitsuMetadata = async (cleanTitle) => {
     try {
-      const url = `https://kitsu.io/api/edge/manga?filter[text]=${encodeURIComponent(cleanTitle)}&page[limit]=3`;
+      const url = `https://kitsu.io/api/edge/manga?filter[text]=${encodeURIComponent(cleanTitle)}&page[limit]=3&include=mediaRelationships.destination`;
       const res = await fetch(url, { headers: { Accept: 'application/vnd.api+json' } });
       if (!res.ok) return null;
       const json = await res.json();
       const list = Array.isArray(json?.data) ? json.data : [];
       if (!list.length) return null;
+
+      const includedMap = new Map();
+      for (const inc of Array.isArray(json?.included) ? json.included : []) {
+        if (inc?.type && inc?.id) {
+          includedMap.set(`${inc.type}:${inc.id}`, inc);
+        }
+      }
 
       const targetNorm = normForDup(cleanTitle);
       const best =
@@ -710,6 +882,32 @@
           : [])
       ];
 
+      const rawRelations = [];
+      const mediaRelRefs = best?.relationships?.mediaRelationships?.data;
+      for (const relRef of Array.isArray(mediaRelRefs) ? mediaRelRefs : []) {
+        const relItem = includedMap.get(`${relRef?.type}:${relRef?.id}`);
+        const role = String(relItem?.attributes?.role || '').trim().toLowerCase();
+        if (role !== 'sequel' && role !== 'prequel') continue;
+        const destRef = relItem?.relationships?.destination?.data;
+        if (!destRef?.id || (destRef.type && destRef.type !== 'manga')) continue;
+        const dest = includedMap.get(`${destRef.type || 'manga'}:${destRef.id}`);
+        const destAttrs = dest?.attributes || {};
+        const relTitle =
+          destAttrs.canonicalTitle ||
+          destAttrs.titles?.en ||
+          destAttrs.titles?.en_jp ||
+          Object.values(destAttrs.titles || {})[0] ||
+          '';
+        if (!relTitle) continue;
+        rawRelations.push({
+          relation_type: role,
+          title: relTitle,
+          source: 'kitsu',
+          external_id: String(dest.id),
+          url: dest.id ? `https://kitsu.io/manga/${dest.id}` : ''
+        });
+      }
+
       const subtype = String(attrs.subtype || '').toLowerCase();
       const mappedType =
         subtype === 'manhwa' ? 'Manhwa' : subtype === 'manhua' ? 'Manhua' : subtype === 'novel' ? 'Novel' : 'Mangá';
@@ -729,7 +927,8 @@
         siteRating: attrs.averageRating && Number.isFinite(Number(attrs.averageRating)) ? Number((Number(attrs.averageRating) / 10).toFixed(1)) : 0,
         latestChapter: attrs.chapterCount && Number.isFinite(Number(attrs.chapterCount)) && Number(attrs.chapterCount) > 0 ? String(attrs.chapterCount) : '',
         sourceUrl: best.id ? `https://kitsu.io/manga/${best.id}` : '',
-        altTitles: normalizeAltTitles(rawAltTitles)
+        altTitles: normalizeAltTitles(rawAltTitles),
+        relations: normalizeRelations(rawRelations)
       };
     } catch {
       return null;
@@ -788,6 +987,21 @@
           ? 'Novel'
           : 'Mangá';
 
+      const rawRelations = [];
+      for (const r of Array.isArray(src.related_series) ? src.related_series : []) {
+        if (!r || typeof r !== 'object') continue;
+        if (!/^(?:sequel|prequel)$/i.test(String(r.relation_type || '').trim())) continue;
+        if (!r.related_series_name) continue;
+        const extId = r.related_series_id ? String(r.related_series_id) : '';
+        rawRelations.push({
+          relation_type: String(r.relation_type).trim().toLowerCase(),
+          title: r.related_series_name,
+          source: 'mangaupdates',
+          external_id: extId,
+          url: r.related_series_url || (extId ? `https://www.mangaupdates.com/series/${extId}` : '')
+        });
+      }
+
       return {
         title: src.title || cleanTitle,
         type: mappedType,
@@ -799,7 +1013,8 @@
         siteRating: src.bayesian_rating && Number.isFinite(Number(src.bayesian_rating)) ? Number(Number(src.bayesian_rating).toFixed(1)) : 0,
         latestChapter: src.latest_chapter && Number.isFinite(Number(src.latest_chapter)) && Number(src.latest_chapter) > 0 ? String(src.latest_chapter) : '',
         sourceUrl: src.url || '',
-        altTitles: normalizeAltTitles(rawAltTitles)
+        altTitles: normalizeAltTitles(rawAltTitles),
+        relations: normalizeRelations(rawRelations)
       };
     } catch {
       return null;
@@ -859,6 +1074,26 @@
         : '';
       const issueCount = src.issue_count;
 
+      const rawRelations = [];
+      for (const arr of [src.associated, src.relations]) {
+        if (!Array.isArray(arr)) continue;
+        for (const r of arr) {
+          if (!r || typeof r !== 'object') continue;
+          const relType = String(r.relation_type || r.relation || r.type || '').trim().toLowerCase();
+          if (relType !== 'sequel' && relType !== 'prequel') continue;
+          const relTitle = String(r.title || r.name || r.series?.name || '').trim();
+          if (!relTitle) continue;
+          const extId = r.id || r.series?.id || '';
+          rawRelations.push({
+            relation_type: relType,
+            title: relTitle,
+            source: 'metron',
+            external_id: extId ? String(extId) : '',
+            url: r.url || (extId ? `https://metron.cloud/series/${extId}/` : '')
+          });
+        }
+      }
+
       return {
         title: src.name || cleanTitle,
         type: 'HQ / Comic',
@@ -870,7 +1105,8 @@
         siteRating: 0,
         latestChapter: issueCount && Number.isFinite(Number(issueCount)) && Number(issueCount) > 0 ? String(issueCount) : '',
         sourceUrl: src.id ? `https://metron.cloud/series/${src.id}/` : '',
-        altTitles: normalizeAltTitles(rawAltTitles)
+        altTitles: normalizeAltTitles(rawAltTitles),
+        relations: normalizeRelations(rawRelations)
       };
     } catch {
       return null;
@@ -878,8 +1114,22 @@
   };
 
   const mergeMetaResult = (base, extra) => {
-    if (!base) return extra ? { ...extra, altTitles: normalizeAltTitles(extra.altTitles) } : null;
-    if (!extra) return { ...base, altTitles: normalizeAltTitles(base.altTitles) };
+    if (!base) {
+      return extra
+        ? {
+            ...extra,
+            altTitles: normalizeAltTitles(extra.altTitles),
+            relations: normalizeRelations(extra.relations)
+          }
+        : null;
+    }
+    if (!extra) {
+      return {
+        ...base,
+        altTitles: normalizeAltTitles(base.altTitles),
+        relations: normalizeRelations(base.relations)
+      };
+    }
     return {
       title: base.title || extra.title || '',
       type: base.type || extra.type || '',
@@ -892,7 +1142,8 @@
       latestChapter: base.latestChapter || extra.latestChapter || '',
       latestChapterUrl: base.latestChapterUrl || extra.latestChapterUrl || '',
       sourceUrl: base.sourceUrl || extra.sourceUrl || '',
-      altTitles: mergeAltTitles(base.altTitles, extra.altTitles)
+      altTitles: mergeAltTitles(base.altTitles, extra.altTitles),
+      relations: mergeRelations(base.relations, extra.relations)
     };
   };
 
@@ -1436,6 +1687,7 @@
         releaseDay,
         altUrls: Array.from(altMap.values()),
         altTitles: mergedAltTitles,
+        relations: mergeRelations(primary.relations, ...others.map((o) => o.relations)),
         history: mergedHistory,
         updatedAt: Date.now()
       },
@@ -1826,6 +2078,9 @@
     normalizeSearchText,
     normalizeAltTitles,
     mergeAltTitles,
+    getWorkStatusCategory,
+    normalizeRelations,
+    mergeRelations,
     parseReleaseSchedule,
     formatReleaseSchedule,
     isReleaseToday,

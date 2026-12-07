@@ -66,6 +66,7 @@ export const SITE_STATUSES = [
   'Dropped',
   'Parada',
   'Cancelada',
+  'Axed',
 ] as const;
 
 export const RELEASE_DAYS = [
