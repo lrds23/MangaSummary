@@ -6,6 +6,7 @@ export const readingCardStylesA = {
     padding: 14,
     marginBottom: 12,
     gap: 12,
+    overflow: 'hidden',
   },
   cardSelected: {
     borderWidth: 2,
@@ -23,6 +24,7 @@ export const readingCardStylesA = {
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
+    zIndex: 2,
   },
   checkboxMark: {
     fontSize: 13,
@@ -58,6 +60,7 @@ export const readingCardStylesA = {
     flex: 1,
     minWidth: 0,
     gap: 4,
+    zIndex: 2,
   },
   title: {
     fontSize: 15,
@@ -104,6 +107,7 @@ export const readingCardStylesA = {
     justifyContent: 'space-between',
     gap: 8,
     flexWrap: 'wrap',
+    zIndex: 2,
   },
   chapterCol: {
     alignItems: 'flex-start',
@@ -166,6 +170,7 @@ export const readingCardStylesA = {
     borderRadius: 10,
     padding: 8,
     marginBottom: 8,
+    overflow: 'hidden',
   },
   compactRow: {
     flexDirection: 'row',
@@ -193,6 +198,7 @@ export const readingCardStylesA = {
     flex: 1,
     minWidth: 0,
     gap: 4,
+    zIndex: 2,
   },
   compactTitle: {
     fontSize: 14,

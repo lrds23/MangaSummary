@@ -223,12 +223,30 @@ const checkNewChapters = async (forceNotify = false) => {
   const changedItems = [];
   const newlyFound = [];
   const CONCURRENCY = 3;
+  const totalCandidates = candidates.length;
+  let processedCandidates = 0;
+
+  const emitCheckProgress = () => {
+    try {
+      Promise.resolve(
+        chrome.runtime.sendMessage({
+          type: 'CHECK_CHAPTERS_PROGRESS',
+          current: processedCandidates,
+          total: totalCandidates
+        })
+      ).catch(() => {});
+    } catch {}
+  };
+
+  if (totalCandidates > 0) emitCheckProgress();
 
   for (let i = 0; i < candidates.length; i += CONCURRENCY) {
     const batch = candidates.slice(i, i + CONCURRENCY);
     const results = await Promise.all(
       batch.map(async ({ item, index }) => {
         const res = await checkSingleReadingChapter(item, rules);
+        processedCandidates += 1;
+        emitCheckProgress();
         return { item, index, res };
       })
     );

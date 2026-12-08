@@ -223,8 +223,42 @@ if (toggleStatsBtn) {
 
 
 
+if (toggleCompleted100Btn) {
+  toggleCompleted100Btn.addEventListener('click', () => {
+    showCompleted100Only = !showCompleted100Only;
+    toggleCompleted100Btn.classList.toggle('active', showCompleted100Only);
+    toggleCompleted100Btn.setAttribute('aria-pressed', String(showCompleted100Only));
+    if (bulkSelectMode) {
+      selectedReadingIds.clear();
+    }
+    renderList();
+  });
+}
+
+if (chrome.runtime?.onMessage) {
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'CHECK_CHAPTERS_PROGRESS' && checkChaptersBtn?.disabled) {
+      const total = Number(msg.total || 0);
+      const current = Number(msg.current || 0);
+      checkChaptersBtn.innerHTML =
+        total > 0
+          ? `${heroIcon('clock', 13)} Verificando... (${current}/${total})`
+          : `${heroIcon('clock', 13)} Verificando...`;
+    } else if (msg.type === 'REFRESH_META_PROGRESS' && refreshAllMetaBtn?.disabled) {
+      const total = Number(msg.total || 0);
+      const current = Number(msg.current || 0);
+      refreshAllMetaBtn.innerHTML =
+        total > 0
+          ? `${heroIcon('clock', 13)} Atualizando... (${current}/${total})`
+          : `${heroIcon('clock', 13)} Atualizando...`;
+    }
+  });
+}
+
 if (checkChaptersBtn) {
   checkChaptersBtn.addEventListener('click', async () => {
+    if (checkChaptersBtn.disabled) return;
     const origHtml = checkChaptersBtn.innerHTML;
     checkChaptersBtn.disabled = true;
     checkChaptersBtn.innerHTML = `${heroIcon('clock', 13)} Verificando...`;
@@ -271,6 +305,7 @@ if (checkChaptersBtn) {
 
 if (refreshAllMetaBtn) {
   refreshAllMetaBtn.addEventListener('click', async () => {
+    if (refreshAllMetaBtn.disabled) return;
     const origHtml = refreshAllMetaBtn.innerHTML;
     refreshAllMetaBtn.disabled = true;
     refreshAllMetaBtn.innerHTML = `${heroIcon('clock', 13)} Atualizando...`;

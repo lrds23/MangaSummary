@@ -83,9 +83,65 @@
     return notif;
   };
 
+  const NOTIF_KIND_META = {
+    chapter: { kind: 'chapter', label: 'Novo Cap.', icon: 'sparkles', colorName: 'Verde' },
+    warn: { kind: 'warn', label: 'Aviso', icon: 'info', colorName: 'Amarelo' },
+    error: { kind: 'error', label: 'Erro', icon: 'alert', colorName: 'Vermelho' }
+  };
+  const NOTIF_KIND_ORDER = ['chapter', 'warn', 'error'];
+
+  const resolveNotifKind = (n) => {
+    const t = String(n?.type || '').toLowerCase();
+    if (t === 'error') return NOTIF_KIND_META.error;
+    if (t === 'chapter' || t === 'new_chapter') return NOTIF_KIND_META.chapter;
+    return NOTIF_KIND_META.warn;
+  };
+
+  const getFilteredNotifications = (list = notifications) => {
+    if (!activeNotifKinds.size) return list;
+    return list.filter((n) => activeNotifKinds.has(resolveNotifKind(n).kind));
+  };
+
+  const renderNotifColorFilters = (sorted) => {
+    if (!notifColorFilters) return;
+    notifColorFilters.innerHTML = '';
+    if (!sorted.length) {
+      activeNotifKinds.clear();
+      notifColorFilters.classList.add('hidden');
+      notifColorFilters.classList.remove('has-active-filters');
+      return;
+    }
+    const presentKinds = new Set(sorted.map((n) => resolveNotifKind(n).kind));
+    for (const kind of [...activeNotifKinds]) {
+      if (!presentKinds.has(kind)) activeNotifKinds.delete(kind);
+    }
+    const frag = document.createDocumentFragment();
+    for (const kind of NOTIF_KIND_ORDER.filter((k) => presentKinds.has(k))) {
+      const meta = NOTIF_KIND_META[kind];
+      const isActive = activeNotifKinds.has(kind);
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = `notif-color-dot kind-${kind}${isActive ? ' active' : ''}`;
+      dot.dataset.kind = kind;
+      dot.setAttribute('aria-pressed', String(isActive));
+      dot.title = `${meta.label} (${meta.colorName}) — clique para filtrar (seleção múltipla)`;
+      dot.setAttribute('aria-label', `Filtrar por ${meta.label} (${meta.colorName}), seleção múltipla`);
+      dot.addEventListener('click', () => {
+        if (activeNotifKinds.has(kind)) activeNotifKinds.delete(kind);
+        else activeNotifKinds.add(kind);
+        renderNotificationsModal();
+      });
+      frag.appendChild(dot);
+    }
+    notifColorFilters.appendChild(frag);
+    notifColorFilters.classList.toggle('has-active-filters', activeNotifKinds.size > 0);
+    notifColorFilters.classList.remove('hidden');
+  };
+
   const closeNotificationsModal = () => {
     notifSelectMode = false;
     selectedNotifIds.clear();
+    activeNotifKinds.clear();
     if (selectNotifsBtn) selectNotifsBtn.classList.remove('active');
     if (notificationsModal) notificationsModal.classList.add('hidden');
   };
@@ -94,6 +150,7 @@
     if (!notificationsList) return;
     notificationsList.innerHTML = '';
     const sorted = [...notifications].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    renderNotifColorFilters(sorted);
     if (!sorted.length) {
       const empty = document.createElement('p');
       empty.className = 'search-hint';
@@ -102,15 +159,9 @@
       return;
     }
 
-    const resolveNotifKind = (n) => {
-      const t = String(n?.type || '').toLowerCase();
-      if (t === 'error') return { kind: 'error', label: 'Erro', icon: 'alert' };
-      if (t === 'chapter' || t === 'new_chapter') return { kind: 'chapter', label: 'Novo Cap.', icon: 'sparkles' };
-      return { kind: 'warn', label: 'Aviso', icon: 'info' };
-    };
-
+    const visible = getFilteredNotifications(sorted);
     const frag = document.createDocumentFragment();
-    for (const notif of sorted) {
+    for (const notif of visible) {
       const { kind, label, icon } = resolveNotifKind(notif);
       const isSelected = notifSelectMode && selectedNotifIds.has(notif.id);
       const card = document.createElement('div');
@@ -250,11 +301,12 @@
   }
   if (markAllNotifsReadBtn) {
     markAllNotifsReadBtn.addEventListener('click', () => {
-      const hasSelection = selectedNotifIds.size >= 1;
+      const visible = getFilteredNotifications();
+      const visibleSelected = visible.filter((n) => selectedNotifIds.has(n.id));
+      const targets = visibleSelected.length ? visibleSelected : visible;
       const now = Date.now();
       const updated = [];
-      for (const n of notifications) {
-        if (hasSelection && !selectedNotifIds.has(n.id)) continue;
+      for (const n of targets) {
         if (!n.isRead) {
           n.isRead = true;
           n.updatedAt = now;
@@ -262,7 +314,9 @@
         }
       }
       if (!updated.length) return;
-      if (hasSelection) selectedNotifIds.clear();
+      if (visibleSelected.length) {
+        for (const n of visibleSelected) selectedNotifIds.delete(n.id);
+      }
       saveNotifications();
       renderNotificationsModal();
       for (const n of updated) {
@@ -272,19 +326,15 @@
   }
   if (clearAllNotifsBtn) {
     clearAllNotifsBtn.addEventListener('click', () => {
-      if (!notifications.length) return;
-      const hasSelection = selectedNotifIds.size >= 1;
-      const targetIds = hasSelection
-        ? notifications.filter((n) => selectedNotifIds.has(n.id)).map((n) => n.id).filter(Boolean)
-        : notifications.map((n) => n.id).filter(Boolean);
+      const visible = getFilteredNotifications();
+      if (!visible.length) return;
+      const visibleSelected = visible.filter((n) => selectedNotifIds.has(n.id));
+      const targets = visibleSelected.length ? visibleSelected : visible;
+      const targetIds = targets.map((n) => n.id).filter(Boolean);
       if (!targetIds.length) return;
-      if (hasSelection) {
-        const removeSet = new Set(targetIds);
-        notifications = notifications.filter((n) => !removeSet.has(n.id));
-        selectedNotifIds.clear();
-      } else {
-        notifications = [];
-      }
+      const removeSet = new Set(targetIds);
+      notifications = notifications.filter((n) => !removeSet.has(n.id));
+      for (const id of targetIds) selectedNotifIds.delete(id);
       saveNotifications();
       renderNotificationsModal();
       if (typeof window.SupabaseSync?.deleteNotification === 'function') {

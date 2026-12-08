@@ -117,6 +117,17 @@ const focusReadingCard = (targetId) => {
     filterStalledBtn.setAttribute('aria-pressed', 'false');
   }
   filterLetter = '';
+  const targetItem = readings.find((r) => r.id === targetId);
+  if (targetItem) {
+    const targetComp100 = isCompletedAndFullyRead(targetItem);
+    if (targetComp100 !== showCompleted100Only) {
+      showCompleted100Only = targetComp100;
+      if (toggleCompleted100Btn) {
+        toggleCompleted100Btn.classList.toggle('active', showCompleted100Only);
+        toggleCompleted100Btn.setAttribute('aria-pressed', String(showCompleted100Only));
+      }
+    }
+  }
   updateLetterFilterBar();
   renderList();
 
@@ -133,10 +144,14 @@ const focusReadingCard = (targetId) => {
 const updateBulkBar = () => {
   if (!bulkActionsBar) return;
   bulkActionsBar.classList.toggle('hidden', !bulkSelectMode);
+  const n = selectedReadingIds.size;
   if (bulkSelectedCount) {
-    const n = selectedReadingIds.size;
     bulkSelectedCount.textContent = `${n} ${n === 1 ? 'selecionada' : 'selecionadas'}`;
   }
+  const noneSelected = n === 0;
+  if (bulkStatusBtn) bulkStatusBtn.disabled = noneSelected;
+  if (bulkTagBtn) bulkTagBtn.disabled = noneSelected;
+  if (bulkDeleteBtn) bulkDeleteBtn.disabled = noneSelected;
 };
 
 const updateLetterFilterBar = () => {

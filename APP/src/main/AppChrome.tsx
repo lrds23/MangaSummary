@@ -11,8 +11,8 @@ export function buildAppChrome(ctx: any) {
     syncing, lastSyncedAt, isWide, isDesktopSidebar, layoutPreset, session,
     cloudConnected, cloudConfig, runSync, setFormModalVisible, setEditingReading,
     setNotificationsVisible, setScheduleVisible, setStatsVisible, setHistoryVisible,
-    setSettingsVisible, setCloudLoginVisible, handleCheckUpdates, checkingUpdates,
-    handleRefreshAllCovers, refreshingCovers, mobileMenuOpen, setMobileMenuOpen,
+    setSettingsVisible, setCloudLoginVisible, handleCheckUpdates, checkingUpdates, checkUpdatesProgress,
+    handleRefreshAllCovers, refreshingCovers, refreshCoversProgress, mobileMenuOpen, setMobileMenuOpen,
     unreadNotifsCount, handleToggleThemeMode, themeMode, isSupabaseDestination, searchEngines,
     handleSignOut, authLoading, cloudConnecting, activeCloudDestination, isAnyCloudConnected,
   } = ctx;
@@ -341,7 +341,11 @@ export function buildAppChrome(ctx: any) {
               <AppIcon name="refresh" size={15} color={colors.textMuted} />
             )}
             <Text style={[styles.sidebarNavLabel, { color: colors.text }]}>
-              {checkingUpdates ? 'Verificando...' : 'Verificar novos'}
+              {checkingUpdates
+                ? checkUpdatesProgress
+                  ? `Verificando... (${checkUpdatesProgress.current}/${checkUpdatesProgress.total})`
+                  : 'Verificando...'
+                : 'Verificar novos'}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -356,7 +360,11 @@ export function buildAppChrome(ctx: any) {
               <AppIcon name="refresh" size={15} color={colors.textMuted} />
             )}
             <Text style={[styles.sidebarNavLabel, { color: colors.text }]}>
-              {refreshingCovers ? 'Atualizando capas...' : 'Atualizar capas'}
+              {refreshingCovers
+                ? refreshCoversProgress
+                  ? `Atualizando... (${refreshCoversProgress.current}/${refreshCoversProgress.total})`
+                  : 'Atualizando capas...'
+                : 'Atualizar capas'}
             </Text>
           </TouchableOpacity>
         </View>

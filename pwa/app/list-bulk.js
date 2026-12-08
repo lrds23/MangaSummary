@@ -154,3 +154,94 @@
     });
   }
 
+  if (toggleCompletedBtn) {
+    toggleCompletedBtn.addEventListener('click', () => {
+      showCompletedOnly = !showCompletedOnly;
+      toggleCompletedBtn.classList.toggle('active', showCompletedOnly);
+      renderList();
+    });
+  }
+
+  if (refreshAllMetaBtn) {
+    refreshAllMetaBtn.addEventListener('click', async () => {
+      if (refreshAllMetaBtn.disabled) return;
+      if (!globalThis.ReadingExtras?.fetchMetadataByTitle) return;
+      if (!readings.length) {
+        showToast('Nenhuma obra na biblioteca para atualizar.');
+        return;
+      }
+      const prevHtml = refreshAllMetaBtn.innerHTML;
+      const total = readings.length;
+      refreshAllMetaBtn.disabled = true;
+      refreshAllMetaBtn.innerHTML = `${heroIcon('sparkles', 13)} Atualizando... (0/${total})`;
+      try {
+        const updatedItems = [];
+        for (let i = 0; i < total; i++) {
+          const item = readings[i];
+          try {
+            if (!item?.title) continue;
+            const meta = await globalThis.ReadingExtras.fetchMetadataByTitle(item.title, item.url || '');
+            if (!meta) continue;
+            let changed = false;
+            const nextCover = normalizeCoverUrl(meta.coverUrl);
+            if (!item.coverUrl && nextCover) { item.coverUrl = nextCover; changed = true; }
+            if (!item.author && meta.author) { item.author = String(meta.author).trim(); changed = true; }
+            if (!item.genres && meta.genres) { item.genres = String(meta.genres).trim(); changed = true; }
+            if (!item.type && meta.type) { item.type = String(meta.type).trim(); changed = true; }
+            if (meta.siteStatus && String(meta.siteStatus).trim() && meta.siteStatus !== item.siteStatus) {
+              item.siteStatus = String(meta.siteStatus).trim();
+              changed = true;
+            }
+            const rawRating = Number(meta.siteRating);
+            if (Number.isFinite(rawRating) && rawRating > 0 && !item.siteRating) {
+              item.siteRating = Math.max(0, Math.min(10, Math.round(rawRating * 10) / 10));
+              changed = true;
+            }
+            const nextLatest = String(meta.latestChapter || '').trim();
+            if (nextLatest && nextLatest !== '0' && nextLatest !== item.latestChapter) {
+              const curNum = parseFloat(String(item.latestChapter || '0').replace(',', '.'));
+              const nextNum = parseFloat(nextLatest.replace(',', '.'));
+              if (!item.latestChapter || (!Number.isNaN(nextNum) && (Number.isNaN(curNum) || nextNum > curNum))) {
+                item.latestChapter = nextLatest;
+                changed = true;
+              }
+            }
+            if (changed) {
+              item.updatedAt = Date.now();
+              updatedItems.push(item);
+            }
+          } catch {
+            // Skip failed item and continue updating remaining works
+          } finally {
+            refreshAllMetaBtn.innerHTML = `${heroIcon('sparkles', 13)} Atualizando... (${i + 1}/${total})`;
+          }
+        }
+        if (updatedItems.length > 0) {
+          saveReadings();
+          renderList();
+          for (const item of updatedItems) {
+            syncCloudAction(
+              () => window.SupabaseSync.upsertReading(item),
+              'pwa:refreshAllMeta',
+              'readings',
+              { type: 'upsert', id: item.id, item }
+            );
+          }
+          showToast(`${updatedItems.length} obra(s) atualizada(s)!`);
+        } else {
+          showToast('Nenhuma alteração encontrada.');
+        }
+      } catch (err) {
+        showToast('Erro ao atualizar dados das obras.');
+        addSystemNotification({
+          type: 'error',
+          title: 'Erro ao atualizar dados',
+          message: err?.message || 'Não foi possível atualizar os metadados das obras.'
+        });
+      } finally {
+        refreshAllMetaBtn.disabled = false;
+        refreshAllMetaBtn.innerHTML = prevHtml;
+      }
+    });
+  }
+

@@ -148,6 +148,11 @@ export const appStylesB = {
   bulkActions: {
     flexDirection: 'row',
   },
+  bulkActionsContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   listContent: {
     paddingHorizontal: 12,
     paddingTop: 8,

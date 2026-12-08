@@ -15,6 +15,7 @@
   let filterFavOnly = false;
   let filterTodayOnly = false;
   let filterStalledOnly = false;
+  let showCompletedOnly = false;
   let filterLetter = '';
   let filterAuthor = '';
   const statsFilterState = { site: '', type: '', genre: '' };
@@ -87,6 +88,9 @@
   const filterStalledChip = $('filterStalledChip');
   const openScheduleBtn = $('openScheduleBtn');
   const checkMangaDexBtn = $('checkMangaDexBtn');
+  const refreshAllMetaBtn = $('refreshAllMetaBtn');
+  const toggleCompletedBtn = $('toggleCompletedBtn');
+  const completedOnlyCount = $('completedOnlyCount');
   const selectModeBtn = $('selectModeBtn');
   const toggleStatsBtn = $('toggleStatsBtn');
   const statsPanel = $('statsPanel');
@@ -148,9 +152,11 @@
   const selectNotifsBtn = $('selectNotifsBtn');
   const markAllNotifsReadBtn = $('markAllNotifsReadBtn');
   const clearAllNotifsBtn = $('clearAllNotifsBtn');
+  const notifColorFilters = $('notifColorFilters');
   const notificationsList = $('notificationsList');
   let notifSelectMode = false;
   const selectedNotifIds = new Set();
+  const activeNotifKinds = new Set();
 
   // Tabs & Search Engines Elements
   const tabBtns = document.querySelectorAll('.tab-btn');

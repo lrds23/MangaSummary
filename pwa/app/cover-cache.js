@@ -1,5 +1,6 @@
   const COVER_STRATEGY_KEY = 'pwa_cover_strategy_v1';
   const IMAGE_CACHE_NAME = 'chaptrack-pwa-images-v1';
+  const COVER_STRATEGIES = ['direct', 'wsrv', 'wsrv_min', 'alt_proxy'];
   const coverRetryNonces = new Map();
 
   const normalizeCoverUrl = (rawUrl) => {
@@ -10,14 +11,29 @@
   const buildWsrvCoverUrl = (rawUrl) =>
     `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&output=webp`;
 
+  const buildWsrvMinCoverUrl = (rawUrl) =>
+    `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}`;
+
+  const buildAltProxyCoverUrl = (rawUrl) =>
+    `https://images.weserv.nl/?url=${encodeURIComponent(rawUrl)}`;
+
   const appendCacheBust = (url, nonce) => {
     if (!nonce) return url;
     return `${url}${url.includes('?') ? '&' : '?'}_r=${nonce}`;
   };
 
   const resolveCoverSrc = (rawUrl, strategy = 'direct', nonce = 0) => {
-    const base = strategy === 'wsrv' ? buildWsrvCoverUrl(rawUrl) : rawUrl;
+    let base = rawUrl;
+    if (strategy === 'wsrv') base = buildWsrvCoverUrl(rawUrl);
+    else if (strategy === 'wsrv_min') base = buildWsrvMinCoverUrl(rawUrl);
+    else if (strategy === 'alt_proxy') base = buildAltProxyCoverUrl(rawUrl);
     return appendCacheBust(base, nonce);
+  };
+
+  const getCoverFallbackOrder = (startStrategy) => {
+    const start = COVER_STRATEGIES.includes(startStrategy) ? startStrategy : 'direct';
+    const idx = COVER_STRATEGIES.indexOf(start);
+    return COVER_STRATEGIES.map((_, offset) => COVER_STRATEGIES[(idx + offset) % COVER_STRATEGIES.length]);
   };
 
   const readCoverStrategyMap = () => {
@@ -35,18 +51,42 @@
     if (!clean) return null;
     const map = readCoverStrategyMap();
     const val = map[clean];
-    return val === 'direct' || val === 'wsrv' ? val : null;
+    return COVER_STRATEGIES.includes(val) ? val : null;
   };
 
   const setCoverStrategy = (rawUrl, strategy) => {
     const clean = normalizeCoverUrl(rawUrl);
-    if (!clean || (strategy !== 'direct' && strategy !== 'wsrv')) return;
+    if (!clean || !COVER_STRATEGIES.includes(strategy)) return;
     const map = readCoverStrategyMap();
     if (map[clean] === strategy) return;
     map[clean] = strategy;
     try {
       localStorage.setItem(COVER_STRATEGY_KEY, JSON.stringify(map));
     } catch {}
+  };
+
+  const attachCoverWithFallback = (imgEl, rawUrl, { nonce = 0, onSuccess, onExhausted } = {}) => {
+    const clean = normalizeCoverUrl(rawUrl);
+    if (!clean) {
+      if (onExhausted) onExhausted();
+      return;
+    }
+    const order = getCoverFallbackOrder(getCoverStrategy(clean) || 'direct');
+    let step = 0;
+    imgEl.onload = () => {
+      const usedStrategy = order[step] || 'direct';
+      setCoverStrategy(clean, usedStrategy);
+      if (onSuccess) onSuccess(usedStrategy);
+    };
+    imgEl.onerror = () => {
+      step += 1;
+      if (step < order.length) {
+        imgEl.src = resolveCoverSrc(clean, order[step], nonce);
+        return;
+      }
+      if (onExhausted) onExhausted();
+    };
+    imgEl.src = resolveCoverSrc(clean, order[0], nonce);
   };
 
   const invalidatePwaCoverCache = async (rawUrl) => {
@@ -64,7 +104,9 @@
         const cache = await caches.open(IMAGE_CACHE_NAME);
         await Promise.all([
           cache.delete(clean),
-          cache.delete(buildWsrvCoverUrl(clean))
+          cache.delete(buildWsrvCoverUrl(clean)),
+          cache.delete(buildWsrvMinCoverUrl(clean)),
+          cache.delete(buildAltProxyCoverUrl(clean))
         ]);
       } catch {}
     }
@@ -80,23 +122,18 @@
       return;
     }
     const nonce = bust ? Date.now() : 0;
-    let activeStrategy = getCoverStrategy(clean) || 'direct';
     editCoverPreview.classList.remove('hidden');
     if (editCoverPlaceholder) editCoverPlaceholder.classList.add('hidden');
-    editCoverPreview.onload = () => {
-      setCoverStrategy(clean, activeStrategy);
-      if (editCoverPlaceholder) editCoverPlaceholder.classList.add('hidden');
-    };
-    editCoverPreview.onerror = () => {
-      if (activeStrategy === 'direct') {
-        activeStrategy = 'wsrv';
-        editCoverPreview.src = resolveCoverSrc(clean, 'wsrv', nonce);
-        return;
+    attachCoverWithFallback(editCoverPreview, clean, {
+      nonce,
+      onSuccess: () => {
+        if (editCoverPlaceholder) editCoverPlaceholder.classList.add('hidden');
+      },
+      onExhausted: () => {
+        editCoverPreview.classList.add('hidden');
+        if (editCoverPlaceholder) editCoverPlaceholder.classList.remove('hidden');
       }
-      editCoverPreview.classList.add('hidden');
-      if (editCoverPlaceholder) editCoverPlaceholder.classList.remove('hidden');
-    };
-    editCoverPreview.src = resolveCoverSrc(clean, activeStrategy, nonce);
+    });
   };
 
   // Cloud File-Sync Facade Helpers

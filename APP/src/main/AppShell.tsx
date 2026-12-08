@@ -16,7 +16,8 @@ export function AppShell({ ctx }: { ctx: any }) {
     mobileMenuOpen, setMobileMenuOpen, syncDotColor, syncStatusLabel,
     setEditingReading, setFormModalVisible, setScheduleVisible, setStatsVisible,
     setHistoryVisible, setNotificationsVisible, setSettingsVisible,
-    handleCheckUpdates, checkingUpdates, handleRefreshAllCovers, refreshingCovers,
+    handleCheckUpdates, checkingUpdates, checkUpdatesProgress,
+    handleRefreshAllCovers, refreshingCovers, refreshCoversProgress,
     unreadCount, showScrollTop, flatListRef, toast,
   } = ctx;
 
@@ -140,7 +141,11 @@ export function AppShell({ ctx }: { ctx: any }) {
                   <AppIcon name="refresh" size={15} color={colors.text} />
                 )}
                 <Text style={[styles.mobileMenuItemText, { color: colors.text }]}>
-                  {refreshingCovers ? 'Atualizando capas...' : 'Atualizar capas'}
+                  {refreshingCovers
+                    ? refreshCoversProgress
+                      ? `Atualizando... (${refreshCoversProgress.current}/${refreshCoversProgress.total})`
+                      : 'Atualizando capas...'
+                    : 'Atualizar capas'}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -154,7 +159,11 @@ export function AppShell({ ctx }: { ctx: any }) {
               >
                 <AppIcon name="sparkles" size={15} color={colors.text} />
                 <Text style={[styles.mobileMenuItemText, { color: colors.text }]}>
-                  {checkingUpdates ? 'Verificando...' : 'Verificar novos'}
+                  {checkingUpdates
+                    ? checkUpdatesProgress
+                      ? `Verificando... (${checkUpdatesProgress.current}/${checkUpdatesProgress.total})`
+                      : 'Verificando...'
+                    : 'Verificar novos'}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity

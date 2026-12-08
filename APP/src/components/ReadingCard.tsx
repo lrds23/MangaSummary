@@ -59,6 +59,7 @@ function ReadingCardComponent({
   const normalizedCover = normalizeCoverUrl(item.coverUrl);
   const [coverAttempt, setCoverAttempt] = useState(0);
   const [coverLoading, setCoverLoading] = useState(Boolean(normalizedCover));
+  const [coverHovered, setCoverHovered] = useState(false);
 
   useEffect(() => {
     setCoverAttempt(0);
@@ -258,6 +259,8 @@ function ReadingCardComponent({
 
   const statusBorderColor = getWorkStatusBorderColor(item.siteStatus);
 
+  const effectiveStatusColor = statusBorderColor || statusColor;
+
   const siteStatusColor =
     statusBorderColor ||
     (item.siteStatus === 'Completa'
@@ -358,7 +361,7 @@ function ReadingCardComponent({
     renderCheckbox,
     renderRelationPills,
   } = buildCardPills({
-    item, colors, siteLabel, statusColor, siteStatusColor,
+    item, colors, siteLabel, statusColor: effectiveStatusColor, siteStatusColor,
     itemRelations, findRelatedReadingMatch, onFilterBy, onJumpToRelated, onOpenUrl, selected, onToggleSelect,
   });
   const cardBaseStyle = [
@@ -371,10 +374,7 @@ function ReadingCardComponent({
   ];
 
   const colMaxWidthStyle =
-    numCols > 1
-      ? ({ maxWidth: `${Math.floor(10000 / numCols) / 100}%` } as const)
-      : null;
-
+    numCols > 1 ? ({ maxWidth: `${Math.floor(10000 / numCols) / 100}%` } as const) : null;
 
   const viewCtx = {
     item, colors, allReadings, siteRules, layoutPreset, numCols, isWide,
@@ -383,10 +383,10 @@ function ReadingCardComponent({
     onJumpToRelated, fallbackChapterUrl, titleUrl, tags, allGenres, visibleGenres,
     remainingGenres, remainingGenresText, scheduleLabel, releaseToday, siteLabel,
     stalled, stalledDays, relatedReadings, itemRelations, findRelatedReadingMatch,
-    hasNewChapter, nextChapterToRead, nextAvailableUrl, authorName, statusColor,
+    hasNewChapter, nextChapterToRead, nextAvailableUrl, authorName, statusColor: effectiveStatusColor,
     statusBorderColor, siteStatusColor, handlePrimaryPress, renderCheckbox, renderCoverImage,
     renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
-    renderRelationPills, cardBaseStyle, colMaxWidthStyle,
+    renderRelationPills, cardBaseStyle, colMaxWidthStyle, coverHovered, setCoverHovered,
   };
 
   if (layoutPreset === 'showcase') return renderShowcaseCard(viewCtx);

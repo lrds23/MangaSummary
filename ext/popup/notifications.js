@@ -82,20 +82,90 @@ const updateSelectNotifsBtnUI = () => {
 const closeNotificationsModal = () => {
   notifSelectMode = false;
   selectedNotifIds.clear();
+  activeNotifKindFilters.clear();
   updateSelectNotifsBtnUI();
   if (notificationsModal) notificationsModal.classList.add('hidden');
+};
+
+const NOTIF_KIND_ORDER = ['chapter', 'warn', 'error'];
+
+const NOTIF_KIND_META = {
+  chapter: { kind: 'chapter', label: 'Novo Cap.', filterLabel: 'Novo capítulo', icon: 'sparkles' },
+  warn: { kind: 'warn', label: 'Aviso', filterLabel: 'Aviso', icon: 'info' },
+  error: { kind: 'error', label: 'Erro', filterLabel: 'Erro', icon: 'alert' }
+};
+
+const resolveNotifKind = (n) => {
+  const t = String(n?.type || '').toLowerCase();
+  if (t === 'error') return NOTIF_KIND_META.error;
+  if (t === 'chapter' || t === 'new_chapter') return NOTIF_KIND_META.chapter;
+  return NOTIF_KIND_META.warn;
+};
+
+const getFilteredNotifications = () => {
+  if (activeNotifKindFilters.size === 0) return notifications;
+  return notifications.filter((n) => activeNotifKindFilters.has(resolveNotifKind(n).kind));
+};
+
+const renderNotifColorFilterBar = (presentKinds) => {
+  if (!notifColorFilterBar) return;
+  for (const activeKind of Array.from(activeNotifKindFilters)) {
+    if (!presentKinds.has(activeKind)) activeNotifKindFilters.delete(activeKind);
+  }
+
+  const orderedKinds = NOTIF_KIND_ORDER.filter((k) => presentKinds.has(k));
+  if (orderedKinds.length === 0) {
+    notifColorFilterBar.innerHTML = '';
+    notifColorFilterBar.classList.add('hidden');
+    notifColorFilterBar.classList.remove('has-active');
+    return;
+  }
+
+  notifColorFilterBar.innerHTML = '';
+  notifColorFilterBar.classList.remove('hidden');
+  notifColorFilterBar.classList.toggle('has-active', activeNotifKindFilters.size > 0);
+
+  for (const kind of orderedKinds) {
+    const meta = NOTIF_KIND_META[kind];
+    const isActive = activeNotifKindFilters.has(kind);
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = `notif-color-dot kind-${kind}`;
+    if (isActive) dot.classList.add('active');
+    const tooltip = `Filtrar: ${meta.filterLabel} (clique para ativar/desativar — seleção múltipla)`;
+    dot.title = tooltip;
+    dot.setAttribute('aria-label', tooltip);
+    dot.setAttribute('aria-pressed', String(isActive));
+    dot.addEventListener('click', () => {
+      if (activeNotifKindFilters.has(kind)) activeNotifKindFilters.delete(kind);
+      else activeNotifKindFilters.add(kind);
+      renderNotifications();
+    });
+    notifColorFilterBar.appendChild(dot);
+  }
 };
 
 const renderNotifications = () => {
   if (!notificationsList) return;
   notificationsList.innerHTML = '';
 
-  const activeIds = new Set(notifications.map((n) => n.id));
+  const presentKinds = new Set(notifications.map((n) => resolveNotifKind(n).kind));
+  renderNotifColorFilterBar(presentKinds);
+
+  const visibleNotifications = getFilteredNotifications();
+  const visibleIds = new Set(visibleNotifications.map((n) => n.id));
   for (const sid of Array.from(selectedNotifIds)) {
-    if (!activeIds.has(sid)) selectedNotifIds.delete(sid);
+    if (!visibleIds.has(sid)) selectedNotifIds.delete(sid);
   }
 
-  const sorted = [...notifications].sort(
+  if (markAllNotifsReadBtn) {
+    markAllNotifsReadBtn.disabled = visibleNotifications.filter((n) => !n.isRead).length === 0;
+  }
+  if (clearAllNotifsBtn) {
+    clearAllNotifsBtn.disabled = visibleNotifications.length === 0;
+  }
+
+  const sorted = [...visibleNotifications].sort(
     (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
   );
 
@@ -106,13 +176,6 @@ const renderNotifications = () => {
   if (notificationsEmpty) notificationsEmpty.classList.add('hidden');
 
   const frag = document.createDocumentFragment();
-
-  const resolveNotifKind = (n) => {
-    const t = String(n?.type || '').toLowerCase();
-    if (t === 'error') return { kind: 'error', label: 'Erro', icon: 'alert' };
-    if (t === 'chapter' || t === 'new_chapter') return { kind: 'chapter', label: 'Novo Cap.', icon: 'sparkles' };
-    return { kind: 'warn', label: 'Aviso', icon: 'info' };
-  };
 
   for (const notif of sorted) {
     const { kind, label, icon } = resolveNotifKind(notif);

@@ -322,6 +322,17 @@
     clearFiltersBtn.classList.toggle('hidden', !hasFilters);
   };
 
+  const isCompletedAndFullyRead = (item) => {
+    if (!item) return false;
+    const wsCat = globalThis.ReadingExtras?.getWorkStatusCategory
+      ? globalThis.ReadingExtras.getWorkStatusCategory(item.siteStatus)
+      : '';
+    if (wsCat !== 'completed') return false;
+    const cur = parseFloat(String(item.chapter ?? '').replace(',', '.'));
+    const total = parseFloat(String(item.latestChapter ?? '').replace(',', '.'));
+    return Number.isFinite(total) && total > 0 && Number.isFinite(cur) && cur >= total;
+  };
+
   const updateBulkBar = () => {
     if (!bulkActionsBar || !bulkSelectedCount) return;
     bulkActionsBar.classList.toggle('hidden', !selectMode);
@@ -354,6 +365,11 @@
         letterFilterBar.querySelectorAll('.letter-btn').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.letter === '');
         });
+      }
+      const targetItem = readings.find((r) => r.id === targetId);
+      if (targetItem) {
+        showCompletedOnly = isCompletedAndFullyRead(targetItem);
+        if (toggleCompletedBtn) toggleCompletedBtn.classList.toggle('active', showCompletedOnly);
       }
       renderList();
       targetCard = Array.from(listContainer.children).find((el) => el.dataset?.readingId === targetId);

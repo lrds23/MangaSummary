@@ -11,7 +11,7 @@ import type { ReadingFormData } from '../components/Modals';
 import type { Reading } from '../types';
 import { generateId, normalizeReading, STORAGE_KEYS, type SupabaseReadingItem } from './constants';
 export function useReadingActions(s: any) {
-  const { readings, autoDomains, siteRules, session, setFormModalVisible, editingReading, setEditingReading, setRecoveringReading, setCoverRetryNonces, refreshingCovers, setRefreshingCovers, setHistoryVisible, setHistoryQuery, readingTombstonesRef, showToast, persistReadings, persistRulesSnapshot, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
+  const { readings, autoDomains, siteRules, session, setFormModalVisible, editingReading, setEditingReading, setRecoveringReading, setCoverRetryNonces, refreshingCovers, setRefreshingCovers, setRefreshCoversProgress, setHistoryVisible, setHistoryQuery, readingTombstonesRef, showToast, persistReadings, persistRulesSnapshot, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
 
   const handleSaveReading = useCallback(
     async (data: ReadingFormData) => {
@@ -209,15 +209,22 @@ export function useReadingActions(s: any) {
       return;
     }
     setRefreshingCovers(true);
+    setRefreshCoversProgress({ current: 0, total: withCover.length });
     try {
       const isPcProxy =
         Platform.OS === 'web' &&
         typeof window !== 'undefined' &&
         (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
         window.location.port === '48723';
+      let completed = 0;
       await Promise.all(
         withCover.map((item: any) =>
-          invalidateCoverCache(normalizeCoverUrl(item.coverUrl), item.url, isPcProxy).catch(() => {})
+          invalidateCoverCache(normalizeCoverUrl(item.coverUrl), item.url, isPcProxy)
+            .catch(() => {})
+            .finally(() => {
+              completed += 1;
+              setRefreshCoversProgress({ current: completed, total: withCover.length });
+            })
         )
       );
       setCoverRetryNonces((prev: any) => {
@@ -232,8 +239,9 @@ export function useReadingActions(s: any) {
       await addSystemNotification('Capas atualizadas', msg, 'info');
     } finally {
       setRefreshingCovers(false);
+      setRefreshCoversProgress(null);
     }
-  }, [addSystemNotification, readings, refreshingCovers, showToast]);
+  }, [addSystemNotification, readings, refreshingCovers, setCoverRetryNonces, setRefreshCoversProgress, setRefreshingCovers, showToast]);
 
   const handlePlusOne = useCallback(
     async (item: Reading) => {

@@ -354,3 +354,12 @@ export function getRelatedReadings<T extends ReadingItem>(
   return list.filter((r) => Boolean(r && r.id && idSet.has(r.id)));
 }
 
+export function isCompletedAndFullyRead(item: ReadingItem | null | undefined): boolean {
+  if (!item) return false;
+  if (getWorkStatusCategory(item.siteStatus) !== 'completed') return false;
+  const totalChapters = parseChapterNum(item.latestChapter);
+  if (!Number.isFinite(totalChapters) || totalChapters <= 0) return false;
+  const currentChapter = parseChapterNum(item.chapter);
+  return Number.isFinite(currentChapter) && currentChapter >= totalChapters;
+}
+

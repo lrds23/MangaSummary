@@ -62,6 +62,7 @@ export function useAppState() {
   const [syncing, setSyncing] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [checkUpdatesProgress, setCheckUpdatesProgress] = useState<{ current: number; total: number } | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
   const appearanceUpdatedAtRef = useRef<number>(0);
@@ -90,6 +91,7 @@ export function useAppState() {
   const [filterFavorites, setFilterFavorites] = useState(false);
   const [filterToday, setFilterToday] = useState(false);
   const [filterStalled, setFilterStalled] = useState(false);
+  const [showCompletedOnly, setShowCompletedOnly] = useState(false);
   const [sortField, setSortField] = useState<SortField>('updatedAt');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
@@ -110,6 +112,7 @@ export function useAppState() {
   const [recoveringReading, setRecoveringReading] = useState<Reading | null>(null);
   const [coverRetryNonces, setCoverRetryNonces] = useState<Record<string, number>>({});
   const [refreshingCovers, setRefreshingCovers] = useState(false);
+  const [refreshCoversProgress, setRefreshCoversProgress] = useState<{ current: number; total: number } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
   const [scheduleVisible, setScheduleVisible] = useState(false);
@@ -178,6 +181,8 @@ export function useAppState() {
     setAuthLoading,
     checkingUpdates,
     setCheckingUpdates,
+    checkUpdatesProgress,
+    setCheckUpdatesProgress,
     lastSyncedAt,
     setLastSyncedAt,
     activeTab,
@@ -214,6 +219,8 @@ export function useAppState() {
     setFilterToday,
     filterStalled,
     setFilterStalled,
+    showCompletedOnly,
+    setShowCompletedOnly,
     sortField,
     setSortField,
     sortDirection,
@@ -238,6 +245,8 @@ export function useAppState() {
     setCoverRetryNonces,
     refreshingCovers,
     setRefreshingCovers,
+    refreshCoversProgress,
+    setRefreshCoversProgress,
     mobileMenuOpen,
     setMobileMenuOpen,
     notificationsVisible,

@@ -277,11 +277,32 @@ const refreshAllReadingsMetadata = async () => {
     stored[SITE_RULES_KEY] && typeof stored[SITE_RULES_KEY] === 'object' ? stored[SITE_RULES_KEY] : {};
   let updatedCount = 0;
   const BATCH_SIZE = 4;
+  const totalCount = readings.length;
+  let processedCount = 0;
+
+  const emitMetaProgress = () => {
+    try {
+      Promise.resolve(
+        chrome.runtime.sendMessage({
+          type: 'REFRESH_META_PROGRESS',
+          current: processedCount,
+          total: totalCount
+        })
+      ).catch(() => {});
+    } catch {}
+  };
+
+  if (totalCount > 0) emitMetaProgress();
 
   for (let i = 0; i < readings.length; i += BATCH_SIZE) {
     const batch = readings.slice(i, i + BATCH_SIZE);
     const results = await Promise.all(
-      batch.map((item) => enrichReadingFromSeriesPage(item.id, { forceRefresh: true, rules }))
+      batch.map(async (item) => {
+        const ok = await enrichReadingFromSeriesPage(item.id, { forceRefresh: true, rules });
+        processedCount += 1;
+        emitMetaProgress();
+        return ok;
+      })
     );
     updatedCount += results.filter(Boolean).length;
   }

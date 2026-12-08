@@ -8,8 +8,15 @@ export function renderAppListToolbar(ctx: any) {
   const {
     colors, isWide, searchQuery, setSearchQuery, setEditingReading, setFormModalVisible,
     selectMode, setSelectMode, setSelectedIds, activeFilterCount, clearAllFilters,
-    setScheduleVisible, setStatsVisible, handleCheckUpdates, checkingUpdates, filterDrawerOpen, setFilterDrawerOpen, filterAnim, filterContentHeight, setFilterContentHeight,
+    showCompletedOnly, setShowCompletedOnly, completed100Count,
+    setScheduleVisible, setStatsVisible, handleCheckUpdates, checkingUpdates, checkUpdatesProgress,
+    filterDrawerOpen, setFilterDrawerOpen, filterAnim, filterContentHeight, setFilterContentHeight,
   } = ctx;
+  const checkUpdatesLabel = checkingUpdates
+    ? checkUpdatesProgress
+      ? `Verificando... (${checkUpdatesProgress.current}/${checkUpdatesProgress.total})`
+      : 'Verificando...'
+    : 'Verificar novos';
 
   return (
     <>
@@ -38,6 +45,7 @@ export function renderAppListToolbar(ctx: any) {
                         style={[
                           styles.quickActionBtn,
                           { backgroundColor: colors.surface, borderColor: colors.border },
+                          checkingUpdates && styles.quickActionBtnDisabled,
                         ]}
                       >
                         {checkingUpdates ? (
@@ -46,7 +54,7 @@ export function renderAppListToolbar(ctx: any) {
                           <AppIcon name="refresh" size={13} color={colors.text} />
                         )}
                         <Text style={[styles.chipText, { color: colors.text }]}>
-                          {checkingUpdates ? 'Verificando...' : 'Verificar novos'}
+                          {checkUpdatesLabel}
                         </Text>
                       </TouchableOpacity>
                     </>
@@ -79,6 +87,54 @@ export function renderAppListToolbar(ctx: any) {
                     >
                       Selecionar
                     </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowCompletedOnly((v: boolean) => !v);
+                      setSelectedIds([]);
+                    }}
+                    accessibilityLabel="Mostrar apenas obras concluídas 100%"
+                    style={[
+                      styles.quickActionBtn,
+                      {
+                        backgroundColor: showCompletedOnly ? colors.accent : colors.surface,
+                        borderColor: showCompletedOnly ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    <AppIcon
+                      name="check"
+                      size={13}
+                      color={showCompletedOnly ? colors.accentText : colors.text}
+                    />
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: showCompletedOnly ? colors.accentText : colors.text },
+                      ]}
+                    >
+                      Concluídas (100%)
+                    </Text>
+                    {completed100Count > 0 && (
+                      <View
+                        style={[
+                          styles.quickActionBadge,
+                          {
+                            backgroundColor: showCompletedOnly ? colors.accentText : colors.surfaceAlt,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.quickActionBadgeText,
+                            { color: showCompletedOnly ? colors.accent : colors.textMuted },
+                          ]}
+                        >
+                          {completed100Count}
+                        </Text>
+                      </View>
+                    )}
                   </TouchableOpacity>
 
                   {!isWide && (

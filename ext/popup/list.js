@@ -4,6 +4,11 @@ const renderList = () => {
   populateGenreFilter();
   populateAuthorFilter();
   updateActiveFiltersBadge();
+  const completed100Count = readings.filter(isCompletedAndFullyRead).length;
+  if (completed100CountBadge) {
+    completed100CountBadge.textContent = String(completed100Count);
+    completed100CountBadge.classList.toggle('hidden', completed100Count === 0);
+  }
   const query = normalizeSearch(searchInput.value);
   const fType = filterType.value;
   const fStatus = filterStatus.value;
@@ -13,6 +18,8 @@ const renderList = () => {
   const sortMode = sortBy.value;
 
   let filtered = readings.filter((item) => {
+    const isComp100 = isCompletedAndFullyRead(item);
+    if (showCompleted100Only ? !isComp100 : isComp100) return false;
     if (filterFavoritesOnly && !item.isFavorite) return false;
     if (filterTodayOnly && !isReleaseTodaySafe(item)) return false;
     if (filterStalledOnly && !globalThis.ReadingExtras?.isStalledReading?.(item, 30)) return false;
@@ -183,6 +190,7 @@ const renderList = () => {
     } else {
       coverDiv.innerHTML = heroIcon('book', 24);
     }
+    coverDiv.appendChild(buildExtCoverProgressOverlay(item));
     card.appendChild(coverDiv);
 
     const itemHost = getUrlHost(item.url);

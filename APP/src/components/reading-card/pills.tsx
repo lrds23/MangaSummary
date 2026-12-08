@@ -5,6 +5,37 @@ import type { RelationEntry, Reading, ThemeColors } from '../../types';
 import { styles } from './styles';
 import type { FilterKind } from './types';
 
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = String(hex || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return null;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function mixHex(baseHex: string, mixHexColor: string, weight: number): string {
+  const a = parseHexRgb(baseHex);
+  const b = parseHexRgb(mixHexColor);
+  if (!a || !b) return baseHex;
+  const w = Math.max(0, Math.min(1, weight));
+  const r = Math.round(a[0] * (1 - w) + b[0] * w);
+  const g = Math.round(a[1] * (1 - w) + b[1] * w);
+  const bl = Math.round(a[2] * (1 - w) + b[2] * w);
+  return `#${[r, g, bl].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+export function getStatusPillColors(accentColor: string, baseSurfaceColor: string) {
+  const surf = parseHexRgb(baseSurfaceColor);
+  const isLight = surf ? (0.299 * surf[0] + 0.587 * surf[1] + 0.114 * surf[2]) / 255 > 0.55 : false;
+  return {
+    borderColor: accentColor,
+    backgroundColor: mixHex(baseSurfaceColor, accentColor, isLight ? 0.12 : 0.18),
+    textColor: isLight ? mixHex(accentColor, '#0f172a', 0.32) : accentColor,
+  };
+}
+
 export function buildCardPills(ctx: {
   item: Reading;
   colors: ThemeColors;
@@ -54,35 +85,41 @@ export function buildCardPills(ctx: {
       </TouchableOpacity>
     ) : null;
 
-  const renderStatusPill = () =>
-    item.status ? (
+  const renderStatusPill = () => {
+    if (!item.status) return null;
+    const scheme = getStatusPillColors(statusColor, colors.surfaceAlt);
+    return (
       <TouchableOpacity
         onPress={() => onFilterBy('status', item.status)}
         accessibilityLabel={`Filtrar por status: ${item.status}`}
         style={[
           styles.pill,
-          { backgroundColor: colors.surfaceAlt, borderColor: statusColor },
+          { backgroundColor: scheme.backgroundColor, borderColor: scheme.borderColor },
         ]}
       >
-        <Text style={[styles.pillText, { color: statusColor }]}>{item.status}</Text>
+        <Text style={[styles.pillText, { color: scheme.textColor }]}>{item.status}</Text>
       </TouchableOpacity>
-    ) : null;
+    );
+  };
 
-  const renderSiteStatusPill = () =>
-    item.siteStatus ? (
+  const renderSiteStatusPill = () => {
+    if (!item.siteStatus) return null;
+    const scheme = getStatusPillColors(siteStatusColor, colors.surfaceAlt);
+    return (
       <TouchableOpacity
         onPress={() => onFilterBy('siteStatus', item.siteStatus)}
         accessibilityLabel={`Filtrar por status no site: ${item.siteStatus}`}
         style={[
           styles.pill,
-          { backgroundColor: colors.surfaceAlt, borderColor: siteStatusColor },
+          { backgroundColor: scheme.backgroundColor, borderColor: scheme.borderColor },
         ]}
       >
-        <Text style={[styles.pillText, { color: siteStatusColor }]} numberOfLines={1}>
+        <Text style={[styles.pillText, { color: scheme.textColor }]} numberOfLines={1}>
           {item.siteStatus}
         </Text>
       </TouchableOpacity>
-    ) : null;
+    );
+  };
 
   const renderRelationPills = () =>
     itemRelations.map((rel, idx) => {

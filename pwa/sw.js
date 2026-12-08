@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chaptrack-pwa-v72';
+const CACHE_NAME = 'chaptrack-pwa-v73';
 const IMAGE_CACHE_NAME = 'chaptrack-pwa-images-v1';
 const ASSETS = [
   './',
@@ -99,7 +99,8 @@ self.addEventListener('fetch', (event) => {
     event.request.destination === 'image' ||
     /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(url.pathname + url.search) ||
     url.hostname === 'wsrv.nl' ||
-    url.hostname.endsWith('.wsrv.nl');
+    url.hostname.endsWith('.wsrv.nl') ||
+    url.hostname === 'images.weserv.nl';
 
   if (url.origin !== self.location.origin) {
     if (!isImageRequest) return;
@@ -109,7 +110,7 @@ self.addEventListener('fetch', (event) => {
         const cache = await caches.open(IMAGE_CACHE_NAME);
         if (!bypassCache) {
           const cached = await cache.match(event.request);
-          if (cached) return cached;
+          if (cached && (cached.ok || cached.type === 'opaque')) return cached;
         }
         try {
           const res = await fetch(event.request);
@@ -125,7 +126,7 @@ self.addEventListener('fetch', (event) => {
           return res;
         } catch (err) {
           const fallback = await cache.match(event.request);
-          if (fallback) return fallback;
+          if (fallback && (fallback.ok || fallback.type === 'opaque')) return fallback;
           throw err;
         }
       })()

@@ -1,5 +1,10 @@
   const renderList = () => {
     if (navListCount) navListCount.textContent = String(readings.length);
+    if (completedOnlyCount) {
+      const doneCount = readings.filter(isCompletedAndFullyRead).length;
+      completedOnlyCount.textContent = String(doneCount);
+      completedOnlyCount.classList.toggle('hidden', doneCount === 0);
+    }
     populateTagFilter();
     populateGenreFilter();
     populateAuthorFilter();
@@ -23,6 +28,8 @@
 
     const filtered = readings
       .filter((item) => {
+        const isDone = isCompletedAndFullyRead(item);
+        if (showCompletedOnly ? !isDone : isDone) return false;
         if (filterFavOnly && !item.isFavorite) return false;
         if (filterTodayOnly) {
           const isToday = globalThis.ReadingExtras?.isReleaseToday
@@ -254,6 +261,7 @@
 
   if (checkMangaDexBtn) {
     checkMangaDexBtn.addEventListener('click', async () => {
+      if (checkMangaDexBtn.disabled) return;
       if (!globalThis.ReadingExtras?.checkMangaDexChapter) return;
       const targets = readings.filter((item) => {
         if ((item.status || 'Lendo') !== 'Lendo') return false;
@@ -265,37 +273,43 @@
         return;
       }
       const prevHtml = checkMangaDexBtn.innerHTML;
+      const total = targets.length;
       checkMangaDexBtn.disabled = true;
-      checkMangaDexBtn.innerHTML = `${heroIcon('refresh', 13)} Verificando...`;
+      checkMangaDexBtn.innerHTML = `${heroIcon('refresh', 13)} Verificando... (0/${total})`;
       try {
         let updatedCount = 0;
         const updatedItems = [];
-        for (const item of targets) {
-          const res = await globalThis.ReadingExtras.checkMangaDexChapter(item);
-          if (res?.latestChapter) {
-            const latestNum = parseFloat(String(res.latestChapter).replace(',', '.'));
-            const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
-            const isNewer =
-              Number.isNaN(latestNum) || Number.isNaN(curNum) ? true : latestNum > curNum;
-            const isSame = !Number.isNaN(latestNum) && !Number.isNaN(curNum) && latestNum === curNum;
+        for (let i = 0; i < total; i++) {
+          const item = targets[i];
+          try {
+            const res = await globalThis.ReadingExtras.checkMangaDexChapter(item);
+            if (res?.latestChapter) {
+              const latestNum = parseFloat(String(res.latestChapter).replace(',', '.'));
+              const curNum = parseFloat(String(item.chapter || '0').replace(',', '.'));
+              const isNewer =
+                Number.isNaN(latestNum) || Number.isNaN(curNum) ? true : latestNum > curNum;
+              const isSame = !Number.isNaN(latestNum) && !Number.isNaN(curNum) && latestNum === curNum;
 
-            if (isNewer || isSame) {
-              item.latestChapter = res.latestChapter;
-              if (res.latestChapterUrl) item.latestChapterUrl = res.latestChapterUrl;
-              item.updatedAt = Date.now();
-              updatedItems.push(item);
+              if (isNewer || isSame) {
+                item.latestChapter = res.latestChapter;
+                if (res.latestChapterUrl) item.latestChapterUrl = res.latestChapterUrl;
+                item.updatedAt = Date.now();
+                updatedItems.push(item);
+              }
+              if (isNewer) {
+                updatedCount++;
+                const notif = addNotification({
+                  id: `chap_${item.id}_${res.latestChapter}`,
+                  type: 'chapter',
+                  title: item.title || 'Novo capítulo',
+                  message: `Capítulo ${res.latestChapter} disponível no MangaDex`,
+                  url: res.latestChapterUrl || item.url || ''
+                });
+                if (notif) syncSingleNotification(notif);
+              }
             }
-            if (isNewer) {
-              updatedCount++;
-              const notif = addNotification({
-                id: `chap_${item.id}_${res.latestChapter}`,
-                type: 'chapter',
-                title: item.title || 'Novo capítulo',
-                message: `Capítulo ${res.latestChapter} disponível no MangaDex`,
-                url: res.latestChapterUrl || item.url || ''
-              });
-              if (notif) syncSingleNotification(notif);
-            }
+          } finally {
+            checkMangaDexBtn.innerHTML = `${heroIcon('refresh', 13)} Verificando... (${i + 1}/${total})`;
           }
         }
         if (updatedItems.length > 0) {

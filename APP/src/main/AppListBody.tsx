@@ -117,17 +117,24 @@ export function renderAppListBody(ctx: any) {
                     <Text style={[styles.bulkCount, { color: colors.text }]}>
                       {selectedIds.length} selecionado(s)
                     </Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bulkActions}>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      style={styles.bulkActions}
+                      contentContainerStyle={styles.bulkActionsContent}
+                    >
                       {READING_STATUSES.map((st) => (
                         <TouchableOpacity
                           key={st}
                           onPress={() => handleBulkStatus(st)}
                           disabled={selectedIds.length === 0}
                           style={[
-                            styles.chip,
+                            styles.quickActionBtn,
                             { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                            selectedIds.length === 0 && styles.quickActionBtnDisabled,
                           ]}
                         >
+                          <AppIcon name="check" size={13} color={colors.textMuted} />
                           <Text style={[styles.chipText, { color: colors.text }]}>
                             Mudar status: {st}
                           </Text>
@@ -137,11 +144,13 @@ export function renderAppListBody(ctx: any) {
                         onPress={handleBulkDelete}
                         disabled={selectedIds.length === 0}
                         style={[
-                          styles.chip,
+                          styles.quickActionBtn,
                           { backgroundColor: colors.danger, borderColor: colors.danger },
+                          selectedIds.length === 0 && styles.quickActionBtnDisabled,
                         ]}
                       >
-                        <Text style={[styles.chipText, { color: '#fff' }]}>Excluir</Text>
+                        <AppIcon name="trash" size={13} color="#ffffff" />
+                        <Text style={[styles.chipText, { color: '#ffffff' }]}>Excluir</Text>
                       </TouchableOpacity>
                     </ScrollView>
                   </View>

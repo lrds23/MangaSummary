@@ -76,8 +76,9 @@ const createReadingCardBody = (item, itemRule, cardHref) => {
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
+      const wsCat = getWorkStatusCategorySafe(item.siteStatus);
       const siteStatusPill = document.createElement('span');
-      siteStatusPill.className = `pill site-status-pill site-status-${siteStatusSlug}`;
+      siteStatusPill.className = `pill site-status-pill site-status-${siteStatusSlug}${wsCat ? ` site-status-cat-${wsCat}` : ''}`;
       siteStatusPill.textContent = item.siteStatus;
       makeFilterPill(siteStatusPill, `Filtrar por status no site: ${item.siteStatus}`, () => {
         if (filterSiteStatus) {

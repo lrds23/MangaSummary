@@ -1,3 +1,104 @@
+const FEMININE_READING_TYPES = new Set([
+  'hq', 'webtoon', 'novel', 'light novel', 'visual novel', 'revista', 'série', 'serie', 'obra'
+]);
+
+const MASCULINE_READING_TYPES = new Set([
+  'mangá', 'manga', 'manhwa', 'manhua', 'quadrinho', 'doujinshi', 'one-shot', 'oneshot', 'livro'
+]);
+
+const getPwaReadingProgress = (item) => {
+  const cur = parseFloat(String(item?.chapter ?? '').replace(',', '.'));
+  const total = parseFloat(String(item?.latestChapter ?? '').replace(',', '.'));
+  if (!Number.isFinite(total) || total <= 0) {
+    return {
+      state: 'missing',
+      pct: 100,
+      color: '#64748b',
+      centerText: '?',
+      tooltip: 'Total de capítulos não cadastrado'
+    };
+  }
+  if (Number.isFinite(cur) && cur > total) {
+    return {
+      state: 'invalid',
+      pct: 100,
+      color: '#ef4444',
+      centerText: '!',
+      tooltip: 'valor total de capítulos ou total incorreto'
+    };
+  }
+  const safeCur = Number.isFinite(cur) && cur > 0 ? cur : 0;
+  const pct = Math.max(0, Math.min(100, Math.round((safeCur / total) * 100)));
+  const rawType = String(item?.type || 'obra').trim() || 'obra';
+  const typeKey = rawType.toLowerCase();
+  let agreement = `da(o) ${rawType} lida(o)`;
+  if (FEMININE_READING_TYPES.has(typeKey)) agreement = `da ${rawType} lida`;
+  else if (MASCULINE_READING_TYPES.has(typeKey)) agreement = `do ${rawType} lido`;
+
+  return {
+    state: 'valid',
+    pct,
+    color: pct >= 100 ? '#22c55e' : 'var(--accent, #7c5cff)',
+    centerText: `${pct}%`,
+    tooltip: `${pct}% ${agreement}`
+  };
+};
+
+const buildCoverProgressOverlay = (item, hostEl) => {
+  const progress = getPwaReadingProgress(item);
+  const radius = 18;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = progress.state === 'valid'
+    ? circumference * (1 - progress.pct / 100)
+    : 0;
+  const showStroke = progress.state !== 'valid' || progress.pct > 0;
+  const lineCap = progress.state === 'valid' && progress.pct > 0 && progress.pct < 100 ? 'round' : 'butt';
+
+  const overlay = document.createElement('div');
+  overlay.className = 'cover-progress-overlay';
+
+  const pieWrap = document.createElement('div');
+  pieWrap.className = 'cover-pie-wrap';
+  pieWrap.tabIndex = 0;
+  pieWrap.title = progress.tooltip;
+  pieWrap.setAttribute('role', 'img');
+  pieWrap.setAttribute('aria-label', progress.tooltip);
+  pieWrap.innerHTML = `
+    <svg class="cover-pie-svg" viewBox="0 0 44 44" aria-hidden="true">
+      <circle cx="22" cy="22" r="${radius}" fill="none" stroke="rgba(255, 255, 255, 0.16)" stroke-width="5"></circle>
+      <circle cx="22" cy="22" r="${radius}" fill="none" stroke="${progress.color}" stroke-width="5"
+        stroke-linecap="${lineCap}"
+        stroke-dasharray="${circumference.toFixed(2)}"
+        stroke-dashoffset="${dashOffset.toFixed(2)}"
+        stroke-opacity="${showStroke ? '1' : '0'}"
+        transform="rotate(-90 22 22)"></circle>
+    </svg>
+    <span class="cover-pie-label">${progress.centerText}</span>
+  `;
+
+  const tooltipEl = document.createElement('span');
+  tooltipEl.className = 'cover-pie-tooltip';
+  tooltipEl.textContent = progress.tooltip;
+  pieWrap.appendChild(tooltipEl);
+
+  pieWrap.addEventListener('click', (e) => {
+    e.stopPropagation();
+    hostEl.classList.toggle('is-progress-open');
+  });
+  pieWrap.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      hostEl.classList.remove('is-progress-open');
+      pieWrap.blur();
+    }
+  });
+  hostEl.addEventListener('mouseleave', () => {
+    hostEl.classList.remove('is-progress-open');
+  });
+
+  overlay.appendChild(pieWrap);
+  return overlay;
+};
+
 const buildPwaCardCover = (item, { card, cardHref, itemHost }) => {
       const coverDiv = document.createElement('div');
       coverDiv.className = 'card-cover card-cover-wrap';
@@ -29,36 +130,31 @@ const buildPwaCardCover = (item, { card, cardHref, itemHost }) => {
         img.alt = '';
         img.loading = 'lazy';
         const nonce = coverRetryNonces.get(item.id) || 0;
-        let activeStrategy = getCoverStrategy(cleanCoverUrl) || 'direct';
-        img.src = resolveCoverSrc(cleanCoverUrl, activeStrategy, nonce);
-        img.onload = () => {
-          spinner.remove();
-          setCoverStrategy(cleanCoverUrl, activeStrategy);
-        };
-        img.onerror = () => {
-          if (activeStrategy === 'direct') {
-            activeStrategy = 'wsrv';
-            img.src = resolveCoverSrc(cleanCoverUrl, 'wsrv', nonce);
-            return;
+        attachCoverWithFallback(img, cleanCoverUrl, {
+          nonce,
+          onSuccess: () => {
+            spinner.remove();
+          },
+          onExhausted: () => {
+            spinner.remove();
+            img.remove();
+            const fallbackIcon = document.createElement('span');
+            fallbackIcon.innerHTML = heroIcon('book', 28);
+            coverDiv.appendChild(fallbackIcon);
+            const recoverBtn = document.createElement('button');
+            recoverBtn.type = 'button';
+            recoverBtn.className = 'cover-recover-btn';
+            recoverBtn.title = 'Recuperar capa';
+            recoverBtn.setAttribute('aria-label', 'Recuperar capa');
+            recoverBtn.innerHTML = `${heroIcon('refresh', 14)}<span>Recuperar</span>`;
+            recoverBtn.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openCoverRecoveryModal(item);
+            });
+            coverDiv.appendChild(recoverBtn);
           }
-          spinner.remove();
-          img.remove();
-          const fallbackIcon = document.createElement('span');
-          fallbackIcon.innerHTML = heroIcon('book', 28);
-          coverDiv.appendChild(fallbackIcon);
-          const recoverBtn = document.createElement('button');
-          recoverBtn.type = 'button';
-          recoverBtn.className = 'cover-recover-btn';
-          recoverBtn.title = 'Recuperar capa';
-          recoverBtn.setAttribute('aria-label', 'Recuperar capa');
-          recoverBtn.innerHTML = `${heroIcon('refresh', 14)}<span>Recuperar</span>`;
-          recoverBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            openCoverRecoveryModal(item);
-          });
-          coverDiv.appendChild(recoverBtn);
-        };
+        });
         coverDiv.appendChild(img);
       } else {
         const fallbackIcon = document.createElement('span');
@@ -171,6 +267,8 @@ const buildPwaCardCover = (item, { card, cardHref, itemHost }) => {
           coverDiv.appendChild(newPill);
         }
       }
+
+      coverDiv.appendChild(buildCoverProgressOverlay(item, coverDiv));
 
   return { coverDiv, makeFilterPill };
 };

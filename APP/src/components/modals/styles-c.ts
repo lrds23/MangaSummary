@@ -217,6 +217,42 @@ export const modalStylesC = {
     fontSize: 12,
     fontWeight: '600',
   },
+  notifFilterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+  },
+  notifFilterDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  notifFilterLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  notifFilterDotBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 999,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notifFilterDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 999,
+  },
+  notifFilterHint: {
+    flex: 1,
+    fontSize: 11,
+    textAlign: 'right',
+  },
   notifCardBlock: {
     flexDirection: 'column',
     paddingHorizontal: 10,

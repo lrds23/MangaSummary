@@ -233,10 +233,12 @@ if (coverRecoverySaveBtn) {
 if (markAllNotifsReadBtn) {
   markAllNotifsReadBtn.addEventListener('click', async () => {
     const hasSelected = selectedNotifIds.size > 0;
+    const visibleIds = new Set(getFilteredNotifications().map((n) => n.id));
     const now = Date.now();
     const changed = [];
     notifications = notifications.map((n) => {
-      if (!n.isRead && (!hasSelected || selectedNotifIds.has(n.id))) {
+      const inScope = hasSelected ? selectedNotifIds.has(n.id) : visibleIds.has(n.id);
+      if (!n.isRead && inScope) {
         const updated = { ...n, isRead: true, updatedAt: now };
         changed.push(updated);
         return updated;
@@ -255,14 +257,12 @@ if (markAllNotifsReadBtn) {
 if (clearAllNotifsBtn) {
   clearAllNotifsBtn.addEventListener('click', async () => {
     const hasSelected = selectedNotifIds.size > 0;
-    const targetList = hasSelected
-      ? notifications.filter((n) => selectedNotifIds.has(n.id))
-      : notifications;
+    const visibleIds = new Set(getFilteredNotifications().map((n) => n.id));
+    const targetIds = hasSelected ? selectedNotifIds : visibleIds;
+    const targetList = notifications.filter((n) => targetIds.has(n.id));
     if (targetList.length === 0) return;
     const delIds = targetList.map((n) => n.id).filter(Boolean);
-    notifications = hasSelected
-      ? notifications.filter((n) => !selectedNotifIds.has(n.id))
-      : [];
+    notifications = notifications.filter((n) => !targetIds.has(n.id));
     selectedNotifIds.clear();
     await saveNotifications();
     updateNotificationsBadge();

@@ -175,6 +175,21 @@ const getWorkStatusCategoryFallback = (raw) => {
   return '';
 };
 
+const getWorkStatusCategorySafe = (raw) => {
+  return globalThis.ReadingExtras?.getWorkStatusCategory
+    ? globalThis.ReadingExtras.getWorkStatusCategory(raw)
+    : getWorkStatusCategoryFallback(raw);
+};
+
+const isCompletedAndFullyRead = (item) => {
+  if (!item) return false;
+  const wsCat = getWorkStatusCategorySafe(item.siteStatus || item.work_status);
+  if (wsCat !== 'completed') return false;
+  const cur = parseFloat(String(item.chapter ?? item.current_chapter ?? '').replace(',', '.'));
+  const total = parseFloat(String(item.latestChapter ?? item.total_chapters ?? '').replace(',', '.'));
+  return Number.isFinite(total) && total > 0 && Number.isFinite(cur) && cur >= total;
+};
+
 const normalizeRelations = (raw) => {
   if (globalThis.ReadingExtras?.normalizeRelations) {
     return globalThis.ReadingExtras.normalizeRelations(raw);

@@ -287,11 +287,28 @@ export const appStylesA = {
   quickActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
+    minHeight: 30,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 16,
     borderWidth: 1,
+  },
+  quickActionBtnDisabled: {
+    opacity: 0.45,
+  },
+  quickActionBadge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickActionBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   searchDrawerWrap: {
     flexDirection: 'column',

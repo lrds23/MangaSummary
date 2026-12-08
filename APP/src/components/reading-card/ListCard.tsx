@@ -1,7 +1,8 @@
 import React from 'react';
-import { Platform, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { formatReleaseSchedule } from '../../helpers';
 import { AppIcon } from '../AppIcon';
+import { CoverProgressOverlay } from './CoverProgressOverlay';
 import { styles } from './styles';
 import type { ReadingCardViewCtx } from './types';
 
@@ -16,26 +17,36 @@ export function renderListCard(ctx: ReadingCardViewCtx) {
     authorName, renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
     renderRelationPills, plusOneBusy, isDesktop, isWide, onOpenCoverRecovery,
     onJumpToRelated, relatedReadings, itemRelations, findRelatedReadingMatch,
+    coverHovered, setCoverHovered,
   } = ctx;
+  const webHoverProps =
+    Platform.OS === 'web'
+      ? ({
+          onMouseEnter: () => setCoverHovered(true),
+          onMouseLeave: () => setCoverHovered(false),
+        } as Record<string, unknown>)
+      : undefined;
   return (
-    <View testID="reading-card-root" style={[styles.card, ...cardBaseStyle]}>
+    <View testID="reading-card-root" {...webHoverProps} style={[styles.card, ...cardBaseStyle]}>
       <View style={styles.mainRow}>
         {selectMode ? renderCheckbox() : null}
 
-        <TouchableOpacity
-          activeOpacity={0.8}
+        <Pressable
           onPress={handlePrimaryPress}
+          onLongPress={() => setCoverHovered((prev: boolean) => !prev)}
           accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
-          style={[
+          style={({ pressed }) => [
             styles.coverBox,
             {
               backgroundColor: colors.surfaceAlt,
               borderColor: colors.border,
+              opacity: pressed ? 0.8 : 1,
             },
           ]}
         >
           {renderCoverImage(styles.coverImage, 'default')}
-        </TouchableOpacity>
+          <CoverProgressOverlay item={item} colors={colors} size={46} visible={coverHovered} />
+        </Pressable>
 
         <View style={styles.infoCol}>
           <TouchableOpacity

@@ -1,7 +1,9 @@
 import React from 'react';
-import { Platform, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { formatReleaseSchedule } from '../../helpers';
 import { AppIcon } from '../AppIcon';
+import { CoverProgressOverlay } from './CoverProgressOverlay';
+import { getStatusPillColors } from './pills';
 import { styles } from './styles';
 import type { ReadingCardViewCtx } from './types';
 
@@ -14,32 +16,46 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
     authorName, renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
-    renderRelationPills, plusOneBusy, isDesktop,
+    renderRelationPills, plusOneBusy, isDesktop, coverHovered, setCoverHovered,
   } = ctx;
+  const webHoverProps =
+    Platform.OS === 'web'
+      ? ({
+          onMouseEnter: () => setCoverHovered(true),
+          onMouseLeave: () => setCoverHovered(false),
+        } as Record<string, unknown>)
+      : undefined;
   return (
-      <View testID="reading-card-root" style={[styles.showcaseCard, colMaxWidthStyle, ...cardBaseStyle]}>
-        <TouchableOpacity
-          activeOpacity={0.85}
+      <View testID="reading-card-root" {...webHoverProps} style={[styles.showcaseCard, colMaxWidthStyle, ...cardBaseStyle]}>
+        <Pressable
           onPress={handlePrimaryPress}
+          onLongPress={() => setCoverHovered((prev: boolean) => !prev)}
           accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
-          style={[styles.showcaseCoverBox, { backgroundColor: colors.surfaceAlt }]}
+          style={({ pressed }) => [
+            styles.showcaseCoverBox,
+            { backgroundColor: colors.surfaceAlt, opacity: pressed ? 0.85 : 1 },
+          ]}
         >
           {renderCoverImage(styles.showcaseCoverImage, 'showcase')}
+          <CoverProgressOverlay item={item} colors={colors} size={46} visible={coverHovered} />
 
-          {item.status ? (
-            <TouchableOpacity
-              onPress={() => onFilterBy('status', item.status)}
-              accessibilityLabel={`Filtrar por status: ${item.status}`}
-              style={[
-                styles.showcaseStatusBadge,
-                { backgroundColor: colors.surface, borderColor: statusColor },
-              ]}
-            >
-              <Text style={[styles.pillText, { color: statusColor }]} numberOfLines={1}>
-                {item.status}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
+          {item.status ? (() => {
+            const pillScheme = getStatusPillColors(statusColor, colors.surface);
+            return (
+              <TouchableOpacity
+                onPress={() => onFilterBy('status', item.status)}
+                accessibilityLabel={`Filtrar por status: ${item.status}`}
+                style={[
+                  styles.showcaseStatusBadge,
+                  { backgroundColor: pillScheme.backgroundColor, borderColor: pillScheme.borderColor },
+                ]}
+              >
+                <Text style={[styles.pillText, { color: pillScheme.textColor }]} numberOfLines={1}>
+                  {item.status}
+                </Text>
+              </TouchableOpacity>
+            );
+          })() : null}
 
           <View style={styles.showcaseTopRight}>
             <TouchableOpacity
@@ -109,7 +125,7 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
               </Text>
             </TouchableOpacity>
           ) : null}
-        </TouchableOpacity>
+        </Pressable>
 
         <View style={styles.showcaseBody}>
           <TouchableOpacity
@@ -216,24 +232,36 @@ export function renderCompactCard(ctx: ReadingCardViewCtx) {
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
     authorName, renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
-    renderRelationPills, plusOneBusy, isDesktop,
+    renderRelationPills, plusOneBusy, isDesktop, coverHovered, setCoverHovered,
   } = ctx;
+  const webHoverProps =
+    Platform.OS === 'web'
+      ? ({
+          onMouseEnter: () => setCoverHovered(true),
+          onMouseLeave: () => setCoverHovered(false),
+        } as Record<string, unknown>)
+      : undefined;
   return (
-      <View testID="reading-card-root" style={[styles.compactCard, ...cardBaseStyle]}>
+      <View testID="reading-card-root" {...webHoverProps} style={[styles.compactCard, ...cardBaseStyle]}>
         <View style={styles.compactRow}>
           {selectMode ? renderCheckbox() : null}
 
-          <TouchableOpacity
-            activeOpacity={0.8}
+          <Pressable
             onPress={handlePrimaryPress}
+            onLongPress={() => setCoverHovered((prev: boolean) => !prev)}
             accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
-            style={[
+            style={({ pressed }) => [
               styles.compactCoverBox,
-              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+              {
+                backgroundColor: colors.surfaceAlt,
+                borderColor: colors.border,
+                opacity: pressed ? 0.8 : 1,
+              },
             ]}
           >
             {renderCoverImage(styles.compactCoverImage, 'compact')}
-          </TouchableOpacity>
+            <CoverProgressOverlay item={item} colors={colors} size={30} visible={coverHovered} />
+          </Pressable>
 
           <View style={styles.compactInfoCol}>
             <TouchableOpacity

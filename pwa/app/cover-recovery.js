@@ -11,23 +11,17 @@
       if (coverRecoveryPreviewEmpty) coverRecoveryPreviewEmpty.classList.remove('hidden');
       return;
     }
-    let strategy = getCoverStrategy(clean) || 'direct';
     coverRecoveryPreview.classList.remove('hidden');
     if (coverRecoveryPreviewEmpty) coverRecoveryPreviewEmpty.classList.add('hidden');
-    coverRecoveryPreview.onload = () => {
-      setCoverStrategy(clean, strategy);
-      if (coverRecoveryPreviewEmpty) coverRecoveryPreviewEmpty.classList.add('hidden');
-    };
-    coverRecoveryPreview.onerror = () => {
-      if (strategy === 'direct') {
-        strategy = 'wsrv';
-        coverRecoveryPreview.src = resolveCoverSrc(clean, 'wsrv', 0);
-        return;
+    attachCoverWithFallback(coverRecoveryPreview, clean, {
+      onSuccess: () => {
+        if (coverRecoveryPreviewEmpty) coverRecoveryPreviewEmpty.classList.add('hidden');
+      },
+      onExhausted: () => {
+        coverRecoveryPreview.classList.add('hidden');
+        if (coverRecoveryPreviewEmpty) coverRecoveryPreviewEmpty.classList.remove('hidden');
       }
-      coverRecoveryPreview.classList.add('hidden');
-      if (coverRecoveryPreviewEmpty) coverRecoveryPreviewEmpty.classList.remove('hidden');
-    };
-    coverRecoveryPreview.src = resolveCoverSrc(clean, strategy, 0);
+    });
   };
 
   const openCoverRecoveryModal = (item, { formMode = false } = {}) => {
@@ -122,14 +116,7 @@
           const thumb = document.createElement('img');
           thumb.referrerPolicy = 'no-referrer';
           thumb.alt = c.source;
-          let thumbStrategy = getCoverStrategy(c.coverUrl) || 'direct';
-          thumb.src = resolveCoverSrc(c.coverUrl, thumbStrategy, 0);
-          thumb.onerror = () => {
-            if (thumbStrategy === 'direct') {
-              thumbStrategy = 'wsrv';
-              thumb.src = resolveCoverSrc(c.coverUrl, 'wsrv', 0);
-            }
-          };
+          attachCoverWithFallback(thumb, c.coverUrl);
 
           const badge = document.createElement('span');
           badge.className = 'cover-recovery-source';

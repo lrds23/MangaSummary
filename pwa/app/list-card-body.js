@@ -53,7 +53,11 @@ const buildPwaCardBody = (item, { cardHref, makeFilterPill }) => {
           .replace(/[\u0300-\u036f]/g, '')
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-|-$/g, '');
-        siteStatusPill.className = `pill site-status-pill site-status-${slug}`;
+        const wsCat = globalThis.ReadingExtras?.getWorkStatusCategory
+          ? globalThis.ReadingExtras.getWorkStatusCategory(item.siteStatus)
+          : '';
+        const catClass = wsCat && wsCat !== slug ? ` site-status-${wsCat}` : '';
+        siteStatusPill.className = `pill site-status-pill site-status-${slug}${catClass}`;
         siteStatusPill.textContent = item.siteStatus;
         makeFilterPill(siteStatusPill, `Filtrar por status no site: ${item.siteStatus}`, () => {
           if (filterSiteStatus) {

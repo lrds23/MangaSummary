@@ -1,3 +1,117 @@
+const EXT_FEMININE_TYPES = new Set([
+  'hq',
+  'webtoon',
+  'novel',
+  'light novel',
+  'visual novel',
+  'revista',
+  'série',
+  'serie',
+  'obra'
+]);
+
+const EXT_MASCULINE_TYPES = new Set([
+  'mangá',
+  'manga',
+  'manhwa',
+  'manhua',
+  'quadrinho',
+  'doujinshi',
+  'one-shot',
+  'oneshot',
+  'livro'
+]);
+
+const buildExtCoverProgressOverlay = (item) => {
+  const cur = parseFloat(String(item?.chapter || '').replace(',', '.'));
+  const total = parseFloat(String(item?.latestChapter || '').replace(',', '.'));
+
+  let centerText = '?';
+  let strokeColor = '#64748b';
+  let pct = 100;
+  let tooltip = 'Total de capítulos não cadastrado';
+
+  if (Number.isFinite(total) && total > 0) {
+    if (Number.isFinite(cur) && cur > total) {
+      centerText = '!';
+      strokeColor = '#ef4444';
+      pct = 100;
+      tooltip = 'valor total de capítulos ou total incorreto';
+    } else {
+      const safeCur = Number.isFinite(cur) && cur > 0 ? cur : 0;
+      pct = Math.max(0, Math.min(100, Math.round((safeCur / total) * 100)));
+      centerText = `${pct}%`;
+      strokeColor = pct >= 100 ? '#22c55e' : '#7c5cff';
+
+      const typeLabel = String(item?.type || 'obra').trim().toLowerCase() || 'obra';
+      if (EXT_FEMININE_TYPES.has(typeLabel)) {
+        tooltip = `${pct}% da ${typeLabel} lida`;
+      } else if (EXT_MASCULINE_TYPES.has(typeLabel)) {
+        tooltip = `${pct}% do ${typeLabel} lido`;
+      } else {
+        tooltip = `${pct}% da(o) ${typeLabel} lida(o)`;
+      }
+    }
+  }
+
+  const radius = 17;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - pct / 100);
+
+  const overlay = document.createElement('div');
+  overlay.className = 'cover-progress-overlay';
+
+  const pieWrap = document.createElement('div');
+  pieWrap.className = 'cover-pie-wrap';
+  pieWrap.tabIndex = 0;
+  pieWrap.setAttribute('aria-label', tooltip);
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('class', 'cover-pie-svg');
+  svg.setAttribute('viewBox', '0 0 44 44');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const track = document.createElementNS(svgNS, 'circle');
+  track.setAttribute('cx', '22');
+  track.setAttribute('cy', '22');
+  track.setAttribute('r', String(radius));
+  track.setAttribute('fill', 'rgba(15, 23, 42, 0.72)');
+  track.setAttribute('stroke', 'rgba(255, 255, 255, 0.16)');
+  track.setAttribute('stroke-width', '4.5');
+
+  const ring = document.createElementNS(svgNS, 'circle');
+  ring.setAttribute('cx', '22');
+  ring.setAttribute('cy', '22');
+  ring.setAttribute('r', String(radius));
+  ring.setAttribute('fill', 'none');
+  ring.setAttribute('stroke', strokeColor);
+  ring.setAttribute('stroke-width', '4.5');
+  ring.setAttribute('stroke-linecap', pct > 0 && pct < 100 ? 'round' : 'butt');
+  ring.setAttribute('stroke-dasharray', circumference.toFixed(2));
+  ring.setAttribute('stroke-dashoffset', dashOffset.toFixed(2));
+  ring.setAttribute('transform', 'rotate(-90 22 22)');
+
+  svg.appendChild(track);
+  svg.appendChild(ring);
+
+  const label = document.createElement('span');
+  label.className = 'cover-pie-label';
+  label.textContent = centerText;
+
+  const tooltipEl = document.createElement('span');
+  tooltipEl.className = 'cover-pie-tooltip';
+  tooltipEl.setAttribute('role', 'tooltip');
+  tooltipEl.textContent = tooltip;
+
+  pieWrap.appendChild(svg);
+  pieWrap.appendChild(label);
+  pieWrap.appendChild(tooltipEl);
+  overlay.appendChild(pieWrap);
+
+  return overlay;
+};
+
 const createReadingCardActions = (item, itemRule, cardHref) => {
     // Actions
     const actionsDiv = document.createElement('div');

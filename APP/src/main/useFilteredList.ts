@@ -3,12 +3,17 @@ import { Alert, Animated, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { FilterKind } from '../components/ReadingCard';
 import {
-  getDaysSinceUpdate, isReleaseToday, isStalledReading,
+  getDaysSinceUpdate, isCompletedAndFullyRead, isReleaseToday, isStalledReading,
   normalizeSearchText, normalizeText, parseChapterNum, parseTags,
 } from '../helpers';
 import type { Reading } from '../types';
 export function useFilteredList(s: any) {
-  const { readings, searchQuery, setSearchQuery, filterLetter, setFilterLetter, filterType, setFilterType, filterStatus, setFilterStatus, filterSiteStatus, setFilterSiteStatus, filterTag, setFilterTag, filterGenre, setFilterGenre, filterAuthor, setFilterAuthor, genreFilterSearch, setGenreFilterSearch, authorFilterSearch, setAuthorFilterSearch, filterFavorites, setFilterFavorites, filterToday, setFilterToday, filterStalled, setFilterStalled, sortField, sortDirection, setScheduleVisible, flatListRef, showToast } = s;
+  const { readings, searchQuery, setSearchQuery, filterLetter, setFilterLetter, filterType, setFilterType, filterStatus, setFilterStatus, filterSiteStatus, setFilterSiteStatus, filterTag, setFilterTag, filterGenre, setFilterGenre, filterAuthor, setFilterAuthor, genreFilterSearch, setGenreFilterSearch, authorFilterSearch, setAuthorFilterSearch, filterFavorites, setFilterFavorites, filterToday, setFilterToday, filterStalled, setFilterStalled, showCompletedOnly, sortField, sortDirection, setScheduleVisible, flatListRef, showToast } = s;
+
+  const completed100Count = useMemo(
+    () => readings.filter((r: any) => isCompletedAndFullyRead(r)).length,
+    [readings]
+  );
 
   const availableTags = useMemo(() => {
     const set = new Set<string>();
@@ -90,6 +95,8 @@ export function useFilteredList(s: any) {
     const q = normalizeSearchText(searchQuery);
 
     const list = readings.filter((item: any) => {
+      const completed100 = isCompletedAndFullyRead(item);
+      if (showCompletedOnly ? !completed100 : completed100) return false;
       if (q) {
         const altTitlesText = (item.altTitles || []).map((a: any) => a.title).join(' ');
         const hay = normalizeSearchText(
@@ -156,6 +163,7 @@ export function useFilteredList(s: any) {
     filterType,
     readings,
     searchQuery,
+    showCompletedOnly,
     sortDirection,
     sortField,
   ]);
@@ -217,5 +225,5 @@ export function useFilteredList(s: any) {
 
   // Bulk selection handlers
 
-  return { availableTags, availableGenres, availableAuthors, filteredGenres, filteredAuthors, activeFilterCount, clearAllFilters, filteredReadings, handleFilterBy, handleJumpToRelated };
+  return { availableTags, availableGenres, availableAuthors, filteredGenres, filteredAuthors, activeFilterCount, completed100Count, clearAllFilters, filteredReadings, handleFilterBy, handleJumpToRelated };
 }

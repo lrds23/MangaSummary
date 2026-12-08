@@ -1,8 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import type { AppNotification, ThemeColors } from '../../types';
 import { AppIcon } from '../AppIcon';
 import { formatDateTime, ModalShell, openExternalUrl } from './ModalShell';
+import {
+  filterNotificationsByKeys,
+  getNotifMeta,
+  getPresentNotifFilters,
+  type NotifFilterKey,
+} from './notificationFilterHelpers';
+import { NotifColorFilterBar } from './NotifColorFilterBar';
 import { styles } from './styles';
 
 export interface NotificationsModalProps {
@@ -31,25 +38,58 @@ export function NotificationsModal({
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [activeFilters, setActiveFilters] = useState<Set<NotifFilterKey>>(() => new Set());
+
+  const presentFilters = useMemo(
+    () => getPresentNotifFilters(notifications, colors),
+    [notifications, colors]
+  );
+
+  const visibleNotifications = useMemo(
+    () => filterNotificationsByKeys(notifications, activeFilters, colors),
+    [notifications, activeFilters, colors]
+  );
 
   useEffect(() => {
     if (!visible) {
       setSelectMode(false);
       setSelectedIds(new Set());
+      setActiveFilters(new Set());
     }
   }, [visible]);
 
   useEffect(() => {
+    setActiveFilters((prev) => {
+      if (prev.size === 0) return prev;
+      const presentKeys = new Set(presentFilters.map((f) => f.key));
+      const next = new Set<NotifFilterKey>();
+      for (const key of prev) {
+        if (presentKeys.has(key)) next.add(key);
+      }
+      return next.size === prev.size ? prev : next;
+    });
+  }, [presentFilters]);
+
+  useEffect(() => {
     setSelectedIds((prev) => {
       if (prev.size === 0) return prev;
-      const validIds = new Set(notifications.map((n) => n.id));
+      const validIds = new Set(visibleNotifications.map((n) => n.id));
       const next = new Set<string>();
       for (const id of prev) {
         if (validIds.has(id)) next.add(id);
       }
       return next.size === prev.size ? prev : next;
     });
-  }, [notifications]);
+  }, [visibleNotifications]);
+
+  const toggleFilterKey = (key: NotifFilterKey) => {
+    setActiveFilters((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const toggleSelectId = (id: string) => {
     setSelectedIds((prev) => {
@@ -64,7 +104,7 @@ export function NotificationsModal({
     const targetIds =
       selectedIds.size > 0
         ? Array.from(selectedIds)
-        : notifications.map((n) => n.id);
+        : visibleNotifications.map((n) => n.id);
     if (targetIds.length === 0) return;
     onMarkSelectedRead(targetIds);
     setSelectedIds(new Set());
@@ -75,7 +115,7 @@ export function NotificationsModal({
     const targetIds =
       selectedIds.size > 0
         ? Array.from(selectedIds)
-        : notifications.map((n) => n.id);
+        : visibleNotifications.map((n) => n.id);
     if (targetIds.length === 0) return;
     onDeleteSelected(targetIds);
     setSelectedIds(new Set());
@@ -166,6 +206,17 @@ export function NotificationsModal({
         </View>
       ) : null}
 
+      {notifications.length > 0 ? (
+        <NotifColorFilterBar
+          options={presentFilters}
+          activeFilters={activeFilters}
+          totalCount={notifications.length}
+          visibleCount={visibleNotifications.length}
+          onToggleFilter={toggleFilterKey}
+          colors={colors}
+        />
+      ) : null}
+
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
         {notifications.length === 0 ? (
           <View style={styles.emptyBox}>
@@ -174,16 +225,10 @@ export function NotificationsModal({
             </Text>
           </View>
         ) : (
-          notifications.map((notif) => {
+          visibleNotifications.map((notif) => {
             const hasUrl = Boolean(notif.url && notif.url.trim());
             const isSelected = selectedIds.has(notif.id);
-            const rawType = String(notif.type || '').toLowerCase();
-            const notifMeta =
-              rawType === 'error'
-                ? { label: 'ERRO', color: colors.danger, icon: 'alert' as const }
-                : rawType === 'chapter' || rawType === 'new_chapter'
-                  ? { label: 'NOVO CAP.', color: colors.success, icon: 'sparkles' as const }
-                  : { label: 'AVISO', color: colors.warning, icon: 'info' as const };
+            const notifMeta = getNotifMeta(notif, colors);
             const cardStyle = [
               styles.notifCardBlock,
               {

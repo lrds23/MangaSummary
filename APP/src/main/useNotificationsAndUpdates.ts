@@ -6,9 +6,10 @@ import { deleteNotification, upsertBatch, upsertNotification } from '../supabase
 import type { AppNotification, Reading } from '../types';
 import { generateId, STORAGE_KEYS, type SupabaseNotificationItem, type SupabaseReadingItem } from './constants';
 export function useNotificationsAndUpdates(s: any) {
-  const { readings, notifications, session, setCheckingUpdates, notifTombstonesRef, showToast, persistReadings, persistNotifications, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
+  const { readings, notifications, session, checkingUpdates, setCheckingUpdates, setCheckUpdatesProgress, notifTombstonesRef, showToast, persistReadings, persistNotifications, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
 
   const handleCheckUpdates = useCallback(async () => {
+    if (checkingUpdates) return;
     const candidates = readings.filter((r: any) => {
       if ((r.status || 'Lendo') !== 'Lendo') return false;
       const urls = [r.url, ...(r.altUrls || []).map((a: any) => a.url)];
@@ -21,7 +22,9 @@ export function useNotificationsAndUpdates(s: any) {
     }
 
     setCheckingUpdates(true);
+    setCheckUpdatesProgress({ current: 0, total: candidates.length });
     try {
+      let processed = 0;
       let updatedCount = 0;
       const now = Date.now();
       const updatedMap = new Map<string, Reading>();
@@ -29,6 +32,8 @@ export function useNotificationsAndUpdates(s: any) {
 
       for (const item of candidates) {
         const res = await checkMangaDexChapter(item);
+        processed += 1;
+        setCheckUpdatesProgress({ current: processed, total: candidates.length });
         if (!res) continue;
 
         const curNum = parseChapterNum(item.chapter);
@@ -101,8 +106,9 @@ export function useNotificationsAndUpdates(s: any) {
       addSystemNotification('Erro no MangaDex', 'Erro ao verificar capítulos no MangaDex.', 'error');
     } finally {
       setCheckingUpdates(false);
+      setCheckUpdatesProgress(null);
     }
-  }, [addSystemNotification, isSupabaseDestination, notifications, persistNotifications, persistReadings, readings, session, showToast, triggerFileCloudAutoSync]);
+  }, [addSystemNotification, checkingUpdates, isSupabaseDestination, notifications, persistNotifications, persistReadings, readings, session, setCheckUpdatesProgress, setCheckingUpdates, showToast, triggerFileCloudAutoSync]);
 
   // Notifications handlers
   const handleMarkSelectedNotifsRead = useCallback(
