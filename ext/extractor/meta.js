@@ -1,0 +1,308 @@
+(() => {
+  const E = (globalThis.__CT_EX = globalThis.__CT_EX || {});
+  const {
+    cleanText, getMeta, jsonLdItems, resolveLdRef, jsonLdSiteName,
+    url, hostname, siteInfo, getFromInfoMap, siteNameGlobal, hostCompactGlobal, title
+  } = E;
+  const normalizeType = (raw) => {
+    const s = (raw || '').toLowerCase();
+    if (!s) return '';
+    if (/\bmanhwa\b|korean|coreano/.test(s)) return 'Manhwa';
+    if (/\bmanhua\b|chinese|chin[eê]s/.test(s)) return 'Manhua';
+    if (/\bwebtoon\b/.test(s)) return 'Webtoon';
+    if (/\bmang[aá]\b|japanese|japon[eê]s|oneshot|doujinshi/.test(s)) return 'Mangá';
+    if (/\b(?:light\s*novel|web\s*novel|novel)\b/.test(s)) return 'Novel';
+    if (/\b(?:comic|hq|graphic\s*novel|bande\s*dessin[eé]e|superhero)\b/.test(s)) return 'HQ / Comic';
+    return '';
+  };
+
+  const extractType = () => {
+    const infoType = getFromInfoMap(['type', 'tipo', 'format', 'formato', 'origin', 'país', 'pais', 'category', 'categoria']);
+    const fromInfo = normalizeType(infoType);
+    if (fromInfo) return fromInfo;
+
+    if (siteInfo && siteInfo.type) return siteInfo.type;
+
+    const metaCombined = [
+      getMeta(['meta[name="keywords"]', 'meta[property="og:description"]', 'meta[name="description"]']),
+      url,
+      document.title
+    ].join(' ');
+
+    const fromMeta = normalizeType(metaCombined);
+    if (fromMeta) return fromMeta;
+
+    return 'Mangá';
+  };
+
+  const type = extractType();
+
+  // 4. Extract Publisher / Platform / Scan
+  const formatHostname = (host) => {
+    const base = host.split('.')[0] || host;
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  };
+
+  const extractPublisher = () => {
+    for (const ld of jsonLdItems) {
+      if (!ld?.publisher) continue;
+      const pub = resolveLdRef(ld.publisher);
+      if (typeof pub === 'string' && cleanText(pub)) return cleanText(pub);
+      if (typeof pub?.name === 'string' && cleanText(pub.name)) return cleanText(pub.name);
+    }
+
+    const infoPub = getFromInfoMap([
+      'publisher',
+      'publicadora',
+      'editora',
+      'serialization',
+      'revista',
+      'magazine',
+      'studio',
+      'estúdio',
+      'estudio',
+      'scanlator',
+      'scan',
+      'group',
+      'grupo'
+    ]);
+    if (infoPub && infoPub.toLowerCase() !== 'updating' && infoPub.toLowerCase() !== 'n/a') {
+      return infoPub;
+    }
+
+    if (siteInfo && siteInfo.publisher) return siteInfo.publisher;
+
+    const ogSite = getMeta(['meta[property="og:site_name"]', 'meta[name="application-name"]']) || jsonLdSiteName;
+    if (ogSite) return ogSite;
+
+    return formatHostname(hostname);
+  };
+
+  const publisher = extractPublisher();
+
+  // 5. Extract Author / Artist
+  const isValidMetaVal = (val) =>
+    Boolean(val) && !/^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?)$/i.test(val.trim());
+
+  const isSiteOrInvalidAuthor = (val) => {
+    if (!isValidMetaVal(val)) return true;
+    const clean = cleanText(val);
+    const norm = clean
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]/g, '');
+    if (!norm || norm.length < 2) return true;
+    if (/^(?:admin|staff|team|editor|redacao|scan|scans|uploader|unknown|anonimo|anonymous)$/i.test(norm)) {
+      return true;
+    }
+    const compact = (s) =>
+      String(s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
+    const siteCompact = compact(siteNameGlobal);
+    const pubCompact = compact(publisher);
+    if (siteCompact && siteCompact.length >= 3 && (norm === siteCompact || norm.includes(siteCompact))) {
+      return true;
+    }
+    if (hostCompactGlobal && hostCompactGlobal.length >= 4 && (norm === hostCompactGlobal || norm.includes(hostCompactGlobal))) {
+      return true;
+    }
+    if (pubCompact && pubCompact.length >= 4 && norm === pubCompact) {
+      return true;
+    }
+    return false;
+  };
+
+  const extractAuthor = () => {
+    for (const ld of jsonLdItems) {
+      const rawAuthor = ld?.author || ld?.creator;
+      if (!rawAuthor) continue;
+      const list = Array.isArray(rawAuthor) ? rawAuthor : [rawAuthor];
+      const names = list
+        .map((a) => {
+          const resolved = resolveLdRef(a);
+          return typeof resolved === 'string' ? cleanText(resolved) : cleanText(resolved?.name);
+        })
+        .filter((n) => !isSiteOrInvalidAuthor(n));
+      if (names.length > 0) return Array.from(new Set(names)).join(', ');
+    }
+
+    const authorVal = getFromInfoMap(['author', 'autor', 'writer', 'roteirista', 'creator', 'criador', 'story']);
+    const artistVal = getFromInfoMap(['artist', 'artista', 'illustrator', 'ilustrador', 'art']);
+    const parts = [];
+    if (!isSiteOrInvalidAuthor(authorVal)) parts.push(authorVal);
+    if (!isSiteOrInvalidAuthor(artistVal) && artistVal.toLowerCase() !== (authorVal || '').toLowerCase()) {
+      parts.push(artistVal);
+    }
+    if (parts.length > 0) return parts.join(' / ');
+
+    const metaAuthor = getMeta(['meta[name="author"]']);
+    return !isSiteOrInvalidAuthor(metaAuthor) ? metaAuthor : '';
+  };
+
+  const author = extractAuthor();
+
+  // 6. Extract Genres
+  const extractGenres = () => {
+    for (const ld of jsonLdItems) {
+      const rawGenre = ld?.genre || ld?.keywords;
+      if (!rawGenre) continue;
+      if (Array.isArray(rawGenre)) {
+        const list = rawGenre.map((g) => cleanText(typeof g === 'string' ? g : g?.name)).filter(Boolean);
+        if (list.length > 0) return list.slice(0, 8).join(', ');
+      }
+      if (typeof rawGenre === 'string' && cleanText(rawGenre)) {
+        return rawGenre
+          .split(/[,;|]/)
+          .map((g) => cleanText(g))
+          .filter(Boolean)
+          .slice(0, 8)
+          .join(', ');
+      }
+    }
+
+    const set = new Set();
+    const addGenreCandidate = (raw) => {
+      const txt = cleanText(raw);
+      if (
+        txt &&
+        txt.length >= 2 &&
+        txt.length < 32 &&
+        !/^(more|ver mais|\+|genres?|g[êe]neros?|tags?|all|todos)$/i.test(txt)
+      ) {
+        set.add(txt);
+      }
+    };
+
+    const genreEls = document.querySelectorAll(
+      '.genres-content a, .mgen a, [class*="genre"] a, [class*="genre"] button, [class*="genre"] span, [class*="tag"] a, [rel="tag"], a[href*="/genre/"], a[href*="/genres/"], a[href*="genre="], a[href*="genres="], a[href*="/tag/"]'
+    );
+    genreEls.forEach((el) => addGenreCandidate(el.textContent));
+
+    // Look for a heading/label "Genres" / "Gêneros" and read chips from its sibling or parent container
+    if (set.size === 0) {
+      const labelNodes = document.querySelectorAll('h2, h3, h4, h5, span, p, strong, b, label');
+      for (const node of labelNodes) {
+        const txt = cleanText(node.textContent).replace(/[:：]$/, '');
+        if (/^(?:genres?|g[êe]neros?|tags?)$/i.test(txt)) {
+          const container = node.nextElementSibling || node.parentElement;
+          if (container) {
+            container.querySelectorAll('a, button, span').forEach((chip) => {
+              if (chip !== node && chip.children.length === 0) {
+                addGenreCandidate(chip.textContent);
+              }
+            });
+          }
+          if (set.size > 0) break;
+        }
+      }
+    }
+
+    if (set.size > 0) {
+      return Array.from(set).slice(0, 8).join(', ');
+    }
+
+    const infoGenres = getFromInfoMap(['genre', 'genres', 'gênero', 'gêneros', 'genero', 'generos', 'tags']);
+    if (infoGenres) return infoGenres;
+
+    return '';
+  };
+
+  const genres = extractGenres();
+
+  // 7. Extract Cover Image
+  const isBadCoverUrl = (src) => {
+    if (!src || /^data:/i.test(src) || /\.svg(?:\?|$)/i.test(src)) return true;
+    return /(?:logo|favicon|avatar|badge|discord|patreon|paypal|ko-fi|banner|placeholder|default[-_]?og)/i.test(
+      src
+    );
+  };
+
+  const resolveUrl = (src) => {
+    try {
+      return new URL(src, window.location.href).href;
+    } catch {
+      return '';
+    }
+  };
+
+  const pickImgUrl = (img) => {
+    if (!img) return '';
+    const candidates = [
+      img.getAttribute('data-lazy-src'),
+      img.getAttribute('data-src'),
+      img.getAttribute('data-original'),
+      img.getAttribute('data-cfsrc'),
+      img.getAttribute('data-lazy'),
+      img.getAttribute('data-srcset')?.split(',')[0]?.trim().split(/\s+/)[0],
+      img.getAttribute('srcset')?.split(',')[0]?.trim().split(/\s+/)[0],
+      img.currentSrc,
+      img.getAttribute('src')
+    ];
+    for (const raw of candidates) {
+      const resolved = resolveUrl(raw);
+      if (resolved && /^https?:\/\//i.test(resolved) && !isBadCoverUrl(resolved)) {
+        return resolved;
+      }
+    }
+    return '';
+  };
+
+  const extractCover = () => {
+    // 1. JSON-LD image / primaryImageOfPage / thumbnailUrl (first data source)
+    for (const ld of jsonLdItems) {
+      const candidates = [ld?.image, ld?.primaryImageOfPage, ld?.thumbnailUrl].filter(Boolean);
+      for (const cand of candidates) {
+        const list = Array.isArray(cand) ? cand : [cand];
+        for (const item of list) {
+          const resolvedObj = resolveLdRef(item);
+          const ldImg =
+            typeof resolvedObj === 'string'
+              ? resolvedObj
+              : resolvedObj?.url || resolvedObj?.contentUrl || '';
+          const resolved = resolveUrl(ldImg);
+          if (resolved && /^https?:\/\//i.test(resolved) && !isBadCoverUrl(resolved)) {
+            return resolved;
+          }
+        }
+      }
+    }
+
+    // 2. Prefer explicit cover/poster DOM elements on series pages
+    const imgSelectors = [
+      '.summary_image a img',
+      '.summary_image img',
+      '.tab-summary img',
+      '.manga-info-pic img',
+      '.post-thumb img',
+      '.thumb img',
+      '.series-thumb img',
+      '.manga-cover img',
+      'img[itemprop="image"]',
+      'img[alt*="poster" i]',
+      'img[alt*="cover" i]'
+    ];
+    for (const sel of imgSelectors) {
+      const img = document.querySelector(sel);
+      const picked = pickImgUrl(img);
+      if (picked) return picked;
+    }
+
+    // 3. Fallback to og:image / twitter:image (filtering out site-wide logos/banners)
+    const ogImg = getMeta(['meta[property="og:image"]', 'meta[name="twitter:image"]']);
+    const resolvedOg = resolveUrl(ogImg);
+    if (resolvedOg && /^https?:\/\//i.test(resolvedOg) && !isBadCoverUrl(resolvedOg)) {
+      return resolvedOg;
+    }
+
+    return '';
+  };
+
+  const coverUrl = extractCover();
+
+  // 8. Extract Site Status (publication status on source site)
+  Object.assign(E, { type, publisher, author, genres, coverUrl });
+})();

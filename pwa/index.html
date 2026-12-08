@@ -508,34 +508,52 @@
       <form id="readingForm" class="form" autocomplete="off">
         <input type="hidden" id="entryId" />
         <input type="hidden" id="coverUrlInput" />
-        <div class="field">
-          <label for="titleInput">Nome da Obra *</label>
-          <div class="input-with-btn title-combobox-row">
-            <div class="title-combobox" id="titleCombobox">
-              <input id="titleInput" type="text" required placeholder="Ex: Solo Leveling, One Piece..." autocomplete="off" aria-expanded="false" aria-controls="titleComboboxDropdown" />
-              <button type="button" id="titleComboboxToggleBtn" class="title-combobox-toggle" title="Títulos alternativos" aria-label="Mostrar títulos alternativos" aria-expanded="false">▾</button>
-              <div id="titleComboboxDropdown" class="title-combobox-dropdown hidden" role="listbox">
-                <div id="editAltTitlesList" class="title-combobox-list"></div>
-                <div class="title-combobox-footer">
-                  <button type="button" id="titleComboboxAddTrigger" class="title-combobox-add-trigger">+ Adicionar título alternativo</button>
-                  <div id="titleComboboxAddRow" class="title-combobox-add-row hidden">
-                    <input id="editAltTitleInput" type="text" placeholder="Adicionar título alternativo..." />
-                    <button type="button" id="addEditAltTitleBtn" class="btn btn-secondary btn-sm">Adicionar</button>
+        <div class="top-preview">
+          <div class="cover-box" id="coverPreviewBox">
+            <img id="editCoverPreview" class="edit-cover-preview hidden" alt="Prévia da capa" referrerpolicy="no-referrer" />
+            <span id="editCoverPlaceholder" class="cover-placeholder" aria-hidden="true">
+              <svg class="heroicon" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.25 4.533A9.707 9.707 0 0 0 6 3a9.735 9.735 0 0 0-3.25.555.75.75 0 0 0-.5.707v14.25a.75.75 0 0 0 1 .707A8.237 8.237 0 0 1 6 18.75c1.995 0 3.823.707 5.25 1.886V4.533ZM12.75 20.636A8.214 8.214 0 0 1 18 18.75c.966 0 1.89.166 2.75.47a.75.75 0 0 0 1-.708V4.262a.75.75 0 0 0-.5-.707A9.735 9.735 0 0 0 18 3a9.707 9.707 0 0 0-5.25 1.533v16.103Z"/></svg>
+            </span>
+            <div class="cover-box-actions">
+              <button type="button" id="refreshEditCoverBtn" class="cover-box-action-btn" title="Recarregar Capa" aria-label="Recarregar Capa">
+                <svg class="heroicon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0 1 12.548-3.364l1.903 1.903h-3.183a.75.75 0 1 0 0 1.5h4.992a.75.75 0 0 0 .75-.75V4.356a.75.75 0 0 0-1.5 0v3.18l-1.9-1.9A9 9 0 0 0 3.306 9.67a.75.75 0 1 0 1.45.388Zm15.408 3.352a.75.75 0 0 0-.919.53 7.5 7.5 0 0 1-12.548 3.364l-1.902-1.903h3.183a.75.75 0 0 0 0-1.5H2.984a.75.75 0 0 0-.75.75v4.992a.75.75 0 0 0 1.5 0v-3.18l1.9 1.9a9 9 0 0 0 15.059-4.035.75.75 0 0 0-.53-.918Z" clip-rule="evenodd"/></svg>
+              </button>
+              <button type="button" id="pickEditCoverBtn" class="cover-box-action-btn" title="Editar a URL da capa" aria-label="Editar a URL da capa">
+                <svg class="heroicon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.731 2.269a2.625 2.625 0 0 0-3.712 0l-1.157 1.157 3.712 3.712 1.157-1.157a2.625 2.625 0 0 0 0-3.712ZM19.513 8.199l-3.712-3.712-12.15 12.15a5.25 5.25 0 0 0-1.32 2.214l-.8 2.685a.75.75 0 0 0 .933.933l2.685-.8a5.25 5.25 0 0 0 2.214-1.32L19.513 8.2Z"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="top-fields">
+            <div class="field">
+              <label for="titleInput">Nome da Obra *</label>
+              <div class="input-with-btn title-combobox-row">
+                <div class="title-combobox" id="titleCombobox">
+                  <input id="titleInput" type="text" required placeholder="Ex: Solo Leveling, One Piece..." autocomplete="off" aria-expanded="false" aria-controls="titleComboboxDropdown" />
+                  <button type="button" id="titleComboboxToggleBtn" class="title-combobox-toggle" title="Títulos alternativos" aria-label="Mostrar títulos alternativos" aria-expanded="false">▾</button>
+                  <div id="titleComboboxDropdown" class="title-combobox-dropdown hidden" role="listbox">
+                    <div id="editAltTitlesList" class="title-combobox-list"></div>
+                    <div class="title-combobox-footer">
+                      <button type="button" id="titleComboboxAddTrigger" class="title-combobox-add-trigger">+ Adicionar título alternativo</button>
+                      <div id="titleComboboxAddRow" class="title-combobox-add-row hidden">
+                        <input id="editAltTitleInput" type="text" placeholder="Adicionar título alternativo..." />
+                        <button type="button" id="addEditAltTitleBtn" class="btn btn-secondary btn-sm">Adicionar</button>
+                      </div>
+                    </div>
                   </div>
                 </div>
+                <button type="button" id="editEnrichBtn" class="btn btn-secondary btn-sm" title="Buscar capa, autor, gêneros e tipo"><svg class="heroicon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 4.5a.75.75 0 0 1 .721.544l.813 2.846a3.75 3.75 0 0 0 2.576 2.576l2.846.813a.75.75 0 0 1 0 1.442l-2.846.813a3.75 3.75 0 0 0-2.576 2.576l-.813 2.846a.75.75 0 0 1-1.442 0l-.813-2.846a3.75 3.75 0 0 0-2.576-2.576l-2.846-.813a.75.75 0 0 1 0-1.442l2.846-.813A3.75 3.75 0 0 0 7.466 7.89l.813-2.846A.75.75 0 0 1 9 4.5ZM18 1.5a.75.75 0 0 1 .728.568l.258 1.036c.236.94.97 1.674 1.91 1.91l1.036.258a.75.75 0 0 1 0 1.456l-1.036.258c-.94.236-1.674.97-1.91 1.91l-.258 1.036a.75.75 0 0 1-1.456 0l-.258-1.036a2.625 2.625 0 0 0-1.91-1.91l-1.036-.258a.75.75 0 0 1 0-1.456l1.036-.258a2.625 2.625 0 0 0 1.91-1.91l.258-1.036A.75.75 0 0 1 18 1.5ZM16.5 15a.75.75 0 0 1 .712.513l.394 1.183c.15.447.5.799.948.948l1.183.395a.75.75 0 0 1 0 1.422l-1.183.395c-.447.15-.799.5-.948.948l-.395 1.183a.75.75 0 0 1-1.422 0l-.395-1.183a1.5 1.5 0 0 0-.948-.948l-1.183-.395a.75.75 0 0 1 0-1.422l1.183-.395c.447-.15.799-.5.948-.948l.395-1.183A.75.75 0 0 1 16.5 15Z" clip-rule="evenodd"/></svg> Buscar dados</button>
               </div>
             </div>
-            <button type="button" id="editEnrichBtn" class="btn btn-secondary btn-sm" title="Buscar capa, autor, gêneros e tipo"><svg class="heroicon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 4.5a.75.75 0 0 1 .721.544l.813 2.846a3.75 3.75 0 0 0 2.576 2.576l2.846.813a.75.75 0 0 1 0 1.442l-2.846.813a3.75 3.75 0 0 0-2.576 2.576l-.813 2.846a.75.75 0 0 1-1.442 0l-.813-2.846a3.75 3.75 0 0 0-2.576-2.576l-2.846-.813a.75.75 0 0 1 0-1.442l2.846-.813A3.75 3.75 0 0 0 7.466 7.89l.813-2.846A.75.75 0 0 1 9 4.5ZM18 1.5a.75.75 0 0 1 .728.568l.258 1.036c.236.94.97 1.674 1.91 1.91l1.036.258a.75.75 0 0 1 0 1.456l-1.036.258c-.94.236-1.674.97-1.91 1.91l-.258 1.036a.75.75 0 0 1-1.456 0l-.258-1.036a2.625 2.625 0 0 0-1.91-1.91l-1.036-.258a.75.75 0 0 1 0-1.456l1.036-.258a2.625 2.625 0 0 0 1.91-1.91l.258-1.036A.75.75 0 0 1 18 1.5ZM16.5 15a.75.75 0 0 1 .712.513l.394 1.183c.15.447.5.799.948.948l1.183.395a.75.75 0 0 1 0 1.422l-1.183.395c-.447.15-.799.5-.948.948l-.395 1.183a.75.75 0 0 1-1.422 0l-.395-1.183a1.5 1.5 0 0 0-.948-.948l-1.183-.395a.75.75 0 0 1 0-1.422l1.183-.395c.447-.15.799-.5.948-.948l.395-1.183A.75.75 0 0 1 16.5 15Z" clip-rule="evenodd"/></svg> Buscar dados</button>
-          </div>
-        </div>
-        <div class="row-2">
-          <div class="field">
-            <label for="chapterInput">Capítulo</label>
-            <input id="chapterInput" type="text" inputmode="decimal" placeholder="Ex: 120" />
-          </div>
-          <div class="field">
-            <label for="editLatestChapter">Último / Total Cap.</label>
-            <input id="editLatestChapter" type="text" placeholder="Ex: 120" />
+            <div class="row-2">
+              <div class="field">
+                <label for="chapterInput">Capítulo</label>
+                <input id="chapterInput" type="text" inputmode="decimal" placeholder="Ex: 120" />
+              </div>
+              <div class="field">
+                <label for="editLatestChapter">Último / Total Cap.</label>
+                <input id="editLatestChapter" type="text" placeholder="Ex: 120" />
+              </div>
+            </div>
           </div>
         </div>
         <div class="field">
@@ -668,26 +686,6 @@
         <div class="field">
           <label for="notesInput">Notas</label>
           <textarea id="notesInput" rows="2" placeholder="Anotações pessoais..."></textarea>
-        </div>
-        <div class="edit-cover-footer" id="editCoverFooter">
-          <div class="edit-cover-thumb-wrap">
-            <img id="editCoverPreview" class="edit-cover-preview hidden" alt="Prévia da capa" referrerpolicy="no-referrer" />
-            <div id="editCoverPlaceholder" class="edit-cover-placeholder" aria-hidden="true">
-              <svg class="heroicon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.25 4.533A9.707 9.707 0 0 0 6 3a9.735 9.735 0 0 0-3.25.555.75.75 0 0 0-.5.707v14.25a.75.75 0 0 0 1 .707A8.237 8.237 0 0 1 6 18.75c1.995 0 3.823.707 5.25 1.886V4.533ZM12.75 20.636A8.214 8.214 0 0 1 18 18.75c.966 0 1.89.166 2.75.47a.75.75 0 0 0 1-.708V4.262a.75.75 0 0 0-.5-.707A9.735 9.735 0 0 0 18 3a9.707 9.707 0 0 0-5.25 1.533v16.103Z"/></svg>
-            </div>
-          </div>
-          <div class="edit-cover-footer-actions">
-            <span class="edit-cover-footer-label">Capa da Obra</span>
-            <div class="edit-cover-footer-btns">
-              <button type="button" id="refreshEditCoverBtn" class="btn btn-secondary btn-sm" title="Recarregar capa">
-                <svg class="heroicon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0 1 12.548-3.364l1.903 1.903h-3.183a.75.75 0 1 0 0 1.5h4.992a.75.75 0 0 0 .75-.75V4.356a.75.75 0 0 0-1.5 0v3.18l-1.9-1.9A9 9 0 0 0 3.306 9.67a.75.75 0 1 0 1.45.388Zm15.408 3.352a.75.75 0 0 0-.919.53 7.5 7.5 0 0 1-12.548 3.364l-1.902-1.903h3.183a.75.75 0 0 0 0-1.5H2.984a.75.75 0 0 0-.75.75v4.992a.75.75 0 0 0 1.5 0v-3.18l1.9 1.9a9 9 0 0 0 15.059-4.035.75.75 0 0 0-.53-.918Z" clip-rule="evenodd"/></svg>
-                Recarregar Capa
-              </button>
-              <button type="button" id="pickEditCoverBtn" class="btn btn-secondary btn-sm" title="Editar a URL da capa" aria-label="Editar a URL da capa">
-                <svg class="heroicon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.731 2.269a2.625 2.625 0 0 0-3.712 0l-1.157 1.157 3.712 3.712 1.157-1.157a2.625 2.625 0 0 0 0-3.712ZM19.513 8.199l-3.712-3.712-12.15 12.15a5.25 5.25 0 0 0-1.32 2.214l-.8 2.685a.75.75 0 0 0 .933.933l2.685-.8a5.25 5.25 0 0 0 2.214-1.32L19.513 8.2Z"/></svg>
-              </button>
-            </div>
-          </div>
         </div>
         <div class="form-actions">
           <button type="button" id="cancelEditBtn" class="btn btn-secondary">Cancelar</button>
@@ -844,8 +842,22 @@
   <script src="site-rules.js"></script>
   <script src="search-engines.js"></script>
   <script src="config.js"></script>
+  <script src="shared/sb-auth.js"></script>
+  <script src="shared/sb-readings-crud.js"></script>
+  <script src="shared/sb-readings-sync.js"></script>
+  <script src="shared/sb-engines.js"></script>
+  <script src="shared/sb-notifs-prefs.js"></script>
   <script src="supabase-client.js"></script>
+  <script src="shared/extras-core.js"></script>
+  <script src="shared/extras-import.js"></script>
+  <script src="shared/extras-meta-a.js"></script>
+  <script src="shared/extras-meta-b.js"></script>
+  <script src="shared/extras-meta-c.js"></script>
+  <script src="shared/extras-backups.js"></script>
+  <script src="shared/extras-dup.js"></script>
+  <script src="shared/extras-summary.js"></script>
   <script src="reading-extras.js"></script>
+  <script src="shared/sec-pin-queue.js"></script>
   <script src="./security-sync.js"></script>
   <script src="../cloud/pack.js"></script>
   <script src="../cloud/merge.js"></script>
@@ -857,6 +869,30 @@
   <script src="../cloud/webdav.js"></script>
   <script src="../cloud/defaults.js"></script>
   <script src="../cloud/index.js"></script>
+  <script src="app/state.js"></script>
+  <script src="app/helpers.js"></script>
+  <script src="app/cover-cache.js"></script>
+  <script src="app/cloud-sync.js"></script>
+  <script src="app/supabase-sync.js"></script>
+  <script src="app/form-fields.js"></script>
+  <script src="app/form-modal.js"></script>
+  <script src="app/cover-recovery.js"></script>
+  <script src="app/settings-ui.js"></script>
+  <script src="app/settings-cloud.js"></script>
+  <script src="app/cloud-login.js"></script>
+  <script src="app/stats.js"></script>
+  <script src="app/modals-history-schedule.js"></script>
+  <script src="app/notifications.js"></script>
+  <script src="app/list-filters.js"></script>
+  <script src="app/list-card-cover.js"></script>
+  <script src="app/list-card-body.js"></script>
+  <script src="app/list-card-actions.js"></script>
+  <script src="app/list.js"></script>
+  <script src="app/list-bulk.js"></script>
+  <script src="app/export-import.js"></script>
+  <script src="app/tab-search.js"></script>
+  <script src="app/rules-history.js"></script>
+  <script src="app/security-ui.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

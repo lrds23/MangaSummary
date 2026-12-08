@@ -1,0 +1,24 @@
+# Dependências e Builds
+node_modules/
+bin/
+obj/
+dist/
+build/
+.next/
+vendor/
+
+# Lockfiles e Logs (grandes devoradores de tokens)
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+*.log
+*.min.js
+*.map
+
+# Mídia e Dados
+*.png
+*.jpg
+*.svg
+*.pdf
+*.sqlite
+*.db

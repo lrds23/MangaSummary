@@ -1,0 +1,258 @@
+import React from 'react';
+import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import type { Reading, RelationEntry, ThemeColors } from '../../types';
+import { AppIcon } from '../AppIcon';
+import { styles } from './styles';
+
+export function renderFormRelationsAndFooter(ctx: any) {
+  const {
+    colors, inputStyle, relations, handleRemoveRelation, newRelType, setNewRelType,
+    newRelTitle, setNewRelTitle, newRelUrl, setNewRelUrl,
+    handleAddRelation, editing, allReadings, relatedIds, toggleRelatedId,
+    relatedQuery, setRelatedQuery, availableRelated,
+    onClose, handleFetchMetadata, fetchingMeta, handleSubmit,
+  } = ctx;
+  return (
+    <>
+        <Text style={[styles.label, { color: colors.textMuted }]}>
+          Sequências e Prequels ({relations.length})
+        </Text>
+        <View
+          style={[
+            styles.altTitlesBox,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          ]}
+        >
+          {relations.length > 0 ? (
+            <View style={styles.altTitlesList}>
+              {relations.map((rel: RelationEntry, idx: number) => (
+                <View
+                  key={`${rel.relation_type}-${rel.title}-${idx}`}
+                  style={[
+                    styles.relationItemRow,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={styles.altTitleMetaRow}>
+                      <View
+                        style={[
+                          styles.altTitleBadge,
+                          {
+                            backgroundColor:
+                              rel.relation_type === 'sequel' ? '#38bdf822' : '#a855f722',
+                            borderColor:
+                              rel.relation_type === 'sequel' ? '#38bdf8' : '#a855f7',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.altTitleBadgeText,
+                            {
+                              color:
+                                rel.relation_type === 'sequel' ? '#38bdf8' : '#a855f7',
+                            },
+                          ]}
+                        >
+                          {rel.relation_type === 'sequel' ? '⏭ Sequência' : '⏮ Prequel'}
+                        </Text>
+                      </View>
+                      {rel.source ? (
+                        <View
+                          style={[
+                            styles.altTitleBadge,
+                            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                          ]}
+                        >
+                          <Text style={[styles.altTitleBadgeText, { color: colors.textMuted }]}>
+                            {rel.source}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={[styles.altTitleText, { color: colors.text }]} numberOfLines={2}>
+                      {rel.title}
+                    </Text>
+                    {rel.url ? (
+                      <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]} numberOfLines={1}>
+                        {rel.url}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => handleRemoveRelation(idx)}
+                    accessibilityLabel={`Remover relação ${rel.title}`}
+                    style={[
+                      styles.altTitleRemoveBtn,
+                      { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+                    ]}
+                  >
+                    <AppIcon name="close" size={12} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
+              Nenhuma sequência ou prequel cadastrada.
+            </Text>
+          )}
+
+          <View style={styles.relationAddBox}>
+            <View style={styles.relationTypeToggle}>
+              {(['sequel', 'prequel'] as const).map((rt) => {
+                const active = newRelType === rt;
+                return (
+                  <TouchableOpacity
+                    key={rt}
+                    onPress={() => setNewRelType(rt)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.accent : colors.surface,
+                        borderColor: active ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.accentText : colors.text },
+                      ]}
+                    >
+                      {rt === 'sequel' ? '⏭ Sequência' : '⏮ Prequel'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TextInput
+              value={newRelTitle}
+              onChangeText={setNewRelTitle}
+              placeholder="Título da sequência/prequel..."
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  color: colors.text,
+                  paddingVertical: 7,
+                },
+              ]}
+            />
+            <View style={styles.altTitleAddRow}>
+              <TextInput
+                value={newRelUrl}
+                onChangeText={setNewRelUrl}
+                placeholder="URL opcional (https://...)"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                keyboardType="url"
+                style={[
+                  styles.input,
+                  styles.flex1,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    color: colors.text,
+                    paddingVertical: 7,
+                  },
+                ]}
+              />
+              <TouchableOpacity
+                onPress={handleAddRelation}
+                disabled={!newRelTitle.trim()}
+                accessibilityLabel="Adicionar relação"
+                style={[
+                  styles.relationAddBtn,
+                  {
+                    backgroundColor: colors.accent,
+                    opacity: newRelTitle.trim() ? 1 : 0.45,
+                  },
+                ]}
+              >
+                <Text style={[styles.chipText, { color: colors.accentText }]}>+ Adicionar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
+        {allReadings.length > 1 ? (
+          <>
+            <Text style={[styles.label, { color: colors.textMuted }]}>
+              Leituras Relacionadas ({relatedIds.length})
+            </Text>
+            <Text style={[styles.helperText, { color: colors.textMuted, marginBottom: 6 }]}>
+              Vincule continuações, prequels ou spin-offs para navegar entre obras relacionadas diretamente pelo card.
+            </Text>
+            <TextInput
+              value={relatedQuery}
+              onChangeText={setRelatedQuery}
+              placeholder="Filtrar leituras para vincular..."
+              placeholderTextColor={colors.textMuted}
+              style={[...inputStyle, { marginBottom: 8 }]}
+            />
+            <View style={styles.chipsWrap}>
+              {availableRelated.slice(0, 20).map((r: Reading) => {
+                const selected = relatedIds.includes(r.id);
+                return (
+                  <TouchableOpacity
+                    key={r.id}
+                    onPress={() => toggleRelatedId(r.id)}
+                    accessibilityLabel={`Vincular obra relacionada: ${r.title}`}
+                    style={[
+                      styles.chip,
+                      {
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        backgroundColor: selected ? colors.accent : colors.surfaceAlt,
+                        borderColor: selected ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    {selected ? (
+                      <AppIcon name="check" size={12} color={colors.accentText} />
+                    ) : null}
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: selected ? colors.accentText : colors.text },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {r.title}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
+
+        <View style={styles.footerBtns}>
+          <TouchableOpacity
+            onPress={onClose}
+            accessibilityLabel="Cancelar"
+            style={[
+              styles.secondaryBtn,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.btnText, { color: colors.text }]}>Cancelar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleSubmit}
+            accessibilityLabel={editing ? 'Salvar alterações' : 'Adicionar leitura'}
+            style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
+          >
+            <Text style={[styles.btnText, { color: colors.accentText }]}>
+              {editing ? 'Salvar Alterações' : 'Adicionar Leitura'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+    </>
+  );
+}
