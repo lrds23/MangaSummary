@@ -232,7 +232,7 @@ if (coverRecoverySaveBtn) {
 }
 if (markAllNotifsReadBtn) {
   markAllNotifsReadBtn.addEventListener('click', async () => {
-    const hasSelected = selectedNotifIds.size > 0;
+    const hasSelected = notifSelectMode && selectedNotifIds.size > 0;
     const visibleIds = new Set(getFilteredNotifications().map((n) => n.id));
     const now = Date.now();
     const changed = [];
@@ -256,7 +256,7 @@ if (markAllNotifsReadBtn) {
 }
 if (clearAllNotifsBtn) {
   clearAllNotifsBtn.addEventListener('click', async () => {
-    const hasSelected = selectedNotifIds.size > 0;
+    const hasSelected = notifSelectMode && selectedNotifIds.size > 0;
     const visibleIds = new Set(getFilteredNotifications().map((n) => n.id));
     const targetIds = hasSelected ? selectedNotifIds : visibleIds;
     const targetList = notifications.filter((n) => targetIds.has(n.id));

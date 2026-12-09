@@ -14,7 +14,7 @@ export function renderFormTopAndTitleSection(ctx: any) {
     titleDropdownOpen, setTitleDropdownOpen, titleOpenSnapshot, remainingAltTitles,
     filteredAltTitles, altTitles, handlePromoteAltTitle, handleRemoveAltTitle,
     newAltTitle, setNewAltTitle, handleAddManualAltTitle, metaMessage,
-    isPcProxyEnv, handleFetchMetadata, fetchingMeta, error, setError, inputStyle,
+    isPcProxyEnv, error, setError, inputStyle,
   } = ctx;
   return (
     <>
@@ -85,33 +85,9 @@ export function renderFormTopAndTitleSection(ctx: any) {
           </View>
 
           <View style={styles.topFieldsCol}>
-            <View style={[styles.labelRow, { marginTop: 0, gap: 6, flexWrap: 'wrap' }]}>
-              <Text style={[styles.label, { color: colors.textMuted, marginTop: 0, marginBottom: 0 }]}>
-                Nome da obra *
-              </Text>
-              <TouchableOpacity
-                onPress={handleFetchMetadata}
-                disabled={fetchingMeta}
-                accessibilityLabel="Buscar dados"
-                style={[
-                  styles.metaBtn,
-                  {
-                    backgroundColor: colors.accent + '22',
-                    borderColor: colors.accent,
-                    opacity: fetchingMeta ? 0.6 : 1,
-                  },
-                ]}
-              >
-                {fetchingMeta ? (
-                  <ActivityIndicator size="small" color={colors.accent} />
-                ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                    <AppIcon name="sparkles" size={13} color={colors.accent} />
-                    <Text style={[styles.metaBtnText, { color: colors.accent }]}>Buscar dados</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-            </View>
+            <Text style={[styles.label, { color: colors.textMuted, marginTop: 0 }]}>
+              Nome da obra *
+            </Text>
             <View style={[styles.comboboxWrap, styles.topComboboxWrap]}>
               <View style={styles.comboboxInputRow}>
                 <TextInput

@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Alert, Animated, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { PALETTES } from '../config';
 import { scheduleCloudAutoSync, type CloudDestination, type CloudEnvelope, type CloudLocalData } from '../cloudSync';
 import { pushRulesMetadata, upsertNotification, type RulesSnapshot, type SiteRuleSnapshotEntry } from '../supabase';
 import { mergeAltTitles, mergeRelations, normalizeAltTitles, normalizeRelations } from '../helpers';
-import type { AppNotification, LayoutPreset, PaletteKey, Reading, SearchEngine, ThemeMode } from '../types';
+import type { AppNotification, Reading, SearchEngine } from '../types';
 import { generateId, normalizeEngine, normalizeNotification, normalizeReading, STORAGE_KEYS, type SupabaseNotificationItem } from './constants';
 export function useCloudSyncActions(s: any) {
-  const { paletteKey, setPaletteKey, themeMode, setThemeMode, layoutPreset, setLayoutPreset, readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, session, cloudConfig, cloudConnected, cloudPin, setLastSyncedAt, appearanceUpdatedAtRef, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, showToast } = s;
+  const { readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, session, cloudConfig, cloudConnected, cloudPin, setLastSyncedAt, setLastCloudSyncError, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, showToast } = s;
 
   const openUrl = useCallback(
     (rawUrl: string) => {
@@ -65,9 +64,6 @@ export function useCloudSyncActions(s: any) {
     autoDomains,
     siteRules,
     session,
-    paletteKey,
-    themeMode,
-    layoutPreset,
     cloudConfig,
     cloudConnected,
     cloudPin,
@@ -81,9 +77,6 @@ export function useCloudSyncActions(s: any) {
       autoDomains,
       siteRules,
       session,
-      paletteKey,
-      themeMode,
-      layoutPreset,
       cloudConfig,
       cloudConnected,
       cloudPin,
@@ -96,9 +89,6 @@ export function useCloudSyncActions(s: any) {
     autoDomains,
     siteRules,
     session,
-    paletteKey,
-    themeMode,
-    layoutPreset,
     cloudConfig,
     cloudConnected,
     cloudPin,
@@ -176,7 +166,14 @@ export function useCloudSyncActions(s: any) {
         scheduleCloudAutoSync(
           () => buildLocalCloudData(),
           (err, res) => {
-            if (!err && res?.synced) setLastSyncedAt(Date.now());
+            if (err) {
+              setLastCloudSyncError?.(err.message || 'Erro ao sincronizar.');
+              return;
+            }
+            if (res?.synced) {
+              setLastCloudSyncError?.(null);
+              setLastSyncedAt(Date.now());
+            }
           },
           2000
         );
@@ -194,9 +191,6 @@ export function useCloudSyncActions(s: any) {
       readings?: Reading[];
       notifications?: AppNotification[];
       searchEngines?: SearchEngine[];
-      paletteKey?: PaletteKey;
-      themeMode?: ThemeMode;
-      layoutPreset?: LayoutPreset;
     }): CloudLocalData => {
       const cur = latestStateRef.current;
       const liveReadings = overrides?.readings ?? cur.readings;
@@ -215,12 +209,6 @@ export function useCloudSyncActions(s: any) {
       return {
         readings: readingList,
         searchEngines: liveEngines,
-        appearance: {
-          paletteKey: overrides?.paletteKey ?? cur.paletteKey,
-          themeMode: overrides?.themeMode ?? cur.themeMode,
-          layoutPreset: overrides?.layoutPreset ?? cur.layoutPreset,
-          updatedAt: appearanceUpdatedAtRef.current,
-        },
         rules: cloudRulesRef.current,
         notifications: notifList,
       };
@@ -287,34 +275,6 @@ export function useCloudSyncActions(s: any) {
         await persistEngines(normalizedEngines);
       }
 
-      if (merged.appearance && typeof merged.appearance === 'object') {
-        const appObj = merged.appearance;
-        const pKey = appObj.paletteKey;
-        if (typeof pKey === 'string' && pKey in PALETTES) {
-          setPaletteKey(pKey as PaletteKey);
-          await AsyncStorage.setItem(STORAGE_KEYS.PALETTE, pKey);
-        }
-        if (appObj.themeMode === 'light' || appObj.themeMode === 'dark') {
-          setThemeMode(appObj.themeMode);
-          await AsyncStorage.setItem(STORAGE_KEYS.MODE, appObj.themeMode);
-        }
-        if (
-          appObj.layoutPreset === 'modern' ||
-          appObj.layoutPreset === 'compact' ||
-          appObj.layoutPreset === 'showcase'
-        ) {
-          setLayoutPreset(appObj.layoutPreset);
-          await AsyncStorage.setItem(STORAGE_KEYS.LAYOUT_PRESET, appObj.layoutPreset);
-        }
-        if (Number(appObj.updatedAt) > 0) {
-          appearanceUpdatedAtRef.current = Number(appObj.updatedAt);
-          await AsyncStorage.setItem(
-            STORAGE_KEYS.APPEARANCE_UPDATED_AT,
-            String(appearanceUpdatedAtRef.current)
-          );
-        }
-      }
-
       if (merged.rules !== undefined) {
         cloudRulesRef.current = merged.rules;
         if (merged.rules) {
@@ -343,7 +303,12 @@ export function useCloudSyncActions(s: any) {
     scheduleCloudAutoSync(
       () => buildLocalCloudData(),
       (err, res) => {
-        if (!err && res?.synced) {
+        if (err) {
+          setLastCloudSyncError?.(err.message || 'Erro ao sincronizar.');
+          return;
+        }
+        if (res?.synced) {
+          setLastCloudSyncError?.(null);
           setLastSyncedAt(Date.now());
         }
       },
@@ -377,5 +342,5 @@ export function useCloudSyncActions(s: any) {
   );
 
 
-  return { openUrl, persistReadings, persistNotifications, persistEngines, persistSearchHistory, latestStateRef, parseRulesSnapshot, persistRulesSnapshot, isSupabaseDestination, buildLocalCloudData, applyMergedCloudData, triggerFileCloudAutoSync, addSystemNotification };
+  return { openUrl, persistReadings, persistNotifications, persistEngines, persistSearchHistory, latestStateRef, parseRulesSnapshot, persistRulesSnapshot, activeCloudDestination, isSupabaseDestination, buildLocalCloudData, applyMergedCloudData, triggerFileCloudAutoSync, addSystemNotification };
 }

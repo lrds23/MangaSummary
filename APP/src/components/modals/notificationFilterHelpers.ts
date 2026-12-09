@@ -61,3 +61,47 @@ export function getNotifFilterTooltip(
   const action = isActive ? 'remover filtro' : 'filtrar';
   return `${option.label} (${option.count}) — clique para ${action} (seleção múltipla)`;
 }
+
+export type NotifBulkScope = 'selected' | 'filtered' | 'all';
+
+export interface NotifBulkScopeResult {
+  scope: NotifBulkScope;
+  targetIds: string[];
+  markReadHint: string;
+  deleteHint: string;
+}
+
+export function resolveNotifBulkActionScope(params: {
+  selectMode: boolean;
+  selectedIds: Set<string>;
+  activeFilters: Set<NotifFilterKey>;
+  visibleNotifications: AppNotification[];
+  notifications: AppNotification[];
+}): NotifBulkScopeResult {
+  const { selectMode, selectedIds, activeFilters, visibleNotifications, notifications } = params;
+
+  if (selectMode && selectedIds.size > 0) {
+    return {
+      scope: 'selected',
+      targetIds: Array.from(selectedIds),
+      markReadHint: 'Marcar notificações selecionadas como lidas',
+      deleteHint: 'Apagar notificações selecionadas',
+    };
+  }
+
+  if (activeFilters.size > 0) {
+    return {
+      scope: 'filtered',
+      targetIds: visibleNotifications.map((n) => n.id),
+      markReadHint: 'Marcar notificações filtradas como lidas',
+      deleteHint: 'Apagar notificações filtradas',
+    };
+  }
+
+  return {
+    scope: 'all',
+    targetIds: notifications.map((n) => n.id),
+    markReadHint: 'Marcar todas as notificações como lidas',
+    deleteHint: 'Apagar todas as notificações',
+  };
+}

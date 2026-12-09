@@ -96,6 +96,11 @@ document.addEventListener('keydown', (e) => {
       closeCoverRecoveryModal();
       return;
     }
+    const domainConflictModal = $('domainConflictModal');
+    if (domainConflictModal && !domainConflictModal.classList.contains('hidden')) {
+      if (typeof closeDomainConflictModal === 'function') closeDomainConflictModal('cancel');
+      return;
+    }
     if (cloudLoginModal && !cloudLoginModal.classList.contains('hidden')) {
       closeCloudLoginModal();
       return;

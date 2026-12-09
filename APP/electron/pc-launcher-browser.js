@@ -35,8 +35,6 @@ function findDesktopBrowserApp() {
   return null;
 }
 
-let pendingAuthTokens = null;
-
 function openInDefaultBrowser(targetUrl) {
   if (process.platform === 'win32') {
     spawn('rundll32.exe', ['url.dll,FileProtocolHandler', targetUrl], {

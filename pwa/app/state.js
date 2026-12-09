@@ -152,7 +152,9 @@
   const selectNotifsBtn = $('selectNotifsBtn');
   const markAllNotifsReadBtn = $('markAllNotifsReadBtn');
   const clearAllNotifsBtn = $('clearAllNotifsBtn');
+  const notifFiltersBar = $('notifFiltersBar');
   const notifColorFilters = $('notifColorFilters');
+  const clearNotifFiltersBtn = $('clearNotifFiltersBtn');
   const notificationsList = $('notificationsList');
   let notifSelectMode = false;
   const selectedNotifIds = new Set();

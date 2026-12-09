@@ -90,15 +90,11 @@ const buildLocalCloudSnapshot = async () => {
     .map(([id, ts]) => ({ id, deletedAt: Number(ts) || Date.now(), updatedAt: Number(ts) || Date.now() }));
 
   const searchEngines = globalThis.SearchEngines ? await globalThis.SearchEngines.getEngines() : [];
-  const appearance = globalThis.AppPreferences
-    ? await globalThis.AppPreferences.getAppearanceSnapshot()
-    : null;
   const rules = await getRulesMetadataSnapshot();
 
   return {
     readings: [...readings, ...readingTombstones],
     searchEngines,
-    appearance,
     rules,
     notifications: [...notifications, ...notifTombstones]
   };
@@ -132,18 +128,6 @@ const applyMergedCloudSnapshot = async (merged) => {
   if (syncPrefs.syncSearchEngines && globalThis.SearchEngines && Array.isArray(merged.searchEngines)) {
     await globalThis.SearchEngines.saveEngines(merged.searchEngines);
     await renderEngines();
-  }
-
-  if (syncPrefs.syncAppearance && globalThis.AppPreferences && merged.appearance) {
-    await globalThis.AppPreferences.applyAppearanceSnapshot(merged.appearance);
-    applyModeIcon(merged.appearance.mode);
-    appIcons = await globalThis.AppPreferences.getIcons();
-    applyIconsToStaticUI();
-    renderList();
-    renderEngines();
-    if ($('tab-settings').classList.contains('active')) {
-      renderThemesGrid();
-    }
   }
 
   if (syncPrefs.syncRules && merged.rules && typeof merged.rules === 'object') {
@@ -192,7 +176,10 @@ const applyMergedCloudSnapshot = async (merged) => {
 };
 
 const runCloudFileSync = async (mode = 'sync', silent = false) => {
-  if (!cloudSyncClient) return;
+  if (!cloudSyncClient) {
+    if (!silent) showToast('Módulo de sincronização em nuvem indisponível.');
+    return;
+  }
   try {
     const cfg = await cloudSyncClient.getConfig();
     const connected = await cloudSyncClient.isConnected(cfg.destination);
@@ -206,6 +193,12 @@ const runCloudFileSync = async (mode = 'sync', silent = false) => {
     }
     const pin = await resolveCloudPin(cfg, { interactive: !silent });
     if (cfg.encryptWithPin && !pin) {
+      const msg =
+        'Criptografia com PIN ativada, mas nenhum PIN está em cache. Desbloqueie seu PIN na aba Segurança.';
+      if (globalThis.AppLogger) {
+        globalThis.AppLogger.logError(`popup:cloudFileSync:${mode}`, new Error(msg));
+      }
+      if (!silent) showToast(msg);
       return;
     }
     await updateSyncUI('syncing');
@@ -223,12 +216,21 @@ const runCloudFileSync = async (mode = 'sync', silent = false) => {
           showToast(`Sincronizado com ${label}!`);
         }
       }
+    } else if (!silent) {
+      showToast(res?.error || 'Não foi possível concluir a sincronização na nuvem.');
     }
   } catch (err) {
     if (globalThis.AppLogger) {
       globalThis.AppLogger.logError(`popup:cloudFileSync:${mode}`, err);
     }
-    if (!silent) showToast(err.message || 'Erro ao sincronizar na nuvem.');
+    const isAuthErr =
+      err?.code === 'TOKEN_EXPIRED' ||
+      err?.status === 401 ||
+      /TOKEN_EXPIRED/i.test(String(err?.message || ''));
+    const msg = isAuthErr
+      ? 'Sessão expirada ou não autorizada. Reconecte sua conta nas configurações.'
+      : err?.message || 'Erro ao sincronizar na nuvem.';
+    if (!silent) showToast(msg);
   } finally {
     await updateSyncUI();
   }

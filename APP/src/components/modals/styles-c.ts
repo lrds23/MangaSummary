@@ -229,7 +229,9 @@ export const modalStylesC = {
   notifFilterDotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
+    flexShrink: 1,
   },
   notifFilterLabel: {
     fontSize: 11,
@@ -247,6 +249,19 @@ export const modalStylesC = {
     width: 12,
     height: 12,
     borderRadius: 999,
+  },
+  notifClearFiltersBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  notifClearFiltersText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   notifFilterHint: {
     flex: 1,
@@ -271,6 +286,15 @@ export const modalStylesC = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  notifMetaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
   },
   notifCheckbox: {
     width: 20,

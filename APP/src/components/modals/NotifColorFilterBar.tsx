@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Platform, Text, TouchableOpacity, View } from 'react-native';
 import type { ThemeColors } from '../../types';
+import { AppIcon } from '../AppIcon';
 import {
   getNotifFilterTooltip,
   type NotifColorFilterOption,
@@ -14,6 +15,7 @@ export interface NotifColorFilterBarProps {
   totalCount: number;
   visibleCount: number;
   onToggleFilter: (key: NotifFilterKey) => void;
+  onClearFilters: () => void;
   colors: ThemeColors;
 }
 
@@ -23,6 +25,7 @@ export function NotifColorFilterBar({
   totalCount,
   visibleCount,
   onToggleFilter,
+  onClearFilters,
   colors,
 }: NotifColorFilterBarProps) {
   const [hoveredKey, setHoveredKey] = useState<NotifFilterKey | null>(null);
@@ -81,6 +84,26 @@ export function NotifColorFilterBar({
             </TouchableOpacity>
           );
         })}
+        {hasAnyFilter ? (
+          <TouchableOpacity
+            onPress={onClearFilters}
+            accessibilityRole="button"
+            accessibilityLabel="Limpar filtros"
+            accessibilityHint="Remove todos os filtros ativos e exibe todas as notificações"
+            {...(Platform.OS === 'web'
+              ? ({ title: 'Limpar filtros', 'data-tooltip': 'Limpar filtros' } as Record<string, unknown>)
+              : {})}
+            style={[
+              styles.notifClearFiltersBtn,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            <AppIcon name="close" size={11} color={colors.textMuted} />
+            <Text style={[styles.notifClearFiltersText, { color: colors.textMuted }]}>
+              Limpar filtros
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
       <Text style={[styles.notifFilterHint, { color: colors.textMuted }]} numberOfLines={1}>
         {hintText}

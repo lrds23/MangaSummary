@@ -8,7 +8,7 @@ import { styles } from './styles';
 export function buildAppChrome(ctx: any) {
   const {
     colors, activeTab, setActiveTab, readings, notifications, unreadCount,
-    syncing, lastSyncedAt, isWide, isDesktopSidebar, layoutPreset, session,
+    syncing, lastSyncedAt, lastCloudSyncError, isWide, isDesktopSidebar, layoutPreset, session,
     cloudConnected, cloudConfig, runSync, setFormModalVisible, setEditingReading,
     setNotificationsVisible, setScheduleVisible, setStatsVisible, setHistoryVisible,
     setSettingsVisible, setCloudLoginVisible, handleCheckUpdates, checkingUpdates, checkUpdatesProgress,
@@ -19,9 +19,11 @@ export function buildAppChrome(ctx: any) {
 
   const syncDotColor = syncing
     ? colors.warning
-    : isAnyCloudConnected
-      ? colors.success
-      : colors.textMuted;
+    : lastCloudSyncError
+      ? colors.danger
+      : isAnyCloudConnected
+        ? colors.success
+        : colors.textMuted;
 
   const tabs: Array<{ key: ActiveTab; label: string; icon: AppIconName }> = [
     { key: 'list', label: 'Minha Lista', icon: 'book' },
@@ -233,7 +235,9 @@ export function buildAppChrome(ctx: any) {
 
   const syncStatusLabel = syncing
     ? 'Sincronizando...'
-    : isSupabaseDestination
+    : lastCloudSyncError
+      ? `Erro sync: ${lastCloudSyncError}`
+      : isSupabaseDestination
       ? session
         ? session.user?.email || 'Conectado'
         : 'Modo local'
@@ -388,13 +392,5 @@ export function buildAppChrome(ctx: any) {
   );
 
 
-  return {
-    syncDotColor,
-    syncStatusLabel,
-    renderTabBar,
-    renderHeaderActionIcons,
-    renderSyncButtons,
-    renderSidebar,
-    activeTabInfo,
-  };
+  return { syncDotColor, syncStatusLabel, renderTabBar, renderHeaderActionIcons, renderSyncButtons, renderSidebar, activeTabInfo };
 }

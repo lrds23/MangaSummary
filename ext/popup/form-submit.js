@@ -133,11 +133,7 @@ coverUrlInput.addEventListener('input', () => {
 if (pickCoverApiBtn) {
   pickCoverApiBtn.addEventListener('click', () => {
     openCoverRecoveryModal(
-      {
-        id: entryIdInput?.value || '',
-        title: titleInput.value.trim(),
-        coverUrl: coverUrlInput.value.trim()
-      },
+      { id: entryIdInput?.value || '', title: titleInput.value.trim(), coverUrl: coverUrlInput.value.trim() },
       { formMode: true, autoSearch: false }
     );
   });
@@ -218,19 +214,11 @@ if (refreshAllCoversBtn) {
     }
     const itemsWithCover = readings.filter((r) => r.coverUrl && /^https?:\/\//i.test(r.coverUrl));
     for (const objUrl of coverBlobUrlMap.values()) {
-      try {
-        URL.revokeObjectURL(objUrl);
-      } catch {
-        // Ignore revoke errors
-      }
+      try { URL.revokeObjectURL(objUrl); } catch { /* ignore */ }
     }
     coverBlobUrlMap.clear();
     if (typeof caches !== 'undefined') {
-      try {
-        await caches.delete(EXT_COVER_CACHE);
-      } catch {
-        // Ignore CacheStorage delete errors
-      }
+      try { await caches.delete(EXT_COVER_CACHE); } catch { /* ignore */ }
     }
     const nonce = Date.now();
     for (const item of itemsWithCover) {
@@ -277,7 +265,22 @@ form.addEventListener('submit', async (e) => {
   }
 
   const chapterVal = chapterInput.value.trim();
-  let finalUrl = url;
+  let finalUrl = globalThis.SiteRules?.getSeriesUrl ? globalThis.SiteRules.getSeriesUrl(url) : url;
+
+  if (matchedExisting && typeof resolveDomainConflictBeforeSubmit === 'function') {
+    const conflict = await resolveDomainConflictBeforeSubmit({ matchedExisting, incomingUrl: finalUrl, formType: typeInput.value });
+    if (conflict.action === 'cancel') return;
+    if (conflict.action === 'alt') {
+      await saveAltSourceFromConflict({ matchedExisting, finalUrl, publisherLabel: publisherInput.value.trim(), now });
+      return;
+    }
+    if (conflict.action === 'create_new') {
+      existingId = '';
+      matchedExisting = null;
+      entryIdInput.value = '';
+    }
+  }
+
   let learnedRuleFromSubmit = null;
   if (globalThis.SiteRules) {
     if (chapterVal) {
@@ -372,12 +375,11 @@ form.addEventListener('submit', async (e) => {
     }
     await renderEngines();
   }
-  syncCloudAction(
-    () => window.SupabaseSync.upsertReading(entryData),
-    'popup:autoUpsert',
-    'readings',
-    { type: 'upsert', id: entryData.id, item: entryData }
-  );
+  syncCloudAction(() => window.SupabaseSync.upsertReading(entryData), 'popup:autoUpsert', 'readings', {
+    type: 'upsert',
+    id: entryData.id,
+    item: entryData
+  });
   if (chrome?.runtime?.sendMessage) {
     chrome.runtime.sendMessage({ type: 'ENRICH_READING', id: entryData.id }).catch(() => {});
   }

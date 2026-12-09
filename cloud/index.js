@@ -150,6 +150,20 @@
       }
     };
 
+    const resolveEffectiveClientSecret = (dest, explicitSecret = '', explicitClientId = '') => {
+      const customSecret = String(explicitSecret || '').trim();
+      if (customSecret) return customSecret;
+      if (String(explicitClientId || '').trim()) return '';
+      try {
+        const defaults = getSubmodule('defaults', './defaults.js');
+        return typeof defaults.getDefaultClientSecret === 'function'
+          ? defaults.getDefaultClientSecret(dest)
+          : '';
+      } catch {
+        return '';
+      }
+    };
+
     const getAccountLabel = async (destOverride = null) => {
       const cfg = await getConfig();
       const dest = destOverride || cfg.destination;
@@ -172,15 +186,21 @@
         return p.token.accessToken;
       }
       if (!p.token.refreshToken) {
+        if (p.token.expiresAt && Date.now() >= Number(p.token.expiresAt)) {
+          const err = new Error('TOKEN_EXPIRED: Sessão expirada. Conecte novamente.');
+          err.code = 'TOKEN_EXPIRED';
+          throw err;
+        }
         return p.token.accessToken;
       }
       const mod = getSubmodule(dest, `./${dest}.js`);
       const oauth = getSubmodule('oauth', './oauth.js');
       const effectiveClientId = resolveEffectiveClientId(dest, p.clientId);
+      const effectiveClientSecret = resolveEffectiveClientSecret(dest, p.clientSecret, p.clientId);
       const refreshed = await oauth.refreshAccessToken({
         tokenEndpoint: mod.TOKEN_ENDPOINT,
         clientId: effectiveClientId,
-        clientSecret: p.clientSecret,
+        clientSecret: effectiveClientSecret,
         refreshToken: p.token.refreshToken,
         scope: mod.SCOPE,
         fetchImpl
@@ -222,6 +242,7 @@
 
       const p = { ...cfg.providers[dest], ...(extraOpts || {}) };
       const effectiveClientId = resolveEffectiveClientId(dest, p.clientId);
+      const effectiveClientSecret = resolveEffectiveClientSecret(dest, p.clientSecret, p.clientId);
       if (!effectiveClientId) {
         throw new Error(
           `Client ID padrão do ${PROVIDER_LABELS[dest]} ainda não foi configurado em cloud/defaults.js (ou informe um Client ID em Configuração avançada).`
@@ -230,7 +251,7 @@
       const mod = getSubmodule(dest, `./${dest}.js`);
       const token = await mod.connect({
         clientId: effectiveClientId,
-        clientSecret: p.clientSecret || '',
+        clientSecret: effectiveClientSecret,
         redirectUri: extraOpts.redirectUri || redirectUri,
         openAuthUrl: extraOpts.openAuthUrl || openAuthUrl,
         fetchImpl: extraOpts.fetchImpl || fetchImpl,
@@ -315,7 +336,7 @@
           if (!(await isConnected(cfg.destination))) return;
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
           const localData = await getLocalData();
-          const res = await runSync({ localData, mode: 'push' });
+          const res = await runSync({ localData, mode: 'sync' });
           if (typeof onComplete === 'function') onComplete(null, res);
         } catch (err) {
           if (typeof onComplete === 'function') onComplete(err, null);

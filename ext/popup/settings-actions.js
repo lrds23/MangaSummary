@@ -77,7 +77,11 @@ const saveSyncPrefsFromUI = async (triggerSync = false) => {
 [prefSyncReadings, prefSyncSearchEngines, prefSyncAppearance, prefSyncRules]
   .filter(Boolean)
   .forEach((el) => {
-    el.addEventListener('change', () => saveSyncPrefsFromUI(el.checked));
+    el.addEventListener('change', async () => {
+      const shouldSync =
+        el === prefSyncAppearance ? el.checked && !(await isFileCloudDestination()) : el.checked;
+      await saveSyncPrefsFromUI(shouldSync);
+    });
   });
 [prefAutoSyncChange, prefSyncStartup].forEach((el) => {
   el.addEventListener('change', () => saveSyncPrefsFromUI(false));
@@ -157,6 +161,9 @@ if (cloudConnectBtn && cloudSyncClient) {
           ? await cloudSyncClient.getAccountLabel(dest)
           : '';
       showToast(accountLabel ? `Conectado ao ${label} (${accountLabel})!` : `Conectado ao ${label}!`);
+      if (typeof runCloudSync === 'function') {
+        await runCloudSync(false);
+      }
     } catch (err) {
       if (globalThis.AppLogger) {
         globalThis.AppLogger.logError(`popup:cloudConnect:${dest}`, err);

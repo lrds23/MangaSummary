@@ -76,7 +76,7 @@
       const json = await res.json();
       return {
         exists: true,
-        etag: json.eTag || json.cTag || null,
+        etag: json.eTag || null,
         size: Number(json.size) || 0
       };
     };

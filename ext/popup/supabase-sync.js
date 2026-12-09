@@ -156,6 +156,7 @@ const syncCloudAction = async (fn, source, category = 'readings', queueOp = null
   if (category === 'rules' && !syncPrefs.syncRules) return;
 
   if (await isFileCloudDestination()) {
+    if (category === 'appearance') return;
     try {
       const cfg = await cloudSyncClient.getConfig();
       if (!(await cloudSyncClient.isConnected(cfg.destination))) return;

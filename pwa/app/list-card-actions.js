@@ -40,6 +40,7 @@ const buildPwaCardActions = (item) => {
           readings = globalThis.SecuritySync.removeRelatedReference(readings, item.id);
         }
         selectedIds.delete(item.id);
+        if (typeof recordCloudTombstone === 'function') recordCloudTombstone(item.id);
         saveReadings();
         renderList();
 
@@ -69,6 +70,7 @@ const buildPwaCardActions = (item) => {
         showToast(`"${deletedItem.title}" removida.`, () => {
           clearTimeout(timer);
           pendingUndoDelete = null;
+          if (typeof removeCloudTombstone === 'function') removeCloudTombstone(deletedItem.id);
           readings = prevSnapshot;
           saveReadings();
           renderList();

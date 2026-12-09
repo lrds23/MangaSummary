@@ -95,6 +95,7 @@
         }
       }
       selectedIds.clear();
+      if (typeof recordCloudTombstones === 'function') recordCloudTombstones(idsToDelete);
       saveReadings();
       renderList();
       for (const id of idsToDelete) {

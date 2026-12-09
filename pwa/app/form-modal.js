@@ -209,6 +209,8 @@
     }
     renderEditAltTitles();
     renderEditRelations();
+    const editBody = editModal.querySelector('.edit-modal-body');
+    if (editBody) editBody.scrollTop = 0;
     editModal.classList.remove('hidden');
   };
 

@@ -3671,6 +3671,12 @@ textarea {
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text);
 }
 
+.notif-clear-filters-btn {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 2px 7px;
+}
+
 .pill-genre {
   background: rgba(56, 189, 248, 0.12);
   border-color: rgba(56, 189, 248, 0.3);
@@ -4610,4 +4616,30 @@ body.full-page .sticky-save-footer {
   justify-content: center;
   gap: 5px;
   flex-shrink: 0;
+}
+
+/* Domain Conflict Modal */
+.domain-conflict-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.domain-conflict-sites {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.domain-conflict-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.domain-conflict-actions .btn {
+  width: 100%;
+  justify-content: center;
 }

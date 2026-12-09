@@ -1,5 +1,5 @@
 # CONTEXT_MAP — ChapTrack
-> Gerado por `node scripts/gen-context-map.js` em 2026-12-08 18:56Z. Leia este mapa antes de explorar diretórios.
+> Gerado por `node scripts/gen-context-map.js` em 2026-12-09 17:22Z. Leia este mapa antes de explorar diretórios.
 
 ## Arquitetura & Chaves Principais
 - **Plataformas**: Extensão Chrome MV3 (`manifest.json`, `background.js`, `popup.html`), PWA (`pwa/index.html`, `pwa/sw.js`), Mobile/PC (`APP/App.tsx`, `APP/electron/pc-launcher.js`).
@@ -12,7 +12,7 @@
 - `config.js` (7L)
 - `extractor.js` (129L) — extractJsonLdSearchTemplate:L8
 - `logger.js` (85L) — readLogs:L10, writeLogs:L24, logError:L37, getLogs:L63
-- `popup.js` (150L) — init:L2
+- `popup.js` (155L) — init:L2
 - `reading-extras.js` (37L)
 - `search-engines.js` (260L) — getHostname:L21, formatHostLabel:L29, getEngines:L34, saveEngines:L48
 - `security-sync.js` (297L) — S:L2, generateUniqueId:L5, isValidTimestamp:L13, auditAndRepairReadings:L18
@@ -38,16 +38,17 @@
 - `ext/bg/scraper.js` (393L) — extractSeriesMetadataFromHtml:L1, pushLdNode:L25, resolveLdRef:L50, getLdTypes:L59
 - `ext/bg/supabase.js` (305L) — loadSupabaseJsonConfig:L2, getValidSupabaseContext:L16, pushNotificationToSupabase:L55, pushSearchEngineToSupabase:L94
 
-## Extensão — Popup (`ext/popup`) (28 arquivos)
+## Extensão — Popup (`ext/popup`) (29 arquivos)
 - `ext/popup/cloud-login.js` (147L) — setCloudLoginModalBusy:L1, closeCloudLoginModal:L8, openCloudLoginModal:L13, runSupabaseGoogleSignIn:L34
-- `ext/popup/cloud-sync.js` (237L) — isFileCloudDestination:L10, loadCloudTombstones:L16, saveCloudTombstones:L28, prune:L30
+- `ext/popup/cloud-sync.js` (239L) — isFileCloudDestination:L10, loadCloudTombstones:L16, saveCloudTombstones:L28, prune:L30
 - `ext/popup/cover-cache.js` (350L) — appendCoverRetryNonce:L1, resolveCachedExtCover:L7, compressCoverBlob:L35, warmExtCoverCache:L61
 - `ext/popup/export-import.js` (203L) — downloadFile:L2, esc:L35, mergeImportedReadings:L82
+- `ext/popup/form-conflict.js` (180L) — normalizeConflictHost:L4, formatConflictWorkType:L14, closeDomainConflictModal:L21, promptDomainConflict:L31
 - `ext/popup/form-extract.js` (260L) — findExistingMatch:L2, isSiteOrInvalidAuthor:L15, compact:L18, extractFromActiveTab:L46
 - `ext/popup/form-fields.js` (266L) — setRatingUI:L2, addAltUrlRow:L17, renderAltUrlsEditor:L45, getAltUrlsFromEditor:L54
 - `ext/popup/form-relations.js` (307L) — renderRelationsEditor:L1, addManualRelation:L66, syncRelatedPairToCloud:L109, renderRelatedEditor:L127
-- `ext/popup/form-submit.js` (392L) — stepChapter:L2, raw:L3
-- `ext/popup/helpers.js` (326L) — applyIconsToStaticUI:L1, applyModeIcon:L6, closeHeaderMenu:L18, toggleHeaderMenu:L24
+- `ext/popup/form-submit.js` (394L) — stepChapter:L2, raw:L3
+- `ext/popup/helpers.js` (327L) — applyIconsToStaticUI:L1, applyModeIcon:L6, closeHeaderMenu:L18, toggleHeaderMenu:L24
 - `ext/popup/list-card-actions.js` (258L) — buildExtCoverProgressOverlay:L25, createReadingCardActions:L115
 - `ext/popup/list-card-body.js` (373L) — createReadingCardBody:L1
 - `ext/popup/list-combobox.js` (353L) — setupSearchableCombobox:L1, closeList:L4, renderOptions:L9, openList:L58
@@ -60,12 +61,12 @@
 - `ext/popup/modal-cover.js` (277L) — updateCoverRecoveryPreview:L5, runCoverApiSearch:L45, openCoverRecoveryModal:L107, closeCoverRecoveryModal:L133
 - `ext/popup/modal-history.js` (123L) — closeHistoryModal:L1, renderGlobalHistory:L5, openGlobalHistoryModal:L94
 - `ext/popup/modal-schedule.js` (212L) — closeScheduleModal:L2, renderScheduleModal:L6, openScheduleModal:L193
-- `ext/popup/notifications.js` (338L) — updateNotificationsBadge:L2, loadNotifications:L20, saveNotifications:L30, syncNotificationUpsert:L34
+- `ext/popup/notifications.js` (378L) — updateNotificationsBadge:L2, loadNotifications:L20, saveNotifications:L30, syncNotificationUpsert:L34
 - `ext/popup/security-ui.js` (159L) — showPinOverlay:L2, hidePinOverlay:L13, handlePinUnlock:L23
-- `ext/popup/settings-actions.js` (321L) — closeSettingsModal:L23, saveSyncPrefsFromUI:L60, getAppLoginHint:L116
+- `ext/popup/settings-actions.js` (328L) — closeSettingsModal:L23, saveSyncPrefsFromUI:L60, getAppLoginHint:L120
 - `ext/popup/settings-ui.js` (355L) — refreshLogsUI:L1, refreshAutoDomainsUI:L8, refreshSiteRulesUI:L44, renderThemesGrid:L80
 - `ext/popup/state.js` (387L) — heroIcon:L69, setAppIconContent:L83
-- `ext/popup/supabase-sync.js` (320L) — updateSyncUI:L2, getRulesMetadataSnapshot:L56, pushRulesIfEnabled:L72, refreshOfflineQueueBadge:L85
+- `ext/popup/supabase-sync.js` (321L) — updateSyncUI:L2, getRulesMetadataSnapshot:L56, pushRulesIfEnabled:L72, refreshOfflineQueueBadge:L85
 - `ext/popup/tab-search.js` (371L) — openEngineModal:L2, closeEngineModal:L20, renderEngines:L33, drawSearchCards:L115
 
 ## Extensão — Shared (`ext/shared`) (13 arquivos)
@@ -84,42 +85,42 @@
 - `ext/shared/sec-pin-queue.js` (283L) — S:L2, readStorage:L16, writeStorage:L29, removeStorage:L41
 
 ## Cloud Sync Compartilhado (`cloud/`) (10 arquivos)
-- `cloud/defaults.js` (57L) — detectSurface:L28, getDefaultClientId:L43
+- `cloud/defaults.js` (90L) — loadLocalOAuthSecrets:L27, detectSurface:L41, getDefaultClientId:L65, getDefaultClientSecret:L76
 - `cloud/dropbox.js` (168L) — getOAuth:L14, connect:L20, createProvider:L59
 - `cloud/google.js` (206L) — getOAuth:L14, connect:L20, createProvider:L66
-- `cloud/index.js` (348L) — getSubmodule:L22, createDefaultStorage:L28, defaultConfig:L60, createCloudSync:L72
-- `cloud/merge.js` (296L) — parseChapterNum:L9, normalizeAltTitles:L14, mergeAltTitles:L35, normRelationTitle:L43
-- `cloud/oauth.js` (304L) — getCrypto:L9, base64UrlEncode:L15, randomString:L28, generateCodeVerifier:L39
+- `cloud/index.js` (369L) — getSubmodule:L22, createDefaultStorage:L28, defaultConfig:L60, createCloudSync:L72
+- `cloud/merge.js` (321L) — parseChapterNum:L9, normalizeAltTitles:L14, mergeAltTitles:L35, normRelationTitle:L43
+- `cloud/oauth.js` (307L) — getCrypto:L9, base64UrlEncode:L15, randomString:L28, generateCodeVerifier:L39
 - `cloud/onedrive.js` (148L) — getOAuth:L15, connect:L21, createProvider:L62
-- `cloud/pack.js` (235L) — getCrypto:L17, hasWebStreamsGzip:L23, concatBytes:L26, gzipBytes:L37
+- `cloud/pack.js` (250L) — getCrypto:L17, hasWebStreamsGzip:L23, concatBytes:L26, hasGzipHook:L37
 - `cloud/sync.js` (114L) — getPack:L9, getMerge:L15, isPreconditionError:L23, runFileSync:L34
-- `cloud/webdav.js` (180L) — encodeBasic:L12, normalizeBaseUrl:L20, getDefaultFetch:L28, wrapFetch:L66
+- `cloud/webdav.js` (185L) — encodeBasic:L12, normalizeBaseUrl:L20, getDefaultFetch:L28, wrapFetch:L66
 
 ## PWA (`pwa/`) (48 arquivos)
 - `pwa/app.js` (93L) — init:L1, initDragScroll:L44
 - `pwa/app/cloud-login.js` (121L) — openCloudLoginModal:L1, closeCloudLoginModal:L6, setCloudLoginModalBusy:L11, runSupabaseGoogleLogin:L18
-- `pwa/app/cloud-sync.js` (331L) — getCloudSync:L1, getActiveCloudDestination:L12, obtainCloudPin:L23, collectLocalCloudData:L46
+- `pwa/app/cloud-sync.js` (384L) — pruneTombstones:L5, loadCloudTombstones:L10, saveCloudTombstones:L20, recordCloudTombstones:L29
 - `pwa/app/cover-cache.js` (140L) — normalizeCoverUrl:L6, buildWsrvCoverUrl:L11, buildWsrvMinCoverUrl:L14, buildAltProxyCoverUrl:L17
 - `pwa/app/cover-recovery.js` (375L) — updateCoverRecoveryPreview:L5, openCoverRecoveryModal:L27, closeCoverRecoveryModal:L56
 - `pwa/app/export-import.js` (215L) — downloadFile:L2, mergeImportedReadings:L62
 - `pwa/app/form-fields.js` (360L) — setRatingPicker:L1, renderAltUrlRow:L19, getAltUrlsFromForm:L48, isTitleComboboxOpen:L73
-- `pwa/app/form-modal.js` (266L) — syncRelatedPair:L1, renderRelatedModalSection:L18, setReleaseSchedulePicker:L99, getReleaseScheduleFromPicker:L113
-- `pwa/app/helpers.js` (306L) — applyModeIcon:L1, closeHeaderMenu:L7, initTheme:L34, pushAppearanceIfEnabled:L45
-- `pwa/app/list-bulk.js` (248L)
-- `pwa/app/list-card-actions.js` (86L) — buildPwaCardActions:L1
+- `pwa/app/form-modal.js` (268L) — syncRelatedPair:L1, renderRelatedModalSection:L18, setReleaseSchedulePicker:L99, getReleaseScheduleFromPicker:L113
+- `pwa/app/helpers.js` (322L) — applyModeIcon:L1, syncModalBodyScrollLock:L7, closeHeaderMenu:L23, initTheme:L50
+- `pwa/app/list-bulk.js` (249L)
+- `pwa/app/list-card-actions.js` (88L) — buildPwaCardActions:L1
 - `pwa/app/list-card-body.js` (314L) — buildPwaCardBody:L1
 - `pwa/app/list-card-cover.js` (275L) — getPwaReadingProgress:L9, buildCoverProgressOverlay:L47, buildPwaCardCover:L102
 - `pwa/app/list-filters.js` (388L) — parseTags:L1, populateTagFilter:L7, syncSearchableSelect:L31, initSearchableSelect:L36
 - `pwa/app/list.js` (356L) — renderList:L1
 - `pwa/app/modals-history-schedule.js` (246L) — renderGlobalHistory:L1, openGlobalHistoryModal:L71, closeHistoryModal:L90, closeScheduleModal:L103
-- `pwa/app/notifications.js` (352L) — updateNotificationsBadge:L1, saveNotifications:L13, loadNotifications:L20, syncSingleNotification:L31
+- `pwa/app/notifications.js` (390L) — updateNotificationsBadge:L1, saveNotifications:L13, loadNotifications:L20, syncSingleNotification:L31
 - `pwa/app/rules-history.js` (248L) — readJsonLocal:L7, getSearchHistory:L16, getRulesSnapshot:L21, applyRulesSnapshot:L28
 - `pwa/app/security-ui.js` (314L) — handleShareTarget:L1, refreshPinUI:L48, showPinLockOverlay:L64, hidePinLockOverlay:L79
 - `pwa/app/settings-cloud.js` (284L) — persistCurrentProviderInputs:L2
-- `pwa/app/settings-ui.js` (289L) — renderThemesGrid:L2, renderSyncPrefsUI:L27, renderAutoBackups:L44, scanAndRenderDuplicates:L109
-- `pwa/app/state.js` (326L) — heroIcon:L56, setCustomOrHeroIcon:L63
+- `pwa/app/settings-ui.js` (290L) — renderThemesGrid:L2, renderSyncPrefsUI:L27, renderAutoBackups:L44, scanAndRenderDuplicates:L109
+- `pwa/app/state.js` (328L) — heroIcon:L56, setCustomOrHeroIcon:L63
 - `pwa/app/stats.js` (290L) — renderStats:L1
-- `pwa/app/supabase-sync.js` (137L) — refreshOfflineQueueBadge:L1, flushOfflineQueue:L13, enqueueOfflineOps:L59, syncCloudAction:L68
+- `pwa/app/supabase-sync.js` (150L) — refreshOfflineQueueBadge:L1, flushOfflineQueue:L13, enqueueOfflineOps:L59, syncCloudAction:L68
 - `pwa/app/tab-search.js` (235L) — switchTab:L1, openEngineModal:L19, closeEngineModal:L37, renderEngines:L45
 - `pwa/config.js` (7L)
 - `pwa/logger.js` (84L) — readLogs:L10, writeLogs:L24, logError:L37, getLogs:L63
@@ -146,14 +147,14 @@
 - `pwa/theme-config.js` (184L) — storageGet:L45, storageSet:L58, getPalette:L70, getMode:L75
 
 ## App Mobile/PC (`APP/`) (88 arquivos)
-- `APP/App.tsx` (49L) — App:L19
-- `APP/electron/main.js` (272L) — createLocalServer:L28, createWindow:L126
-- `APP/electron/pc-launcher-browser.js` (87L) — tryLaunchElectron:L7, findDesktopBrowserApp:L24, openInDefaultBrowser:L40, refreshBrowserFaviconCache:L54
-- `APP/electron/pc-launcher.js` (352L) — ensureBuild:L26, startStaticServer:L41, main:L302
+- `APP/App.tsx` (52L) — App:L19
+- `APP/electron/main.js` (279L) — createLocalServer:L28, createWindow:L126
+- `APP/electron/pc-launcher-browser.js` (85L) — tryLaunchElectron:L7, findDesktopBrowserApp:L24, openInDefaultBrowser:L38, refreshBrowserFaviconCache:L52
+- `APP/electron/pc-launcher.js` (353L) — ensureBuild:L27, startStaticServer:L42, main:L303
 - `APP/electron/preload.js` (10L)
 - `APP/src/cloudSync.ts` (4L)
-- `APP/src/cloud/providers.ts` (330L) — OAuthDestination:L46, resolveEffectiveClientId:L48, shouldUseCustomOpenAuth:L58, defaultConfig:L61
-- `APP/src/cloud/transport.ts` (272L) — getElectronBridge:L45, isLocalDesktopServer:L51, bytesToBase64:L59, base64ToBytes:L71
+- `APP/src/cloud/providers.ts` (355L) — OAuthDestination:L46, detectAppCloudSurface:L48, resolveEffectiveClientId:L54, resolveEffectiveClientSecret:L63
+- `APP/src/cloud/transport.ts` (283L) — getElectronBridge:L56, isLocalDesktopServer:L62, bytesToBase64:L70, base64ToBytes:L82
 - `APP/src/cloud/types.ts` (130L) — CloudDestination:L3, CloudSyncMode:L4, CloudOAuthToken:L6, CloudConnectOptions:L16
 - `APP/src/components/AppIcon.tsx` (366L) — AppIconName:L4, AppIcon:L339
 - `APP/src/components/Modals.tsx` (9L)
@@ -162,12 +163,12 @@
 - `APP/src/components/modals/CoverRecoveryModal.tsx` (294L) — CoverRecoveryModalProps:L10, CoverRecoveryModal:L25, effectiveTitle:L45, effectiveSourceUrl:L46
 - `APP/src/components/modals/HistoryModal.tsx` (131L) — HistoryModalProps:L8, HistoryModal:L17
 - `APP/src/components/modals/ModalShell.tsx` (97L) — openExternalUrl:L7, formatDateTime:L17, ModalShellProps:L28, ModalShell:L38
-- `APP/src/components/modals/NotifColorFilterBar.tsx` (91L) — NotifColorFilterBarProps:L11, NotifColorFilterBar:L20
-- `APP/src/components/modals/NotificationsModal.tsx` (387L) — NotificationsModalProps:L15, NotificationsModal:L27, toggleFilterKey:L85, toggleSelectId:L94
+- `APP/src/components/modals/NotifColorFilterBar.tsx` (114L) — NotifColorFilterBarProps:L12, NotifColorFilterBar:L22
+- `APP/src/components/modals/NotificationsModal.tsx` (398L) — NotificationsModalProps:L16, NotificationsModal:L28, toggleFilterKey:L86, clearFilters:L97
 - `APP/src/components/modals/ReadingFormFields.tsx` (351L) — renderFormFieldsSection:L9
-- `APP/src/components/modals/ReadingFormModal.tsx` (350L) — ReadingFormModal:L29, handleDecrementChapter:L132, handleIncrementChapter:L142, applySiteStatus:L146
-- `APP/src/components/modals/ReadingFormRelations.tsx` (259L) — renderFormRelationsAndFooter:L7
-- `APP/src/components/modals/ReadingFormSections.tsx` (299L) — renderFormTopAndTitleSection:L10
+- `APP/src/components/modals/ReadingFormModal.tsx` (361L) — ReadingFormModal:L30, handleDecrementChapter:L134, handleIncrementChapter:L144, applySiteStatus:L148
+- `APP/src/components/modals/ReadingFormRelations.tsx` (324L) — renderFormRelations:L7, renderFormStickyFooter:L238
+- `APP/src/components/modals/ReadingFormSections.tsx` (275L) — renderFormTopAndTitleSection:L10
 - `APP/src/components/modals/ReadingFormTypes.tsx` (202L) — ReadingFormData:L7, ReadingFormValues:L29, ReadingFormModalProps:L31, isPcProxyEnv:L41
 - `APP/src/components/modals/ScheduleModal.tsx` (160L) — ScheduleModalProps:L9, ScheduleModal:L17
 - `APP/src/components/modals/SettingsAppearance.tsx` (118L) — renderSettingsAppearanceSection:L8
@@ -179,10 +180,10 @@
 - `APP/src/components/modals/SettingsTypes.ts` (52L) — SettingsModalProps:L6
 - `APP/src/components/modals/StatsModal.tsx` (303L) — StatsModalProps:L10, StatsModal:L18, renderPieCard:L131, renderFilterRow:L133
 - `APP/src/components/modals/StatsModalCharts.tsx` (199L) — renderStatsPieCard:L7, renderStatsFilterRow:L122
-- `APP/src/components/modals/notificationFilterHelpers.ts` (64L) — NotifFilterKey:L3, NotifMeta:L5, NotifColorFilterOption:L12, getNotifMeta:L18
-- `APP/src/components/modals/styles-a.ts` (305L) — modalStylesA:L1
+- `APP/src/components/modals/notificationFilterHelpers.ts` (108L) — NotifFilterKey:L3, NotifMeta:L5, NotifColorFilterOption:L12, getNotifMeta:L18
+- `APP/src/components/modals/styles-a.ts` (340L) — modalStylesA:L1
 - `APP/src/components/modals/styles-b.ts` (302L) — modalStylesB:L1
-- `APP/src/components/modals/styles-c.ts` (353L) — modalStylesC:L1
+- `APP/src/components/modals/styles-c.ts` (377L) — modalStylesC:L1
 - `APP/src/components/modals/styles.ts` (11L) — styles:L6
 - `APP/src/components/reading-card/CoverProgressOverlay.tsx` (189L) — CoverProgressOverlayProps:L7, getCoverProgressState:L22, CoverProgressOverlay:L65, radius:L76
 - `APP/src/components/reading-card/ListCard.tsx` (288L) — renderListCard:L9
@@ -206,7 +207,7 @@
 - `APP/src/helpers/urls.ts` (308L) — getSeriesUrl:L5, normalizeHostPatterns:L25, applyRegexPattern:L46, applyTemplatePattern:L62
 - `APP/src/imageCache.ts` (192L) — CoverStrategy:L8, ensureStrategyLoaded:L22, schedulePersistStrategies:L45, getCachedStrategy:L59
 - `APP/src/logger.ts` (61L) — loadAppLogs:L9, getAppLogsText:L24, addAppLog:L28, clearAppLogs:L52
-- `APP/src/main/AppChrome.tsx` (401L) — buildAppChrome:L8, renderTabBar:L32, renderHeaderActionIcons:L80, renderSyncButtons:L124
+- `APP/src/main/AppChrome.tsx` (397L) — buildAppChrome:L8, renderTabBar:L34, renderHeaderActionIcons:L82, renderSyncButtons:L126
 - `APP/src/main/AppListBody.tsx` (212L) — renderAppListBody:L11
 - `APP/src/main/AppListFilterDrawer.tsx` (391L) — renderFilterDrawerExtra:L8
 - `APP/src/main/AppListToolbar.tsx` (245L) — renderAppListToolbar:L7
@@ -215,19 +216,19 @@
 - `APP/src/main/AppShell.tsx` (262L) — AppShell:L12, mainContent:L24
 - `APP/src/main/constants.ts` (266L) — STORAGE_KEYS:L148, ActiveTab:L162, SortField:L163, SortDirection:L164
 - `APP/src/main/styles-a.ts` (352L) — appStylesA:L1
-- `APP/src/main/styles-b.ts` (316L) — appStylesB:L1
+- `APP/src/main/styles-b.ts` (321L) — appStylesB:L1
 - `APP/src/main/styles.ts` (9L) — styles:L5
 - `APP/src/main/useAppBootEffect.ts` (187L) — useAppBootEffect:L9
 - `APP/src/main/useAppEffects.ts` (215L) — useAppEffects:L14
-- `APP/src/main/useAppState.ts` (280L) — useAppState:L10
+- `APP/src/main/useAppState.ts` (283L) — useAppState:L10
 - `APP/src/main/useBulkAndEngines.ts` (200L) — useBulkAndEngines:L8
-- `APP/src/main/useCloudSyncActions.ts` (382L) — useCloudSyncActions:L10
+- `APP/src/main/useCloudSyncActions.ts` (347L) — useCloudSyncActions:L9
 - `APP/src/main/useFilteredList.ts` (230L) — useFilteredList:L10
 - `APP/src/main/useImportBackupDup.ts` (220L) — useImportBackupDup:L11
 - `APP/src/main/useNotificationsAndUpdates.ts` (216L) — useNotificationsAndUpdates:L8
 - `APP/src/main/useReadingActions.ts` (356L) — useReadingActions:L13
-- `APP/src/main/useSettingsActions.ts` (229L) — useSettingsActions:L12
-- `APP/src/main/useSyncEngine.ts` (250L) — useSyncEngine:L14
+- `APP/src/main/useSettingsActions.ts` (231L) — useSettingsActions:L12
+- `APP/src/main/useSyncEngine.ts` (259L) — useSyncEngine:L14
 - `APP/src/supabase.ts` (25L)
 - `APP/src/supabase/auth.ts` (394L) — storageGet:L13, storageSet:L22, getPendingIds:L30, savePendingIds:L34
 - `APP/src/supabase/extras.ts` (360L) — toNotifRow:L15, fromNotifRow:L31, upsertNotification:L46, deleteNotification:L67

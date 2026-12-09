@@ -64,6 +64,7 @@ export function useAppState() {
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [checkUpdatesProgress, setCheckUpdatesProgress] = useState<{ current: number; total: number } | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [lastCloudSyncError, setLastCloudSyncError] = useState<string | null>(null);
 
   const appearanceUpdatedAtRef = useRef<number>(0);
   const cloudRulesRef = useRef<Record<string, unknown> | null>(null);
@@ -185,6 +186,8 @@ export function useAppState() {
     setCheckUpdatesProgress,
     lastSyncedAt,
     setLastSyncedAt,
+    lastCloudSyncError,
+    setLastCloudSyncError,
     activeTab,
     setActiveTab,
     showScrollTop,

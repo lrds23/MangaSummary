@@ -1,15 +1,14 @@
 (function (root, factory) {
-  const api = factory();
+  const api = factory(root);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   }
   root.ChapTrackCloud = root.ChapTrackCloud || {};
   root.ChapTrackCloud.defaults = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   /**
-   * Public OAuth Client IDs registered by the ChapTrack developer (PKCE — no client secret needed).
-   * Fill these once before publishing so end users can click "Conectar" with 1 click without
-   * typing any Client ID or Secret. Users can still override them under "Configuração avançada".
+   * Public OAuth Client IDs registered by the ChapTrack developer.
+   * Desktop secrets/overrides live in cloud/oauth-secrets.json (gitignored).
    */
   const DEFAULT_CLIENT_IDS = {
     google: {
@@ -25,6 +24,20 @@
     }
   };
 
+  const loadLocalOAuthSecrets = () => {
+    if (root.ChapTrackCloud && root.ChapTrackCloud.oauthSecrets) {
+      return root.ChapTrackCloud.oauthSecrets;
+    }
+    if (typeof require === 'function') {
+      try {
+        return require('./oauth-secrets.json') || {};
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  };
+
   const detectSurface = () => {
     if (
       typeof chrome !== 'undefined' &&
@@ -34,23 +47,43 @@
     ) {
       return 'extension';
     }
-    if (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.origin)) {
-      return 'web';
+    if (typeof window !== 'undefined') {
+      const origin = String(window.location?.origin || '');
+      if (
+        window.electronAPI?.isDesktop ||
+        /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)
+      ) {
+        return 'desktop';
+      }
+      if (/^https?:/i.test(origin)) {
+        return 'web';
+      }
     }
     return 'native';
   };
 
   const getDefaultClientId = (provider, surfaceOverride = '') => {
+    const surface = surfaceOverride || detectSurface();
+    const localEntry = loadLocalOAuthSecrets()?.[provider];
+    const localId = localEntry?.[surface]?.clientId || localEntry?.default?.clientId;
+    if (localId && String(localId).trim()) return String(localId).trim();
     const entry = DEFAULT_CLIENT_IDS[provider];
     if (!entry) return '';
     if (typeof entry === 'string') return entry.trim();
-    const surface = surfaceOverride || detectSurface();
     return String(entry[surface] || entry.web || entry.default || '').trim();
+  };
+
+  const getDefaultClientSecret = (provider, surfaceOverride = '') => {
+    const surface = surfaceOverride || detectSurface();
+    const localEntry = loadLocalOAuthSecrets()?.[provider];
+    const localSecret = localEntry?.[surface]?.clientSecret || localEntry?.default?.clientSecret;
+    return localSecret ? String(localSecret).trim() : '';
   };
 
   return {
     DEFAULT_CLIENT_IDS,
     detectSurface,
-    getDefaultClientId
+    getDefaultClientId,
+    getDefaultClientSecret
   };
 });

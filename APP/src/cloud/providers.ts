@@ -45,14 +45,31 @@ const OAUTH_PROVIDERS = {
 
 export type OAuthDestination = keyof typeof OAUTH_PROVIDERS;
 
+const detectAppCloudSurface = (): 'desktop' | 'web' | 'native' => {
+  if (Platform.OS !== 'web') return 'native';
+  if (getElectronBridge()?.isDesktop || isLocalDesktopServer()) return 'desktop';
+  return 'web';
+};
+
 export function resolveEffectiveClientId(
   dest: OAuthDestination,
   customClientId = ''
 ): string {
   const custom = String(customClientId || '').trim();
   if (custom) return custom;
-  const surface = Platform.OS === 'web' ? 'web' : 'native';
-  return String(cloudDefaults.getDefaultClientId(dest, surface) || '').trim();
+  return String(cloudDefaults.getDefaultClientId(dest, detectAppCloudSurface()) || '').trim();
+}
+
+export function resolveEffectiveClientSecret(
+  dest: OAuthDestination,
+  customClientSecret = '',
+  customClientId = ''
+): string {
+  const customSecret = String(customClientSecret || '').trim();
+  if (customSecret) return customSecret;
+  if (String(customClientId || '').trim()) return '';
+  if (typeof cloudDefaults.getDefaultClientSecret !== 'function') return '';
+  return String(cloudDefaults.getDefaultClientSecret(dest, detectAppCloudSurface()) || '').trim();
 }
 
 const shouldUseCustomOpenAuth = (): boolean =>
@@ -165,16 +182,23 @@ async function getValidOAuthToken(dest: OAuthDestination): Promise<string> {
     return p.token.accessToken;
   }
   if (!p.token.refreshToken) {
+    if (p.token.expiresAt && Date.now() >= Number(p.token.expiresAt)) {
+      const err = new Error(
+        `Sessão ${PROVIDER_LABELS[dest]} expirada. Reconecte a conta nas configurações.`
+      ) as Error & { code?: string };
+      err.code = 'TOKEN_EXPIRED';
+      throw err;
+    }
     return p.token.accessToken;
   }
   const mod = OAUTH_PROVIDERS[dest];
   const effectiveClientId = resolveEffectiveClientId(dest, p.clientId);
+  const effectiveClientSecret = resolveEffectiveClientSecret(dest, p.clientSecret, p.clientId);
   const refreshed = (await cloudOAuth.refreshAccessToken({
     tokenEndpoint: mod.TOKEN_ENDPOINT,
     clientId: effectiveClientId,
-    clientSecret: p.clientSecret,
+    clientSecret: effectiveClientSecret,
     refreshToken: p.token.refreshToken,
-    scope: mod.SCOPE,
     fetchImpl: cloudFetchImpl,
   })) as CloudOAuthToken;
   const mergedToken: CloudOAuthToken = {
@@ -232,6 +256,7 @@ export async function connectCloudProvider(
 
   const p = { ...cfg.providers[destination], ...(extraOpts as Partial<CloudOAuthProviderConfig>) };
   const effectiveClientId = resolveEffectiveClientId(destination, p.clientId);
+  const effectiveClientSecret = resolveEffectiveClientSecret(destination, p.clientSecret, p.clientId);
   if (!effectiveClientId) {
     throw new Error(
       `Client ID padrão do ${PROVIDER_LABELS[destination]} ainda não foi configurado em cloud/defaults.js (ou informe um Client ID em Configuração avançada).`
@@ -240,7 +265,7 @@ export async function connectCloudProvider(
   const mod = OAUTH_PROVIDERS[destination];
   const token = (await mod.connect({
     clientId: effectiveClientId,
-    clientSecret: p.clientSecret || '',
+    clientSecret: effectiveClientSecret,
     redirectUri: getCloudRedirectUri(),
     openAuthUrl: shouldUseCustomOpenAuth() ? openAuthUrlAdapter : null,
     fetchImpl: cloudFetchImpl,
@@ -319,7 +344,7 @@ export function scheduleCloudAutoSync(
       if (!(await isCloudConnected(cfg.destination))) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const localData = await getLocalData();
-      const res = await runCloudFileSync({ localData, mode: 'push' });
+      const res = await runCloudFileSync({ localData, mode: 'sync' });
       onComplete?.(null, res);
     } catch (err) {
       onComplete?.(err instanceof Error ? err : new Error(String(err)), null);

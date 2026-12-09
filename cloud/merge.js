@@ -243,6 +243,30 @@
     };
   };
 
+  const APPEARANCE_KEYS = new Set([
+    'appearance',
+    'theme',
+    'palette',
+    'mode',
+    'darkMode',
+    'layout',
+    'viewMode',
+    'compact',
+    'showcase',
+    'cardDensity',
+    'colors',
+    'icons'
+  ]);
+
+  const stripAppearanceKeys = (obj) => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj || null;
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (!APPEARANCE_KEYS.has(k)) out[k] = v;
+    }
+    return out;
+  };
+
   const mergeEnvelopes = (localEnv, remoteEnv, mode = 'sync') => {
     const loc = localEnv || {};
     const rem = remoteEnv || {};
@@ -250,8 +274,11 @@
     const readingsRes = mergeByIdList(loc.readings, rem.readings, { mode, isReadings: true });
     const enginesRes = mergeByIdList(loc.searchEngines, rem.searchEngines, { mode, isReadings: false });
     const notifsRes = mergeByIdList(loc.notifications, rem.notifications, { mode, isReadings: false });
-    const appearanceRes = mergeSingleObject(loc.appearance || null, rem.appearance || null, mode);
-    const rulesRes = mergeSingleObject(loc.rules || null, rem.rules || null, mode);
+    const rulesRes = mergeSingleObject(
+      stripAppearanceKeys(loc.rules || null),
+      stripAppearanceKeys(rem.rules || null),
+      mode
+    );
 
     const merged = {
       format: 1,
@@ -259,7 +286,6 @@
       deviceId: loc.deviceId || rem.deviceId || '',
       readings: readingsRes.items,
       searchEngines: enginesRes.items,
-      appearance: appearanceRes.value,
       rules: rulesRes.value,
       notifications: notifsRes.items
     };
@@ -268,14 +294,12 @@
       readingsRes.remoteNeedsWrite ||
       enginesRes.remoteNeedsWrite ||
       notifsRes.remoteNeedsWrite ||
-      appearanceRes.remoteNeedsWrite ||
       rulesRes.remoteNeedsWrite;
 
     const localChanged =
       readingsRes.localChanged ||
       enginesRes.localChanged ||
       notifsRes.localChanged ||
-      appearanceRes.localChanged ||
       rulesRes.localChanged;
 
     return { merged, remoteNeedsWrite, localChanged };
@@ -290,6 +314,7 @@
     mergeReadingFields,
     mergeByIdList,
     mergeSingleObject,
+    stripAppearanceKeys,
     mergeEnvelopes
   };
 });

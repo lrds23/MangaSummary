@@ -12,7 +12,7 @@ import { mergeAltTitles, mergeRelations, maybeDailyBackup, getAutoBackups } from
 import { addAppLog } from '../logger';
 import { normalizeEngine, normalizeNotification, normalizeReading, STORAGE_KEYS, type SupabaseNotificationItem, type SupabaseReadingItem, type SupabaseSearchEngineItem } from './constants';
 export function useSyncEngine(s: any) {
-  const { readings, notifications, searchEngines, searchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, cloudConfig, cloudPin, setSyncing, setLastSyncedAt, filterDrawerOpen, cloudRulesRef, filterAnim, showToast, persistReadings, persistNotifications, persistEngines, persistSearchHistory, latestStateRef, parseRulesSnapshot, buildLocalCloudData, applyMergedCloudData, addSystemNotification } = s;
+  const { readings, notifications, searchEngines, searchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, cloudConfig, cloudPin, setSyncing, setLastSyncedAt, setLastCloudSyncError, filterDrawerOpen, cloudRulesRef, filterAnim, showToast, persistReadings, persistNotifications, persistEngines, persistSearchHistory, latestStateRef, parseRulesSnapshot, buildLocalCloudData, applyMergedCloudData, addSystemNotification } = s;
 
   const syncInProgressRef = useRef(false);
 
@@ -41,6 +41,7 @@ export function useSyncEngine(s: any) {
           });
           if (res.synced && res.merged) {
             await applyMergedCloudData(res.merged);
+            setLastCloudSyncError?.(null);
             setLastSyncedAt(Date.now());
             if (!silent) {
               showToast(
@@ -112,11 +113,13 @@ export function useSyncEngine(s: any) {
         }
 
         if (rRes.synced || nRes.synced || eRes.synced || rulesRes.synced) {
+          setLastCloudSyncError?.(null);
           setLastSyncedAt(Date.now());
           if (!silent) showToast('Sincronizado com a nuvem!', 'success');
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Erro ao sincronizar.';
+        setLastCloudSyncError?.(msg);
         if (!silent) {
           showToast(msg, 'error');
           addSystemNotification('Erro de sincronização', msg, 'error');
@@ -158,6 +161,7 @@ export function useSyncEngine(s: any) {
         });
         if (res.synced && res.merged) {
           await applyMergedCloudData(res.merged);
+          setLastCloudSyncError?.(null);
           setLastSyncedAt(Date.now());
           const liveCount = res.merged.readings.filter((r: any) => !(Number(r.deletedAt) > 0)).length;
           showToast(
@@ -172,6 +176,7 @@ export function useSyncEngine(s: any) {
 
       const res = await pushReadingsOnly(readings as unknown as SupabaseReadingItem[]);
       if (res.synced) {
+        setLastCloudSyncError?.(null);
         setLastSyncedAt(Date.now());
         showToast(`Enviado para a nuvem (${res.count} obra(s))!`, 'success');
       } else {
@@ -179,6 +184,7 @@ export function useSyncEngine(s: any) {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao enviar para a nuvem.';
+      setLastCloudSyncError?.(msg);
       showToast(msg, 'error');
       addSystemNotification('Erro ao enviar', msg, 'error');
     } finally {
@@ -201,6 +207,7 @@ export function useSyncEngine(s: any) {
         });
         if (res.synced && res.merged) {
           await applyMergedCloudData(res.merged);
+          setLastCloudSyncError?.(null);
           setLastSyncedAt(Date.now());
           const liveCount = res.merged.readings.filter((r: any) => !(Number(r.deletedAt) > 0)).length;
           showToast(
@@ -219,6 +226,7 @@ export function useSyncEngine(s: any) {
           normalizeReading(item as unknown as Partial<Reading> & { id: string; title: string; url: string })
         );
         await persistReadings(normalized);
+        setLastCloudSyncError?.(null);
         setLastSyncedAt(Date.now());
         showToast(`Recebido da nuvem (${normalized.length} obra(s))!`, 'success');
       } else {
@@ -226,6 +234,7 @@ export function useSyncEngine(s: any) {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao receber da nuvem.';
+      setLastCloudSyncError?.(msg);
       showToast(msg, 'error');
       addSystemNotification('Erro ao receber', msg, 'error');
     } finally {

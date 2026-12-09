@@ -59,6 +59,7 @@ export const modalStylesA = {
     fontWeight: '700',
   },
   body: {
+    flexShrink: 1,
     maxHeight: '100%',
   },
   bodyContent: {
@@ -269,6 +270,40 @@ export const modalStylesA = {
     flexDirection: 'row',
     gap: 10,
     marginTop: 18,
+  },
+  readingFormFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    flexShrink: 0,
+  },
+  readingFormFooterRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  readingFormFooterMetaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    minWidth: 112,
+  },
+  readingFormFooterActionBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   primaryBtn: {
     flex: 1,

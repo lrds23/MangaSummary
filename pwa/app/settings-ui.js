@@ -152,6 +152,7 @@
         readings = readings
           .filter((r) => !removedSet.has(r.id))
           .map((r) => (r.id === mergedItem.id ? mergedItem : r));
+        if (typeof recordCloudTombstones === 'function') recordCloudTombstones(removedIds);
         saveReadings();
         renderList();
         syncCloudAction(

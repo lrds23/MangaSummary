@@ -1,6 +1,6 @@
 import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import { styles } from './src/main/styles';
 import { buildAppChrome } from './src/main/AppChrome';
 import { AppShell } from './src/main/AppShell';
@@ -29,8 +29,11 @@ export default function App() {
   Object.assign(s, useFilteredList(s));
   Object.assign(s, useBulkAndEngines(s));
 
+  const isPcFilter = Platform.OS === 'web' && s.isWide;
   s.renderChipGroup = (children: React.ReactNode) =>
-    s.isWide ? (
+    isPcFilter ? (
+      <View style={[styles.chipWrapRow, styles.chipWrapRowPc]}>{children}</View>
+    ) : s.isWide ? (
       <View style={styles.chipWrapRow}>{children}</View>
     ) : (
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>

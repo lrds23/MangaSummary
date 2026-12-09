@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
+import * as Crypto from 'expo-crypto';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -17,7 +18,17 @@ const cloudDropbox = require('../../../cloud/dropbox.js');
 const cloudWebDav = require('../../../cloud/webdav.js');
 /* eslint-enable @typescript-eslint/no-var-requires */
 
-const g = globalThis as unknown as { ChapTrackCloud?: Record<string, unknown> };
+const g = globalThis as unknown as {
+  ChapTrackCloud?: Record<string, unknown>;
+  __CHAPTRACK_SHA256_BYTES__?: (data: Uint8Array) => Promise<Uint8Array>;
+};
+if (typeof g.__CHAPTRACK_SHA256_BYTES__ !== 'function') {
+  g.__CHAPTRACK_SHA256_BYTES__ = async (data: Uint8Array) => {
+    const input = new Uint8Array(data);
+    const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, input);
+    return new Uint8Array(digest);
+  };
+}
 g.ChapTrackCloud = {
   ...(g.ChapTrackCloud || {}),
   pack: cloudPack,

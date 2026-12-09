@@ -855,6 +855,24 @@
     </div>
   </div>
 
+  <!-- Modal Conflito de Domínio / Fonte -->
+  <div id="domainConflictModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="domainConflictTitle">
+    <div class="modal modal-card">
+      <div class="modal-header">
+        <h2 id="domainConflictTitle">Obra salva em outro site</h2>
+        <button id="closeDomainConflictBtn" class="icon-btn" type="button" aria-label="Fechar"><svg class="hi-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.47 5.47a.75.75 0 0 1 1.06 0L12 10.94l5.47-5.47a.75.75 0 1 1 1.06 1.06L13.06 12l5.47 5.47a.75.75 0 1 1-1.06 1.06L12 13.06l-5.47 5.47a.75.75 0 0 1-1.06-1.06L10.94 12 5.47 6.53a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" /></svg></button>
+      </div>
+      <p id="domainConflictMessage" class="domain-conflict-message"></p>
+      <p id="domainConflictSites" class="domain-conflict-sites"></p>
+      <div class="domain-conflict-actions">
+        <button id="domainConflictOverwriteBtn" class="btn btn-primary" type="button">Sim / Sobrescrever</button>
+        <button id="domainConflictAltBtn" class="btn btn-secondary" type="button">Adicionar como fonte alternativa</button>
+        <button id="domainConflictNewBtn" class="btn btn-secondary" type="button">Criar novo</button>
+        <button id="domainConflictCancelBtn" class="btn btn-ghost" type="button">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Entrar e Sincronizar -->
   <div id="cloudLoginModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cloudLoginModalTitle">
     <div class="modal modal-card">
@@ -965,6 +983,7 @@
   <script src="ext/popup/form-fields.js"></script>
   <script src="ext/popup/form-relations.js"></script>
   <script src="ext/popup/form-extract.js"></script>
+  <script src="ext/popup/form-conflict.js"></script>
   <script src="ext/popup/form-submit.js"></script>
   <script src="ext/popup/list-filters.js"></script>
   <script src="ext/popup/list-combobox.js"></script>

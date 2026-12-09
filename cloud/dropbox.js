@@ -9,7 +9,7 @@
   const FILE_PATH = '/library.ctpack';
   const AUTH_ENDPOINT = 'https://www.dropbox.com/oauth2/authorize';
   const TOKEN_ENDPOINT = 'https://api.dropboxapi.com/oauth2/token';
-  const SCOPE = 'files.content.read files.content.write';
+  const SCOPE = 'files.content.read files.content.write account_info.read';
 
   const getOAuth = () => {
     if (root.ChapTrackCloud && root.ChapTrackCloud.oauth) return root.ChapTrackCloud.oauth;

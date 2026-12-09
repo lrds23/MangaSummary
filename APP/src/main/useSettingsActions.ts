@@ -10,7 +10,7 @@ import { getConfig, saveConfig, signInWithGoogle, signOut } from '../supabase';
 import type { LayoutPreset, PaletteKey, ThemeMode } from '../types';
 import { STORAGE_KEYS } from './constants';
 export function useSettingsActions(s: any) {
-  const { paletteKey, setPaletteKey, themeMode, setThemeMode, layoutPreset, setLayoutPreset, readings, notifications, searchEngines, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, cloudConnected, setCloudConnected, cloudConnecting, setCloudConnecting, cloudPin, setCloudPin, authLoading, setAuthLoading, setLastSyncedAt, setCloudLoginVisible, appearanceUpdatedAtRef, showToast, latestStateRef, triggerFileCloudAutoSync, addSystemNotification, runSync, runSyncRef } = s;
+  const { paletteKey, setPaletteKey, themeMode, setThemeMode, layoutPreset, setLayoutPreset, readings, notifications, searchEngines, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, cloudConnected, setCloudConnected, cloudConnecting, setCloudConnecting, cloudPin, setCloudPin, authLoading, setAuthLoading, setLastSyncedAt, setLastCloudSyncError, setCloudLoginVisible, appearanceUpdatedAtRef, showToast, latestStateRef, addSystemNotification, runSync, runSyncRef } = s;
 
   const handleToggleThemeMode = useCallback(async () => {
     const next: ThemeMode = themeMode === 'dark' ? 'light' : 'dark';
@@ -22,8 +22,7 @@ export function useSettingsActions(s: any) {
       AsyncStorage.setItem(STORAGE_KEYS.MODE, next),
       AsyncStorage.setItem(STORAGE_KEYS.APPEARANCE_UPDATED_AT, String(now)),
     ]);
-    triggerFileCloudAutoSync();
-  }, [themeMode, triggerFileCloudAutoSync]);
+  }, [themeMode]);
 
   const handleSelectPalette = useCallback(async (key: PaletteKey) => {
     const now = Date.now();
@@ -34,8 +33,7 @@ export function useSettingsActions(s: any) {
       AsyncStorage.setItem(STORAGE_KEYS.PALETTE, key),
       AsyncStorage.setItem(STORAGE_KEYS.APPEARANCE_UPDATED_AT, String(now)),
     ]);
-    triggerFileCloudAutoSync();
-  }, [triggerFileCloudAutoSync]);
+  }, []);
 
   const handleSelectLayoutPreset = useCallback(async (preset: LayoutPreset) => {
     const now = Date.now();
@@ -46,8 +44,7 @@ export function useSettingsActions(s: any) {
       AsyncStorage.setItem(STORAGE_KEYS.LAYOUT_PRESET, preset),
       AsyncStorage.setItem(STORAGE_KEYS.APPEARANCE_UPDATED_AT, String(now)),
     ]);
-    triggerFileCloudAutoSync();
-  }, [triggerFileCloudAutoSync]);
+  }, []);
 
   // File-cloud destination handlers
   const handleSelectCloudDestination = useCallback(
@@ -57,6 +54,7 @@ export function useSettingsActions(s: any) {
         const connected = await isCloudConnected(dest);
         setCloudConfig(updated);
         setCloudConnected(connected);
+        setLastCloudSyncError?.(null);
         latestStateRef.current = {
           ...latestStateRef.current,
           cloudConfig: updated,
@@ -81,6 +79,7 @@ export function useSettingsActions(s: any) {
         const connected = await isCloudConnected(dest);
         setCloudConfig(updated);
         setCloudConnected(connected);
+        setLastCloudSyncError?.(null);
         latestStateRef.current = {
           ...latestStateRef.current,
           cloudConfig: updated,
@@ -202,13 +201,16 @@ export function useSettingsActions(s: any) {
 
   const handleCloudLoginSelectProvider = useCallback(
     async (provider: 'google' | 'onedrive' | 'dropbox') => {
-      await handleSelectCloudDestination(provider);
+      const prevDest: CloudDestination =
+        latestStateRef.current.cloudConfig?.destination || 'supabase';
       await handleConnectCloud(provider, {});
       if (
         latestStateRef.current.cloudConnected &&
         latestStateRef.current.cloudConfig?.destination === provider
       ) {
         setCloudLoginVisible(false);
+      } else if (latestStateRef.current.cloudConfig?.destination !== prevDest) {
+        await handleSelectCloudDestination(prevDest);
       }
     },
     [handleConnectCloud, handleSelectCloudDestination]

@@ -30,23 +30,16 @@
 
   const syncSingleNotification = (notif) => {
     if (!notif || typeof window.SupabaseSync?.upsertNotification !== 'function') return;
-    syncCloudAction(
-      () => window.SupabaseSync.upsertNotification(notif),
-      'pwa:notifUpsert',
-      'notifications'
-    );
+    syncCloudAction(() => window.SupabaseSync.upsertNotification(notif), 'pwa:notifUpsert', 'notifications');
   };
 
   const deleteSingleNotification = (id) => {
     notifications = notifications.filter((n) => n.id !== id);
+    if (typeof recordCloudTombstone === 'function') recordCloudTombstone(id, 'notifications');
     saveNotifications();
     renderNotificationsModal();
     if (typeof window.SupabaseSync?.deleteNotification === 'function') {
-      syncCloudAction(
-        () => window.SupabaseSync.deleteNotification(id),
-        'pwa:notifDelete',
-        'notifications'
-      );
+      syncCloudAction(() => window.SupabaseSync.deleteNotification(id), 'pwa:notifDelete', 'notifications');
     }
   };
 
@@ -102,6 +95,39 @@
     return list.filter((n) => activeNotifKinds.has(resolveNotifKind(n).kind));
   };
 
+  const getNotifActionScope = () => {
+    if (notifSelectMode && selectedNotifIds.size > 0) return 'selected';
+    if (activeNotifKinds.size > 0) return 'filtered';
+    return 'all';
+  };
+
+  const getNotifActionTargets = () => {
+    const scope = getNotifActionScope();
+    if (scope === 'selected') return notifications.filter((n) => selectedNotifIds.has(n.id));
+    if (scope === 'filtered') return getFilteredNotifications();
+    return notifications;
+  };
+
+  const updateNotifActionTooltips = () => {
+    const scope = getNotifActionScope();
+    if (markAllNotifsReadBtn) {
+      markAllNotifsReadBtn.title = scope === 'selected'
+        ? 'Marcar selecionadas como lidas'
+        : scope === 'filtered' ? 'Marcar filtradas como lidas' : 'Marcar todas como lidas';
+    }
+    if (clearAllNotifsBtn) {
+      clearAllNotifsBtn.title = scope === 'selected'
+        ? 'Apagar selecionadas'
+        : scope === 'filtered' ? 'Apagar filtradas' : 'Apagar todas';
+    }
+  };
+
+  const resetNotifSelectionMode = () => {
+    notifSelectMode = false;
+    selectedNotifIds.clear();
+    if (selectNotifsBtn) selectNotifsBtn.classList.remove('active');
+  };
+
   const renderNotifColorFilters = (sorted) => {
     if (!notifColorFilters) return;
     notifColorFilters.innerHTML = '';
@@ -109,6 +135,8 @@
       activeNotifKinds.clear();
       notifColorFilters.classList.add('hidden');
       notifColorFilters.classList.remove('has-active-filters');
+      if (notifFiltersBar) notifFiltersBar.classList.add('hidden');
+      if (clearNotifFiltersBtn) clearNotifFiltersBtn.classList.add('hidden');
       return;
     }
     const presentKinds = new Set(sorted.map((n) => resolveNotifKind(n).kind));
@@ -129,6 +157,7 @@
       dot.addEventListener('click', () => {
         if (activeNotifKinds.has(kind)) activeNotifKinds.delete(kind);
         else activeNotifKinds.add(kind);
+        resetNotifSelectionMode();
         renderNotificationsModal();
       });
       frag.appendChild(dot);
@@ -136,13 +165,14 @@
     notifColorFilters.appendChild(frag);
     notifColorFilters.classList.toggle('has-active-filters', activeNotifKinds.size > 0);
     notifColorFilters.classList.remove('hidden');
+    if (notifFiltersBar) notifFiltersBar.classList.remove('hidden');
+    if (clearNotifFiltersBtn) clearNotifFiltersBtn.classList.toggle('hidden', activeNotifKinds.size === 0);
   };
 
   const closeNotificationsModal = () => {
-    notifSelectMode = false;
-    selectedNotifIds.clear();
+    resetNotifSelectionMode();
     activeNotifKinds.clear();
-    if (selectNotifsBtn) selectNotifsBtn.classList.remove('active');
+    updateNotifActionTooltips();
     if (notificationsModal) notificationsModal.classList.add('hidden');
   };
 
@@ -152,6 +182,7 @@
     const sorted = [...notifications].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     renderNotifColorFilters(sorted);
     if (!sorted.length) {
+      updateNotifActionTooltips();
       const empty = document.createElement('p');
       empty.className = 'search-hint';
       empty.textContent = 'Nenhuma notificação por enquanto.';
@@ -184,6 +215,7 @@
           if (cb.checked) selectedNotifIds.add(notif.id);
           else selectedNotifIds.delete(notif.id);
           card.classList.toggle('selected', cb.checked);
+          updateNotifActionTooltips();
         });
         topLeft.appendChild(cb);
       }
@@ -259,6 +291,7 @@
           const nextChecked = selectedNotifIds.has(notif.id);
           if (cb) cb.checked = nextChecked;
           card.classList.toggle('selected', nextChecked);
+          updateNotifActionTooltips();
         });
       } else if (notif.url) {
         card.addEventListener('click', () => {
@@ -276,6 +309,7 @@
       frag.appendChild(card);
     }
     notificationsList.appendChild(frag);
+    updateNotifActionTooltips();
   };
 
   const openNotificationsModal = () => {
@@ -299,11 +333,17 @@
       renderNotificationsModal();
     });
   }
+  if (clearNotifFiltersBtn) {
+    clearNotifFiltersBtn.addEventListener('click', () => {
+      activeNotifKinds.clear();
+      resetNotifSelectionMode();
+      renderNotificationsModal();
+    });
+  }
   if (markAllNotifsReadBtn) {
     markAllNotifsReadBtn.addEventListener('click', () => {
-      const visible = getFilteredNotifications();
-      const visibleSelected = visible.filter((n) => selectedNotifIds.has(n.id));
-      const targets = visibleSelected.length ? visibleSelected : visible;
+      const scope = getNotifActionScope();
+      const targets = getNotifActionTargets();
       const now = Date.now();
       const updated = [];
       for (const n of targets) {
@@ -314,8 +354,8 @@
         }
       }
       if (!updated.length) return;
-      if (visibleSelected.length) {
-        for (const n of visibleSelected) selectedNotifIds.delete(n.id);
+      if (scope === 'selected') {
+        for (const n of targets) selectedNotifIds.delete(n.id);
       }
       saveNotifications();
       renderNotificationsModal();
@@ -326,14 +366,12 @@
   }
   if (clearAllNotifsBtn) {
     clearAllNotifsBtn.addEventListener('click', () => {
-      const visible = getFilteredNotifications();
-      if (!visible.length) return;
-      const visibleSelected = visible.filter((n) => selectedNotifIds.has(n.id));
-      const targets = visibleSelected.length ? visibleSelected : visible;
+      const targets = getNotifActionTargets();
       const targetIds = targets.map((n) => n.id).filter(Boolean);
       if (!targetIds.length) return;
       const removeSet = new Set(targetIds);
       notifications = notifications.filter((n) => !removeSet.has(n.id));
+      if (typeof recordCloudTombstones === 'function') recordCloudTombstones(targetIds, 'notifications');
       for (const id of targetIds) selectedNotifIds.delete(id);
       saveNotifications();
       renderNotificationsModal();

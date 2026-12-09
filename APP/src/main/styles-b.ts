@@ -73,6 +73,11 @@ export const appStylesB = {
     flexWrap: 'wrap',
     marginBottom: 2,
   },
+  chipWrapRowPc: {
+    maxHeight: 74,
+    padding: 2,
+    overflowY: 'auto',
+  },
   letterBarWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',

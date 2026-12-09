@@ -34,38 +34,54 @@
     return out;
   };
 
+  const hasGzipHook = () =>
+    typeof globalThis !== 'undefined' && typeof globalThis.__CHAPTRACK_GZIP__ === 'function';
+
+  const hasGunzipHook = () =>
+    typeof globalThis !== 'undefined' && typeof globalThis.__CHAPTRACK_GUNZIP__ === 'function';
+
   const gzipBytes = async (bytes) => {
-    if (!hasWebStreamsGzip()) return { bytes, compressed: false };
-    const cs = new CompressionStream('gzip');
-    const writer = cs.writable.getWriter();
-    const writePromise = writer.write(bytes).then(() => writer.close());
-    const chunks = [];
-    const reader = cs.readable.getReader();
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value) chunks.push(value);
+    if (typeof CompressionStream === 'function') {
+      const cs = new CompressionStream('gzip');
+      const writer = cs.writable.getWriter();
+      const writePromise = writer.write(bytes).then(() => writer.close());
+      const chunks = [];
+      const reader = cs.readable.getReader();
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value) chunks.push(value);
+      }
+      await writePromise;
+      return { bytes: concatBytes(...chunks), compressed: true };
     }
-    await writePromise;
-    return { bytes: concatBytes(...chunks), compressed: true };
+    if (hasGzipHook()) {
+      const out = await globalThis.__CHAPTRACK_GZIP__(bytes);
+      return { bytes: out instanceof Uint8Array ? out : new Uint8Array(out), compressed: true };
+    }
+    return { bytes, compressed: false };
   };
 
   const gunzipBytes = async (bytes) => {
-    if (!hasWebStreamsGzip()) {
-      throw new Error('GZIP_UNSUPPORTED: DecompressionStream unavailable in this runtime.');
+    if (typeof DecompressionStream === 'function') {
+      const ds = new DecompressionStream('gzip');
+      const writer = ds.writable.getWriter();
+      const writePromise = writer.write(bytes).then(() => writer.close());
+      const chunks = [];
+      const reader = ds.readable.getReader();
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value) chunks.push(value);
+      }
+      await writePromise;
+      return concatBytes(...chunks);
     }
-    const ds = new DecompressionStream('gzip');
-    const writer = ds.writable.getWriter();
-    const writePromise = writer.write(bytes).then(() => writer.close());
-    const chunks = [];
-    const reader = ds.readable.getReader();
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value) chunks.push(value);
+    if (hasGunzipHook()) {
+      const out = await globalThis.__CHAPTRACK_GUNZIP__(bytes);
+      return out instanceof Uint8Array ? out : new Uint8Array(out);
     }
-    await writePromise;
-    return concatBytes(...chunks);
+    throw new Error('GZIP_UNSUPPORTED: DecompressionStream unavailable in this runtime.');
   };
 
   const deriveAesKeyFromPin = async (pin, salt) => {
@@ -101,7 +117,6 @@
     deviceId: String(data.deviceId || ''),
     readings: Array.isArray(data.readings) ? data.readings : [],
     searchEngines: Array.isArray(data.searchEngines) ? data.searchEngines : [],
-    appearance: data.appearance && typeof data.appearance === 'object' ? data.appearance : null,
     rules: data.rules && typeof data.rules === 'object' ? data.rules : null,
     notifications: Array.isArray(data.notifications) ? data.notifications : []
   });
@@ -114,7 +129,7 @@
     let payload = jsonBytes;
     let flags = 0;
 
-    if (gzip && hasWebStreamsGzip()) {
+    if (gzip) {
       const gz = await gzipBytes(jsonBytes);
       payload = gz.bytes;
       if (gz.compressed) flags |= FLAG_GZIP;

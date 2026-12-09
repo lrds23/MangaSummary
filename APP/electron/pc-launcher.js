@@ -8,6 +8,7 @@ const APP_DIR = path.join(__dirname, '..');
 const DIST_DIR = path.join(APP_DIR, 'dist');
 const IMG_CACHE_DIR = path.join(APP_DIR, '.image-cache');
 const PREFERRED_PORT = 48723;
+let pendingAuthTokens = null;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -285,13 +286,13 @@ function startStaticServer() {
     });
 
     srv.on('error', () => {
-      srv.listen(0, '127.0.0.1', () => {
+      srv.listen(0, () => {
         port = srv.address().port;
         resolve({ srv, port });
       });
     });
 
-    srv.listen(PREFERRED_PORT, '127.0.0.1', () => {
+    srv.listen(PREFERRED_PORT, () => {
       port = srv.address().port;
       resolve({ srv, port });
     });

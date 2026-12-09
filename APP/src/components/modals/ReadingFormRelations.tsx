@@ -4,13 +4,12 @@ import type { Reading, RelationEntry, ThemeColors } from '../../types';
 import { AppIcon } from '../AppIcon';
 import { styles } from './styles';
 
-export function renderFormRelationsAndFooter(ctx: any) {
+export function renderFormRelations(ctx: any) {
   const {
     colors, inputStyle, relations, handleRemoveRelation, newRelType, setNewRelType,
     newRelTitle, setNewRelTitle, newRelUrl, setNewRelUrl,
-    handleAddRelation, editing, allReadings, relatedIds, toggleRelatedId,
+    handleAddRelation, allReadings, relatedIds, toggleRelatedId,
     relatedQuery, setRelatedQuery, availableRelated,
-    onClose, handleFetchMetadata, fetchingMeta, handleSubmit,
   } = ctx;
   return (
     <>
@@ -232,27 +231,93 @@ export function renderFormRelationsAndFooter(ctx: any) {
           </>
         ) : null}
 
-        <View style={styles.footerBtns}>
-          <TouchableOpacity
-            onPress={onClose}
-            accessibilityLabel="Cancelar"
-            style={[
-              styles.secondaryBtn,
-              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.btnText, { color: colors.text }]}>Cancelar</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleSubmit}
-            accessibilityLabel={editing ? 'Salvar alterações' : 'Adicionar leitura'}
-            style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
-          >
-            <Text style={[styles.btnText, { color: colors.accentText }]}>
-              {editing ? 'Salvar Alterações' : 'Adicionar Leitura'}
-            </Text>
-          </TouchableOpacity>
-        </View>
     </>
+  );
+}
+
+export function renderFormStickyFooter(ctx: {
+  colors: ThemeColors;
+  editing: Reading | null | undefined;
+  fetchingMeta: boolean;
+  bottomInset: number;
+  onClose: () => void;
+  handleFetchMetadata: () => void;
+  handleSubmit: () => void;
+}) {
+  const {
+    colors,
+    editing,
+    fetchingMeta,
+    bottomInset,
+    onClose,
+    handleFetchMetadata,
+    handleSubmit,
+  } = ctx;
+
+  return (
+    <View
+      style={[
+        styles.readingFormFooter,
+        {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          paddingBottom: Math.max(12, bottomInset + 8),
+        },
+      ]}
+    >
+      <TouchableOpacity
+        onPress={handleFetchMetadata}
+        disabled={fetchingMeta}
+        accessibilityLabel="Buscar dados"
+        style={[
+          styles.readingFormFooterMetaBtn,
+          {
+            backgroundColor: colors.accent + '22',
+            borderColor: colors.accent,
+            opacity: fetchingMeta ? 0.6 : 1,
+          },
+        ]}
+      >
+        {fetchingMeta ? (
+          <ActivityIndicator size="small" color={colors.accent} />
+        ) : (
+          <>
+            <AppIcon name="sparkles" size={14} color={colors.accent} />
+            <Text style={[styles.metaBtnText, { color: colors.accent }]} numberOfLines={1}>
+              Buscar dados
+            </Text>
+          </>
+        )}
+      </TouchableOpacity>
+
+      <View style={styles.readingFormFooterRight}>
+        <TouchableOpacity
+          onPress={onClose}
+          accessibilityLabel="Cancelar"
+          style={[
+            styles.readingFormFooterActionBtn,
+            {
+              backgroundColor: colors.surfaceAlt,
+              borderColor: colors.border,
+              borderWidth: 1,
+            },
+          ]}
+        >
+          <Text style={[styles.btnText, { color: colors.text }]}>Cancelar</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={handleSubmit}
+          accessibilityLabel={editing ? 'Salvar alterações' : 'Adicionar leitura'}
+          style={[
+            styles.readingFormFooterActionBtn,
+            { backgroundColor: colors.accent },
+          ]}
+        >
+          <Text style={[styles.btnText, { color: colors.accentText }]}>
+            {editing ? 'Salvar' : 'Adicionar'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 }

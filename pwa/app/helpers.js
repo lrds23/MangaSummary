@@ -4,6 +4,22 @@
     (iconEl || themeToggleBtn).innerHTML = heroIcon(mode === 'light' ? 'moon' : 'sun', 16);
   };
 
+  const syncModalBodyScrollLock = () => {
+    const hasOpenModal = Array.from(
+      document.querySelectorAll('.modal-backdrop, .pin-lock-overlay')
+    ).some((el) => !el.classList.contains('hidden'));
+    document.documentElement.classList.toggle('modal-open', hasOpenModal);
+    document.body.classList.toggle('modal-open', hasOpenModal);
+  };
+
+  if (typeof MutationObserver !== 'undefined') {
+    const modalScrollObserver = new MutationObserver(syncModalBodyScrollLock);
+    document.querySelectorAll('.modal-backdrop, .pin-lock-overlay').forEach((el) => {
+      modalScrollObserver.observe(el, { attributes: true, attributeFilter: ['class'] });
+    });
+  }
+  syncModalBodyScrollLock();
+
   const closeHeaderMenu = () => {
     if (!headerMenuDropdown || !headerMenuBtn) return;
     headerMenuDropdown.classList.add('hidden');

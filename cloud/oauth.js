@@ -40,12 +40,16 @@
 
   const generateCodeChallenge = async (verifier) => {
     const c = getCrypto();
-    if (!c || !c.subtle) {
-      throw new Error('WebCrypto SubtleCrypto indisponível para gerar PKCE.');
-    }
     const data = new TextEncoder().encode(verifier);
-    const digest = await c.subtle.digest('SHA-256', data);
-    return base64UrlEncode(new Uint8Array(digest));
+    if (c && c.subtle && typeof c.subtle.digest === 'function') {
+      const digest = await c.subtle.digest('SHA-256', data);
+      return base64UrlEncode(new Uint8Array(digest));
+    }
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__CHAPTRACK_SHA256_BYTES__ === 'function') {
+      const digest = await globalThis.__CHAPTRACK_SHA256_BYTES__(data);
+      return base64UrlEncode(digest instanceof Uint8Array ? digest : new Uint8Array(digest));
+    }
+    throw new Error('WebCrypto SubtleCrypto indisponível para gerar PKCE.');
   };
 
   const getDefaultRedirectUri = () => {
@@ -267,7 +271,6 @@
     if (clientSecret && String(clientSecret).trim()) {
       body.set('client_secret', String(clientSecret).trim());
     }
-    if (scope) body.set('scope', scope);
 
     const doFetch = fetchImpl || fetch;
     const res = await doFetch(tokenEndpoint, {

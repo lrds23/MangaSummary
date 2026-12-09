@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SITE_STATUSES } from '../../config';
 import {
   formatReleaseSchedule,
@@ -19,7 +20,7 @@ import { AppIcon } from '../AppIcon';
 import { CoverRecoveryModal } from './CoverRecoveryModal';
 import { ModalShell } from './ModalShell';
 import { renderFormFieldsSection } from './ReadingFormFields';
-import { renderFormRelationsAndFooter } from './ReadingFormRelations';
+import { renderFormRelations, renderFormStickyFooter } from './ReadingFormRelations';
 import { renderFormTopAndTitleSection } from './ReadingFormSections';
 import { isPcProxyEnv, runReadingFormMetadataFetch, type ReadingFormData, type ReadingFormModalProps } from './ReadingFormTypes';
 import { styles } from './styles';
@@ -35,6 +36,7 @@ export function ReadingFormModal({
   colors,
   isWide = false,
 }: ReadingFormModalProps) {
+  const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
   const [altTitles, setAltTitles] = useState<AltTitle[]>([]);
   const [newAltTitle, setNewAltTitle] = useState('');
@@ -296,7 +298,7 @@ export function ReadingFormModal({
     >
       <ScrollView
         style={styles.body}
-        contentContainerStyle={styles.bodyContent}
+        contentContainerStyle={[styles.bodyContent, { paddingBottom: 16 }]}
         keyboardShouldPersistTaps="handled"
       >
         {error ? (
@@ -311,7 +313,7 @@ export function ReadingFormModal({
         titleDropdownOpen, setTitleDropdownOpen, titleOpenSnapshot, remainingAltTitles,
         filteredAltTitles, altTitles, handlePromoteAltTitle, handleRemoveAltTitle,
         newAltTitle, setNewAltTitle, handleAddManualAltTitle, metaMessage,
-        isPcProxyEnv, handleFetchMetadata, fetchingMeta, error, setError, inputStyle,
+        isPcProxyEnv, error, setError, inputStyle,
       })}
       {renderFormFieldsSection({
         colors, inputStyle, chapter, setChapter, handleDecrementChapter, handleIncrementChapter,
@@ -320,14 +322,23 @@ export function ReadingFormModal({
         genres, setGenres, tags, setTags, releaseDay, setReleaseDay,
         siteRating, setSiteRating, rating, setRating, notes, setNotes,
       })}
-      {renderFormRelationsAndFooter({
+      {renderFormRelations({
         colors, inputStyle, relations, handleRemoveRelation, newRelType, setNewRelType,
         newRelTitle, setNewRelTitle, newRelUrl, setNewRelUrl,
-        handleAddRelation, editing, allReadings, relatedIds, toggleRelatedId,
+        handleAddRelation, allReadings, relatedIds, toggleRelatedId,
         relatedQuery, setRelatedQuery, availableRelated,
-        onClose, handleFetchMetadata, fetchingMeta, handleSubmit,
       })}
       </ScrollView>
+
+      {renderFormStickyFooter({
+        colors,
+        editing,
+        fetchingMeta,
+        bottomInset: insets.bottom,
+        onClose,
+        handleFetchMetadata,
+        handleSubmit,
+      })}
 
       <CoverRecoveryModal
         visible={coverModalOpen}

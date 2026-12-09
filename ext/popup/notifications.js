@@ -107,6 +107,31 @@ const getFilteredNotifications = () => {
   return notifications.filter((n) => activeNotifKindFilters.has(resolveNotifKind(n).kind));
 };
 
+const updateNotifActionButtonsUI = (visibleNotifications = getFilteredNotifications()) => {
+  const hasSelected = notifSelectMode && selectedNotifIds.size > 0;
+  const hasFilter = activeNotifKindFilters.size > 0;
+  const targetList = hasSelected
+    ? visibleNotifications.filter((n) => selectedNotifIds.has(n.id))
+    : visibleNotifications;
+
+  if (markAllNotifsReadBtn) {
+    markAllNotifsReadBtn.disabled = targetList.filter((n) => !n.isRead).length === 0;
+    markAllNotifsReadBtn.title = hasSelected
+      ? 'Marcar notificações selecionadas como lidas'
+      : hasFilter
+      ? 'Marcar notificações filtradas como lidas'
+      : 'Marcar todas as notificações como lidas';
+  }
+  if (clearAllNotifsBtn) {
+    clearAllNotifsBtn.disabled = targetList.length === 0;
+    clearAllNotifsBtn.title = hasSelected
+      ? 'Apagar notificações selecionadas'
+      : hasFilter
+      ? 'Apagar notificações filtradas'
+      : 'Apagar todas as notificações';
+  }
+};
+
 const renderNotifColorFilterBar = (presentKinds) => {
   if (!notifColorFilterBar) return;
   for (const activeKind of Array.from(activeNotifKindFilters)) {
@@ -139,9 +164,28 @@ const renderNotifColorFilterBar = (presentKinds) => {
     dot.addEventListener('click', () => {
       if (activeNotifKindFilters.has(kind)) activeNotifKindFilters.delete(kind);
       else activeNotifKindFilters.add(kind);
+      notifSelectMode = false;
+      selectedNotifIds.clear();
+      updateSelectNotifsBtnUI();
       renderNotifications();
     });
     notifColorFilterBar.appendChild(dot);
+  }
+
+  if (activeNotifKindFilters.size > 0) {
+    const clearFilterBtn = document.createElement('button');
+    clearFilterBtn.type = 'button';
+    clearFilterBtn.className = 'mini-btn notif-clear-filters-btn';
+    clearFilterBtn.textContent = 'Limpar filtros';
+    clearFilterBtn.title = 'Limpar filtros de tipo de notificação';
+    clearFilterBtn.addEventListener('click', () => {
+      activeNotifKindFilters.clear();
+      notifSelectMode = false;
+      selectedNotifIds.clear();
+      updateSelectNotifsBtnUI();
+      renderNotifications();
+    });
+    notifColorFilterBar.appendChild(clearFilterBtn);
   }
 };
 
@@ -158,12 +202,7 @@ const renderNotifications = () => {
     if (!visibleIds.has(sid)) selectedNotifIds.delete(sid);
   }
 
-  if (markAllNotifsReadBtn) {
-    markAllNotifsReadBtn.disabled = visibleNotifications.filter((n) => !n.isRead).length === 0;
-  }
-  if (clearAllNotifsBtn) {
-    clearAllNotifsBtn.disabled = visibleNotifications.length === 0;
-  }
+  updateNotifActionButtonsUI(visibleNotifications);
 
   const sorted = [...visibleNotifications].sort(
     (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
@@ -200,6 +239,7 @@ const renderNotifications = () => {
       cb.addEventListener('change', () => {
         if (cb.checked) selectedNotifIds.add(notif.id);
         else selectedNotifIds.delete(notif.id);
+        updateNotifActionButtonsUI(visibleNotifications);
       });
       topLeft.appendChild(cb);
     }

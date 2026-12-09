@@ -74,25 +74,38 @@
 
     const dest = await getActiveCloudDestination();
     if (dest !== 'supabase') {
+      if (category === 'appearance') return;
       const cs = getCloudSync();
       if (!cs) return;
       if (!(await cs.isConnected(dest))) return;
       const cfg = await cs.getConfig();
-      if (cfg.encryptWithPin && !cachedCloudPin) return;
+      if (cfg.encryptWithPin && !cachedCloudPin) {
+        updateCloudSyncStatus('error', 'PIN necessário: desbloqueie o PIN para sincronizar com criptografia.');
+        return;
+      }
       cs.scheduleAutoSync(
         collectLocalCloudData,
-        (err) => {
+        async (err, res) => {
           if (err) {
             if (globalThis.AppLogger) globalThis.AppLogger.logError(source, err);
-            const errMsg = err.message || 'Erro ao sincronizar alteração na nuvem.';
+            const label = cs.PROVIDER_LABELS?.[dest] || dest;
+            const errMsg = typeof formatCloudSyncError === 'function'
+              ? formatCloudSyncError(err, label)
+              : err.message || 'Erro ao sincronizar alteração na nuvem.';
+            updateCloudSyncStatus('error', errMsg);
             showToast(errMsg);
             addSystemNotification({
               type: 'error',
               title: 'Erro ao sincronizar alteração',
               message: errMsg
             });
+          } else {
+            updateCloudSyncStatus('ok');
+            if (res?.localChanged && res?.merged) {
+              await applyMergedCloudData(res.merged);
+            }
           }
-          updateSyncUI();
+          await updateSyncUI();
         },
         2000
       );

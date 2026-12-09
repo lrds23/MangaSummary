@@ -62,7 +62,8 @@ const initTheme = async () => {
   }
 };
 
-const pushAppearanceIfEnabled = () => {
+const pushAppearanceIfEnabled = async () => {
+  if (await isFileCloudDestination()) return;
   if (!globalThis.AppPreferences || !window.SupabaseSync?.pushAppearance) return;
   syncCloudAction(async () => {
     const snap = await globalThis.AppPreferences.getAppearanceSnapshot();

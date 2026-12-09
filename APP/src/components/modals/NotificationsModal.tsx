@@ -7,6 +7,7 @@ import {
   filterNotificationsByKeys,
   getNotifMeta,
   getPresentNotifFilters,
+  resolveNotifBulkActionScope,
   type NotifFilterKey,
 } from './notificationFilterHelpers';
 import { NotifColorFilterBar } from './NotifColorFilterBar';
@@ -89,6 +90,14 @@ export function NotificationsModal({
       else next.add(key);
       return next;
     });
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  };
+
+  const clearFilters = () => {
+    setActiveFilters(new Set());
+    setSelectMode(false);
+    setSelectedIds(new Set());
   };
 
   const toggleSelectId = (id: string) => {
@@ -100,30 +109,33 @@ export function NotificationsModal({
     });
   };
 
+  const bulkScope = useMemo(
+    () =>
+      resolveNotifBulkActionScope({
+        selectMode,
+        selectedIds,
+        activeFilters,
+        visibleNotifications,
+        notifications,
+      }),
+    [selectMode, selectedIds, activeFilters, visibleNotifications, notifications]
+  );
+
   const handleBulkMarkRead = () => {
-    const targetIds =
-      selectedIds.size > 0
-        ? Array.from(selectedIds)
-        : visibleNotifications.map((n) => n.id);
-    if (targetIds.length === 0) return;
-    onMarkSelectedRead(targetIds);
+    if (bulkScope.targetIds.length === 0) return;
+    onMarkSelectedRead(bulkScope.targetIds);
     setSelectedIds(new Set());
     setSelectMode(false);
   };
 
   const handleBulkDelete = () => {
-    const targetIds =
-      selectedIds.size > 0
-        ? Array.from(selectedIds)
-        : visibleNotifications.map((n) => n.id);
-    if (targetIds.length === 0) return;
-    onDeleteSelected(targetIds);
+    if (bulkScope.targetIds.length === 0) return;
+    onDeleteSelected(bulkScope.targetIds);
     setSelectedIds(new Set());
     setSelectMode(false);
   };
 
-  const markReadHint = 'Marcar selecionadas como lidas (ou todas se nenhuma estiver selecionada)';
-  const deleteHint = 'Apagar selecionadas (ou todas se nenhuma estiver selecionada)';
+  const { markReadHint, deleteHint } = bulkScope;
 
   return (
     <ModalShell
@@ -173,6 +185,7 @@ export function NotificationsModal({
           <TouchableOpacity
             onPress={handleBulkMarkRead}
             accessibilityLabel={markReadHint}
+            accessibilityHint={markReadHint}
             {...(Platform.OS === 'web'
               ? ({ title: markReadHint, 'data-tooltip': markReadHint } as Record<string, unknown>)
               : {})}
@@ -190,6 +203,7 @@ export function NotificationsModal({
           <TouchableOpacity
             onPress={handleBulkDelete}
             accessibilityLabel={deleteHint}
+            accessibilityHint={deleteHint}
             {...(Platform.OS === 'web'
               ? ({ title: deleteHint, 'data-tooltip': deleteHint } as Record<string, unknown>)
               : {})}
@@ -213,6 +227,7 @@ export function NotificationsModal({
           totalCount={notifications.length}
           visibleCount={visibleNotifications.length}
           onToggleFilter={toggleFilterKey}
+          onClearFilters={clearFilters}
           colors={colors}
         />
       ) : null}
@@ -270,17 +285,13 @@ export function NotificationsModal({
                       </TouchableOpacity>
                     ) : null}
                     <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 4,
-                        paddingHorizontal: 7,
-                        paddingVertical: 2,
-                        borderRadius: 999,
-                        backgroundColor: notifMeta.color + '24',
-                        borderWidth: 1,
-                        borderColor: notifMeta.color + '55',
-                      }}
+                      style={[
+                        styles.notifMetaBadge,
+                        {
+                          backgroundColor: notifMeta.color + '24',
+                          borderColor: notifMeta.color + '55',
+                        },
+                      ]}
                     >
                       <AppIcon name={notifMeta.icon} size={11} color={notifMeta.color} />
                       <Text style={{ fontSize: 10, fontWeight: '700', color: notifMeta.color }}>

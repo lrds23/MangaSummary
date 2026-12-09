@@ -110,13 +110,13 @@ function createLocalServer() {
     });
 
     srv.on('error', () => {
-      srv.listen(0, '127.0.0.1', () => {
+      srv.listen(0, () => {
         serverPort = srv.address().port;
         resolve(srv);
       });
     });
 
-    srv.listen(PREFERRED_PORT, '127.0.0.1', () => {
+    srv.listen(PREFERRED_PORT, () => {
       serverPort = srv.address().port;
       resolve(srv);
     });
@@ -158,11 +158,18 @@ ipcMain.handle('open-external', async (_event, url) => {
   }
 });
 
-ipcMain.handle('google-oauth', async (_event, supabaseUrl) => {
-  const cleanUrl = String(supabaseUrl || '').replace(/\/+$/, '');
-  if (!cleanUrl) throw new Error('URL do Supabase não configurada.');
+ipcMain.handle('google-oauth', async (_event, supabaseUrlOrAuthUrl) => {
+  const raw = String(supabaseUrlOrAuthUrl || '').trim().replace(/\/+$/, '');
+  if (!raw) throw new Error('URL do Supabase não configurada.');
   const redirectTo = `http://127.0.0.1:${serverPort}/auth/callback`;
-  const authUrl = `${cleanUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+  let authUrl;
+  if (/\/auth\/v1\/authorize\b/i.test(raw)) {
+    const parsed = new URL(raw);
+    parsed.searchParams.set('redirect_to', redirectTo);
+    authUrl = parsed.toString();
+  } else {
+    authUrl = `${raw}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+  }
 
   return new Promise((resolve, reject) => {
     if (pendingOAuthReject) {

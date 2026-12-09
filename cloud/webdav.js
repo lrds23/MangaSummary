@@ -90,12 +90,17 @@
         method: 'MKCOL',
         headers: { Authorization: authHeader }
       });
-      // 201 Created, 405 Method Not Allowed (already exists), 301/302/409 already exists
+      if (res.status === 200 || res.status === 201 || res.status === 301 || res.status === 405) {
+        return;
+      }
       if (res.status === 401 || res.status === 403) {
         const err = new Error(`Autenticação WebDAV recusada (HTTP ${res.status}). Verifique usuário e senha de aplicativo.`);
         err.status = res.status;
         throw err;
       }
+      const err = new Error(`Falha ao criar/verificar pasta WebDAV (HTTP ${res.status}).`);
+      err.status = res.status;
+      throw err;
     };
 
     const stat = async () => {
