@@ -121,6 +121,7 @@ export function useAppBootEffect(s: any) {
     const BTN_SELECTOR = 'div[tabindex="0"], [role="button"], button, a';
 
     const classifyHoverTarget = (el: HTMLElement) => {
+      if (el.dataset.hoverKind) return;
       if (el.tagName === 'A') {
         el.dataset.hoverKind = 'text';
         return;
@@ -167,16 +168,23 @@ export function useAppBootEffect(s: any) {
       }
     };
 
-    document.addEventListener('mouseover', handleMouseOver);
-    document.addEventListener('mouseout', handleMouseOut);
-    document.addEventListener('mousedown', hideTooltip);
-    window.addEventListener('scroll', hideTooltip, true);
+    let listenersAttached = false;
+    const rafId = window.requestAnimationFrame(() => {
+      listenersAttached = true;
+      document.addEventListener('mouseover', handleMouseOver);
+      document.addEventListener('mouseout', handleMouseOut);
+      document.addEventListener('mousedown', hideTooltip);
+      window.addEventListener('scroll', hideTooltip, true);
+    });
     return () => {
+      window.cancelAnimationFrame(rafId);
       hideTooltip();
-      document.removeEventListener('mouseover', handleMouseOver);
-      document.removeEventListener('mouseout', handleMouseOut);
-      document.removeEventListener('mousedown', hideTooltip);
-      window.removeEventListener('scroll', hideTooltip, true);
+      if (listenersAttached) {
+        document.removeEventListener('mouseover', handleMouseOver);
+        document.removeEventListener('mouseout', handleMouseOut);
+        document.removeEventListener('mousedown', hideTooltip);
+        window.removeEventListener('scroll', hideTooltip, true);
+      }
     };
   }, [colors.accent, colors.border, colors.surface, colors.text]);
 

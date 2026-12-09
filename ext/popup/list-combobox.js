@@ -116,7 +116,25 @@ setupSearchableCombobox({
   }
 });
 
-searchInput.addEventListener('input', () => renderList());
+let listSearchDebounceTimer = null;
+searchInput.addEventListener('input', () => {
+  clearTimeout(listSearchDebounceTimer);
+  if (!searchInput.value) {
+    renderList();
+    return;
+  }
+  listSearchDebounceTimer = setTimeout(() => {
+    listSearchDebounceTimer = null;
+    renderList();
+  }, 130);
+});
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    clearTimeout(listSearchDebounceTimer);
+    listSearchDebounceTimer = null;
+    renderList();
+  }
+});
 filterType.addEventListener('change', () => renderList());
 filterStatus.addEventListener('change', () => renderList());
 if (filterSiteStatus) filterSiteStatus.addEventListener('change', () => renderList());
@@ -141,6 +159,8 @@ if (sortDirBtn) {
 
 if (clearFiltersBtn) {
   clearFiltersBtn.addEventListener('click', () => {
+    clearTimeout(listSearchDebounceTimer);
+    listSearchDebounceTimer = null;
     searchInput.value = '';
     filterType.value = '';
     filterStatus.value = '';

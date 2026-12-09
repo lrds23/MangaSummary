@@ -10,9 +10,29 @@ import type { Reading } from '../types';
 export function useFilteredList(s: any) {
   const { readings, searchQuery, setSearchQuery, filterLetter, setFilterLetter, filterType, setFilterType, filterStatus, setFilterStatus, filterSiteStatus, setFilterSiteStatus, filterTag, setFilterTag, filterGenre, setFilterGenre, filterAuthor, setFilterAuthor, genreFilterSearch, setGenreFilterSearch, authorFilterSearch, setAuthorFilterSearch, filterFavorites, setFilterFavorites, filterToday, setFilterToday, filterStalled, setFilterStalled, showCompletedOnly, sortField, sortDirection, setScheduleVisible, flatListRef, showToast } = s;
 
-  const completed100Count = useMemo(
-    () => readings.filter((r: any) => isCompletedAndFullyRead(r)).length,
+  const indexedReadings = useMemo(
+    () =>
+      readings.map((item: any) => {
+        const altTitlesText = (item.altTitles || []).map((a: any) => a.title).join(' ');
+        return {
+          item,
+          completed100: isCompletedAndFullyRead(item),
+          searchHay: normalizeSearchText(
+            `${item.title} ${altTitlesText} ${item.author} ${item.publisher} ${item.genres} ${item.tags}`
+          ),
+          normTitle: normalizeText(item.title),
+          tagsList: parseTags(item.tags),
+          genresList: parseTags(item.genres),
+          normAuthor: (item.author || '').trim().toLowerCase(),
+          chapterNum: parseChapterNum(item.chapter),
+        };
+      }),
     [readings]
+  );
+
+  const completed100Count = useMemo(
+    () => indexedReadings.filter((entry: any) => entry.completed100).length,
+    [indexedReadings]
   );
 
   const availableTags = useMemo(() => {
@@ -93,36 +113,26 @@ export function useFilteredList(s: any) {
 
   const filteredReadings = useMemo(() => {
     const q = normalizeSearchText(searchQuery);
+    const normFilterLetter = filterLetter ? filterLetter.toLowerCase() : '';
+    const normFilterAuthor = filterAuthor ? filterAuthor.trim().toLowerCase() : '';
 
-    const list = readings.filter((item: any) => {
-      const completed100 = isCompletedAndFullyRead(item);
+    const list = indexedReadings.filter((entry: any) => {
+      const { item, completed100, searchHay, normTitle, tagsList, genresList, normAuthor } = entry;
       if (showCompletedOnly ? !completed100 : completed100) return false;
-      if (q) {
-        const altTitlesText = (item.altTitles || []).map((a: any) => a.title).join(' ');
-        const hay = normalizeSearchText(
-          `${item.title} ${altTitlesText} ${item.author} ${item.publisher} ${item.genres} ${item.tags}`
-        );
-        if (!hay.includes(q)) return false;
-      }
+      if (q && !searchHay.includes(q)) return false;
       if (filterLetter) {
-        const normTitle = normalizeText(item.title);
         if (filterLetter === '#') {
           if (!/^[^a-z]/.test(normTitle)) return false;
-        } else if (!normTitle.startsWith(filterLetter.toLowerCase())) {
+        } else if (!normTitle.startsWith(normFilterLetter)) {
           return false;
         }
       }
       if (filterType && item.type !== filterType) return false;
       if (filterStatus && item.status !== filterStatus) return false;
       if (filterSiteStatus && item.siteStatus !== filterSiteStatus) return false;
-      if (filterTag && !parseTags(item.tags).includes(filterTag)) return false;
-      if (filterGenre && !parseTags(item.genres).includes(filterGenre)) return false;
-      if (
-        filterAuthor &&
-        (item.author || '').trim().toLowerCase() !== filterAuthor.trim().toLowerCase()
-      ) {
-        return false;
-      }
+      if (filterTag && !tagsList.includes(filterTag)) return false;
+      if (filterGenre && !genresList.includes(filterGenre)) return false;
+      if (normFilterAuthor && normAuthor !== normFilterAuthor) return false;
       if (filterFavorites && !item.isFavorite) return false;
       if (filterToday && !isReleaseToday(item.releaseDay)) return false;
       if (filterStalled && !isStalledReading(item)) return false;
@@ -130,26 +140,28 @@ export function useFilteredList(s: any) {
     });
 
     const dir = sortDirection === 'asc' ? 1 : -1;
-    return [...list].sort((a: any, b: any) => {
-      switch (sortField) {
-        case 'title':
-          return a.title.localeCompare(b.title) * dir;
-        case 'chapter': {
-          const ca = parseChapterNum(a.chapter);
-          const cb = parseChapterNum(b.chapter);
-          const va = Number.isFinite(ca) ? ca : -1;
-          const vb = Number.isFinite(cb) ? cb : -1;
-          return (va - vb) * dir;
+    return [...list]
+      .sort((a: any, b: any) => {
+        const ra = a.item;
+        const rb = b.item;
+        switch (sortField) {
+          case 'title':
+            return ra.title.localeCompare(rb.title) * dir;
+          case 'chapter': {
+            const va = Number.isFinite(a.chapterNum) ? a.chapterNum : -1;
+            const vb = Number.isFinite(b.chapterNum) ? b.chapterNum : -1;
+            return (va - vb) * dir;
+          }
+          case 'rating':
+            return ((ra.rating || 0) - (rb.rating || 0)) * dir;
+          case 'createdAt':
+            return ((ra.createdAt || 0) - (rb.createdAt || 0)) * dir;
+          case 'updatedAt':
+          default:
+            return ((ra.updatedAt || 0) - (rb.updatedAt || 0)) * dir;
         }
-        case 'rating':
-          return ((a.rating || 0) - (b.rating || 0)) * dir;
-        case 'createdAt':
-          return ((a.createdAt || 0) - (b.createdAt || 0)) * dir;
-        case 'updatedAt':
-        default:
-          return ((a.updatedAt || 0) - (b.updatedAt || 0)) * dir;
-      }
-    });
+      })
+      .map((entry: any) => entry.item);
   }, [
     filterAuthor,
     filterFavorites,
@@ -161,7 +173,7 @@ export function useFilteredList(s: any) {
     filterTag,
     filterToday,
     filterType,
-    readings,
+    indexedReadings,
     searchQuery,
     showCompletedOnly,
     sortDirection,

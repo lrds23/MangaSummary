@@ -1,5 +1,158 @@
 // Render List
-const renderList = () => {
+let lastRenderedListSig = '';
+
+const getListRenderSignature = () => {
+  let maxUpd = 0;
+  for (let i = 0; i < readings.length; i++) {
+    const u = Number(readings[i]?.updatedAt || 0);
+    if (u > maxUpd) maxUpd = u;
+  }
+  return [
+    readings.length,
+    maxUpd,
+    searchInput ? searchInput.value : '',
+    filterType ? filterType.value : '',
+    filterStatus ? filterStatus.value : '',
+    filterSiteStatus ? filterSiteStatus.value : '',
+    filterTag ? filterTag.value : '',
+    genreFilter ? genreFilter.value : '',
+    filterAuthor || '',
+    filterFavoritesOnly ? 1 : 0,
+    filterTodayOnly ? 1 : 0,
+    filterStalledOnly ? 1 : 0,
+    showCompleted100Only ? 1 : 0,
+    filterLetter || '',
+    sortBy ? sortBy.value : '',
+    sortDirection || '',
+    bulkSelectMode ? 1 : 0,
+    bulkSelectMode ? selectedReadingIds.size : 0
+  ].join('|');
+};
+
+const buildReadingCard = (item) => {
+  const card = document.createElement('article');
+  card.className = 'card';
+  card.dataset.readingId = item.id || '';
+  const wsCat = globalThis.ReadingExtras?.getWorkStatusCategory
+    ? globalThis.ReadingExtras.getWorkStatusCategory(item.siteStatus)
+    : getWorkStatusCategoryFallback(item.siteStatus);
+  if (wsCat) {
+    card.classList.add('card-work-status-' + wsCat);
+  }
+
+  if (bulkSelectMode) {
+    const bulkCb = document.createElement('input');
+    bulkCb.type = 'checkbox';
+    bulkCb.className = 'card-bulk-cb';
+    bulkCb.checked = selectedReadingIds.has(item.id);
+    bulkCb.setAttribute('aria-label', `Selecionar ${item.title || 'obra'}`);
+    bulkCb.addEventListener('change', () => {
+      if (bulkCb.checked) {
+        selectedReadingIds.add(item.id);
+      } else {
+        selectedReadingIds.delete(item.id);
+      }
+      updateBulkBar();
+    });
+    card.appendChild(bulkCb);
+  }
+
+  // Cover
+  const coverDiv = document.createElement('div');
+  coverDiv.className = 'card-cover card-cover-wrap';
+  if (item.coverUrl && /^https?:\/\//i.test(item.coverUrl)) {
+    const spinner = document.createElement('div');
+    spinner.className = 'cover-loading-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    coverDiv.appendChild(spinner);
+
+    const img = document.createElement('img');
+    img.referrerPolicy = 'no-referrer';
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    const removeSpinner = () => {
+      if (spinner.parentNode) spinner.remove();
+    };
+    const showCoverRecoverFallback = () => {
+      removeSpinner();
+      coverDiv.innerHTML = heroIcon('book', 24);
+      const recoverBtn = document.createElement('button');
+      recoverBtn.type = 'button';
+      recoverBtn.className = 'cover-recover-btn';
+      recoverBtn.title = 'Recuperar capa';
+      recoverBtn.setAttribute('aria-label', `Recuperar capa de ${item.title || 'obra'}`);
+      recoverBtn.innerHTML = `${heroIcon('refresh', 13)}<span>Recuperar</span>`;
+      recoverBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openCoverRecoveryModal(item);
+      });
+      coverDiv.appendChild(recoverBtn);
+    };
+    let triedWarmFallback = false;
+    const retryNonce = coverRetryNonces.get(item.id) || 0;
+    img.onerror = async () => {
+      if (!triedWarmFallback) {
+        triedWarmFallback = true;
+        const fallbackUrl = await warmExtCoverCache(item.coverUrl, retryNonce > 0);
+        if (!coverDiv.contains(img)) return;
+        if (fallbackUrl) {
+          img.src = fallbackUrl;
+          return;
+        }
+      }
+      showCoverRecoverFallback();
+    };
+    img.onload = () => {
+      removeSpinner();
+      if (img.src && !img.src.startsWith('blob:')) {
+        warmExtCoverCache(item.coverUrl, false);
+      }
+    };
+    if (!retryNonce && coverBlobUrlMap.has(item.coverUrl)) {
+      triedWarmFallback = true;
+      img.src = coverBlobUrlMap.get(item.coverUrl);
+    } else {
+      resolveCachedExtCover(item.coverUrl, retryNonce > 0).then((resolved) => {
+        if (!coverDiv.contains(img)) return;
+        const isBlob = Boolean(resolved && resolved.startsWith('blob:'));
+        if (isBlob) triedWarmFallback = true;
+        const finalSrc = isBlob
+          ? resolved
+          : appendCoverRetryNonce(item.coverUrl, retryNonce);
+        img.src = finalSrc;
+      });
+    }
+    coverDiv.appendChild(img);
+  } else {
+    coverDiv.innerHTML = heroIcon('book', 24);
+  }
+  coverDiv.appendChild(buildExtCoverProgressOverlay(item));
+  card.appendChild(coverDiv);
+
+  const itemHost = getUrlHost(item.url);
+  const itemRule = itemHost ? siteRulesCache[itemHost] : null;
+  const cardHref =
+    globalThis.SiteRules && item.chapter
+      ? globalThis.SiteRules.ensureChapterUrl(item.url, item.chapter, itemRule)
+      : item.url;
+  card.appendChild(createReadingCardBody(item, itemRule, cardHref));
+  card.appendChild(createReadingCardActions(item, itemRule, cardHref));
+  return card;
+};
+
+const renderList = (options = {}) => {
+  const nextSig = getListRenderSignature();
+  if (
+    options?.skipIfUnchanged &&
+    lastRenderedListSig &&
+    lastRenderedListSig === nextSig &&
+    (listContainer.children.length > 0 || !emptyState.classList.contains('hidden'))
+  ) {
+    return;
+  }
+
   populateTagFilter();
   populateGenreFilter();
   populateAuthorFilter();
@@ -16,6 +169,8 @@ const renderList = () => {
   const fTag = filterTag ? filterTag.value : '';
   const fGenre = genreFilter ? genreFilter.value : '';
   const sortMode = sortBy.value;
+  const normFilterAuthor = filterAuthor ? normalizeText(filterAuthor) : '';
+  const totalCount = readings.length;
 
   let filtered = readings.filter((item) => {
     const isComp100 = isCompletedAndFullyRead(item);
@@ -23,7 +178,6 @@ const renderList = () => {
     if (filterFavoritesOnly && !item.isFavorite) return false;
     if (filterTodayOnly && !isReleaseTodaySafe(item)) return false;
     if (filterStalledOnly && !globalThis.ReadingExtras?.isStalledReading?.(item, 30)) return false;
-    if (filterAuthor && normalizeText(item.author) !== normalizeText(filterAuthor)) return false;
     if (fType && item.type !== fType) return false;
     if (fStatus && item.status !== fStatus) return false;
     if (fSiteStatus && (item.siteStatus || '') !== fSiteStatus) return false;
@@ -35,27 +189,17 @@ const renderList = () => {
       const itemGenres = parseTags(item.genres).map((g) => g.toLowerCase());
       if (!itemGenres.includes(fGenre.toLowerCase())) return false;
     }
-    if (filterLetter) {
-      const normFirst = String(item.title || '')
-        .trim()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toUpperCase()
-        .charAt(0);
-      if (filterLetter === '#') {
-        if (normFirst && /[A-Z]/.test(normFirst)) return false;
-      } else if (normFirst !== filterLetter) {
-        return false;
+    if (normFilterAuthor || filterLetter || query) {
+      const meta = getReadingSearchMeta(item, totalCount);
+      if (normFilterAuthor && meta.normAuthor !== normFilterAuthor) return false;
+      if (filterLetter) {
+        if (filterLetter === '#') {
+          if (meta.firstLetter && /[A-Z]/.test(meta.firstLetter)) return false;
+        } else if (meta.firstLetter !== filterLetter) {
+          return false;
+        }
       }
-    }
-    if (query) {
-      const altStr = Array.isArray(item.altTitles)
-        ? item.altTitles.map((a) => a?.title || '').filter(Boolean).join(' ')
-        : '';
-      const hay = normalizeSearch(
-        `${item.title || ''} ${altStr} ${item.author || ''} ${item.publisher || ''} ${item.genres || ''} ${item.tags || ''} ${item.notes || ''} ${item.siteStatus || ''}`
-      );
-      if (!hay.includes(query)) return false;
+      if (query && !meta.hay.includes(query)) return false;
     }
     return true;
   });
@@ -84,127 +228,16 @@ const renderList = () => {
     renderStatsPanel();
   }
 
-  listContainer.innerHTML = '';
+  lastRenderedListSig = nextSig;
+
   if (filtered.length === 0) {
+    resetChunkedList();
+    listContainer.innerHTML = '';
     emptyState.classList.remove('hidden');
     return;
   }
   emptyState.classList.add('hidden');
-
-  const frag = document.createDocumentFragment();
-  for (const item of filtered) {
-    const card = document.createElement('article');
-    card.className = 'card';
-    card.dataset.readingId = item.id || '';
-    const wsCat = globalThis.ReadingExtras?.getWorkStatusCategory
-      ? globalThis.ReadingExtras.getWorkStatusCategory(item.siteStatus)
-      : getWorkStatusCategoryFallback(item.siteStatus);
-    if (wsCat) {
-      card.classList.add('card-work-status-' + wsCat);
-    }
-
-    if (bulkSelectMode) {
-      const bulkCb = document.createElement('input');
-      bulkCb.type = 'checkbox';
-      bulkCb.className = 'card-bulk-cb';
-      bulkCb.checked = selectedReadingIds.has(item.id);
-      bulkCb.setAttribute('aria-label', `Selecionar ${item.title || 'obra'}`);
-      bulkCb.addEventListener('change', () => {
-        if (bulkCb.checked) {
-          selectedReadingIds.add(item.id);
-        } else {
-          selectedReadingIds.delete(item.id);
-        }
-        updateBulkBar();
-      });
-      card.appendChild(bulkCb);
-    }
-
-    // Cover
-    const coverDiv = document.createElement('div');
-    coverDiv.className = 'card-cover card-cover-wrap';
-    if (item.coverUrl && /^https?:\/\//i.test(item.coverUrl)) {
-      const spinner = document.createElement('div');
-      spinner.className = 'cover-loading-spinner';
-      spinner.setAttribute('aria-hidden', 'true');
-      coverDiv.appendChild(spinner);
-
-      const img = document.createElement('img');
-      img.referrerPolicy = 'no-referrer';
-      img.alt = '';
-      img.loading = 'lazy';
-      const removeSpinner = () => {
-        if (spinner.parentNode) spinner.remove();
-      };
-      const showCoverRecoverFallback = () => {
-        removeSpinner();
-        coverDiv.innerHTML = heroIcon('book', 24);
-        const recoverBtn = document.createElement('button');
-        recoverBtn.type = 'button';
-        recoverBtn.className = 'cover-recover-btn';
-        recoverBtn.title = 'Recuperar capa';
-        recoverBtn.setAttribute('aria-label', `Recuperar capa de ${item.title || 'obra'}`);
-        recoverBtn.innerHTML = `${heroIcon('refresh', 13)}<span>Recuperar</span>`;
-        recoverBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openCoverRecoveryModal(item);
-        });
-        coverDiv.appendChild(recoverBtn);
-      };
-      let triedWarmFallback = false;
-      const retryNonce = coverRetryNonces.get(item.id) || 0;
-      img.onerror = async () => {
-        if (!triedWarmFallback) {
-          triedWarmFallback = true;
-          const fallbackUrl = await warmExtCoverCache(item.coverUrl, retryNonce > 0);
-          if (!coverDiv.contains(img)) return;
-          if (fallbackUrl) {
-            img.src = fallbackUrl;
-            return;
-          }
-        }
-        showCoverRecoverFallback();
-      };
-      img.onload = () => {
-        removeSpinner();
-        if (img.src && !img.src.startsWith('blob:')) {
-          warmExtCoverCache(item.coverUrl, false);
-        }
-      };
-      if (!retryNonce && coverBlobUrlMap.has(item.coverUrl)) {
-        triedWarmFallback = true;
-        img.src = coverBlobUrlMap.get(item.coverUrl);
-      } else {
-        resolveCachedExtCover(item.coverUrl, retryNonce > 0).then((resolved) => {
-          if (!coverDiv.contains(img)) return;
-          const isBlob = Boolean(resolved && resolved.startsWith('blob:'));
-          if (isBlob) triedWarmFallback = true;
-          const finalSrc = isBlob
-            ? resolved
-            : appendCoverRetryNonce(item.coverUrl, retryNonce);
-          img.src = finalSrc;
-        });
-      }
-      coverDiv.appendChild(img);
-    } else {
-      coverDiv.innerHTML = heroIcon('book', 24);
-    }
-    coverDiv.appendChild(buildExtCoverProgressOverlay(item));
-    card.appendChild(coverDiv);
-
-    const itemHost = getUrlHost(item.url);
-    const itemRule = itemHost ? siteRulesCache[itemHost] : null;
-    const cardHref =
-      globalThis.SiteRules && item.chapter
-        ? globalThis.SiteRules.ensureChapterUrl(item.url, item.chapter, itemRule)
-        : item.url;
-    card.appendChild(createReadingCardBody(item, itemRule, cardHref));
-    card.appendChild(createReadingCardActions(item, itemRule, cardHref));
-    frag.appendChild(card);
-  }
-
-  listContainer.appendChild(frag);
+  startChunkedReadingList(listContainer, filtered, buildReadingCard);
 };
 
 if (bulkSelectBtn) {

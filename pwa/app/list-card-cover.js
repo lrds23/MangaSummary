@@ -129,6 +129,7 @@ const buildPwaCardCover = (item, { card, cardHref, itemHost }) => {
         img.referrerPolicy = 'no-referrer';
         img.alt = '';
         img.loading = 'lazy';
+        img.decoding = 'async';
         const nonce = coverRetryNonces.get(item.id) || 0;
         attachCoverWithFallback(img, cleanCoverUrl, {
           nonce,

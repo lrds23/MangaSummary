@@ -1,5 +1,5 @@
 # CONTEXT_MAP — ChapTrack
-> Gerado por `node scripts/gen-context-map.js` em 2026-12-09 17:22Z. Leia este mapa antes de explorar diretórios.
+> Gerado por `node scripts/gen-context-map.js` em 2026-12-09 17:40Z. Leia este mapa antes de explorar diretórios.
 
 ## Arquitetura & Chaves Principais
 - **Plataformas**: Extensão Chrome MV3 (`manifest.json`, `background.js`, `popup.html`), PWA (`pwa/index.html`, `pwa/sw.js`), Mobile/PC (`APP/App.tsx`, `APP/electron/pc-launcher.js`).
@@ -38,7 +38,7 @@
 - `ext/bg/scraper.js` (393L) — extractSeriesMetadataFromHtml:L1, pushLdNode:L25, resolveLdRef:L50, getLdTypes:L59
 - `ext/bg/supabase.js` (305L) — loadSupabaseJsonConfig:L2, getValidSupabaseContext:L16, pushNotificationToSupabase:L55, pushSearchEngineToSupabase:L94
 
-## Extensão — Popup (`ext/popup`) (29 arquivos)
+## Extensão — Popup (`ext/popup`) (30 arquivos)
 - `ext/popup/cloud-login.js` (147L) — setCloudLoginModalBusy:L1, closeCloudLoginModal:L8, openCloudLoginModal:L13, runSupabaseGoogleSignIn:L34
 - `ext/popup/cloud-sync.js` (239L) — isFileCloudDestination:L10, loadCloudTombstones:L16, saveCloudTombstones:L28, prune:L30
 - `ext/popup/cover-cache.js` (350L) — appendCoverRetryNonce:L1, resolveCachedExtCover:L7, compressCoverBlob:L35, warmExtCoverCache:L61
@@ -51,11 +51,12 @@
 - `ext/popup/helpers.js` (327L) — applyIconsToStaticUI:L1, applyModeIcon:L6, closeHeaderMenu:L18, toggleHeaderMenu:L24
 - `ext/popup/list-card-actions.js` (258L) — buildExtCoverProgressOverlay:L25, createReadingCardActions:L115
 - `ext/popup/list-card-body.js` (373L) — createReadingCardBody:L1
-- `ext/popup/list-combobox.js` (353L) — setupSearchableCombobox:L1, closeList:L4, renderOptions:L9, openList:L58
-- `ext/popup/list-filters.js` (281L) — populateTagFilter:L1, populateGenreFilter:L31, populateAuthorFilter:L64, focusReadingCard:L97
+- `ext/popup/list-chunk.js` (173L) — getReadingSearchMeta:L7, disconnectChunkObserver:L47, resetChunkedList:L58, isSentinelNearViewport:L66
+- `ext/popup/list-combobox.js` (373L) — setupSearchableCombobox:L1, closeList:L4, renderOptions:L9, openList:L58
+- `ext/popup/list-filters.js` (284L) — populateTagFilter:L1, populateGenreFilter:L31, populateAuthorFilter:L64, focusReadingCard:L97
 - `ext/popup/list-stats-panel.js` (154L) — renderStatsPanel:L1, buildStatsSelect:L36
 - `ext/popup/list-stats.js` (263L) — renderStatsCharts:L1, buildPieChartCard:L25
-- `ext/popup/list.js` (326L) — renderList:L2
+- `ext/popup/list.js` (359L) — getListRenderSignature:L4, buildReadingCard:L32, renderList:L145
 - `ext/popup/modal-batch-confirm.js` (168L) — confirmBatchCapture:L1
 - `ext/popup/modal-batch.js` (251L) — closeBatchCaptureModal:L2, updateBatchToggleBtn:L7, renderBatchCaptureList:L18, openBatchCaptureModal:L71
 - `ext/popup/modal-cover.js` (277L) — updateCoverRecoveryPreview:L5, runCoverApiSearch:L45, openCoverRecoveryModal:L107, closeCoverRecoveryModal:L133
@@ -97,7 +98,7 @@
 - `cloud/webdav.js` (185L) — encodeBasic:L12, normalizeBaseUrl:L20, getDefaultFetch:L28, wrapFetch:L66
 
 ## PWA (`pwa/`) (48 arquivos)
-- `pwa/app.js` (93L) — init:L1, initDragScroll:L44
+- `pwa/app.js` (90L) — init:L1, initDragScroll:L41
 - `pwa/app/cloud-login.js` (121L) — openCloudLoginModal:L1, closeCloudLoginModal:L6, setCloudLoginModalBusy:L11, runSupabaseGoogleLogin:L18
 - `pwa/app/cloud-sync.js` (384L) — pruneTombstones:L5, loadCloudTombstones:L10, saveCloudTombstones:L20, recordCloudTombstones:L29
 - `pwa/app/cover-cache.js` (140L) — normalizeCoverUrl:L6, buildWsrvCoverUrl:L11, buildWsrvMinCoverUrl:L14, buildAltProxyCoverUrl:L17
@@ -109,9 +110,9 @@
 - `pwa/app/list-bulk.js` (249L)
 - `pwa/app/list-card-actions.js` (88L) — buildPwaCardActions:L1
 - `pwa/app/list-card-body.js` (314L) — buildPwaCardBody:L1
-- `pwa/app/list-card-cover.js` (275L) — getPwaReadingProgress:L9, buildCoverProgressOverlay:L47, buildPwaCardCover:L102
+- `pwa/app/list-card-cover.js` (276L) — getPwaReadingProgress:L9, buildCoverProgressOverlay:L47, buildPwaCardCover:L102
 - `pwa/app/list-filters.js` (388L) — parseTags:L1, populateTagFilter:L7, syncSearchableSelect:L31, initSearchableSelect:L36
-- `pwa/app/list.js` (356L) — renderList:L1
+- `pwa/app/list.js` (391L) — getSearchHaystack:L7, getReadingsDataSig:L22, renderList:L24
 - `pwa/app/modals-history-schedule.js` (246L) — renderGlobalHistory:L1, openGlobalHistoryModal:L71, closeHistoryModal:L90, closeScheduleModal:L103
 - `pwa/app/notifications.js` (390L) — updateNotificationsBadge:L1, saveNotifications:L13, loadNotifications:L20, syncSingleNotification:L31
 - `pwa/app/rules-history.js` (248L) — readJsonLocal:L7, getSearchHistory:L16, getRulesSnapshot:L21, applyRulesSnapshot:L28
@@ -121,7 +122,7 @@
 - `pwa/app/state.js` (328L) — heroIcon:L56, setCustomOrHeroIcon:L63
 - `pwa/app/stats.js` (290L) — renderStats:L1
 - `pwa/app/supabase-sync.js` (150L) — refreshOfflineQueueBadge:L1, flushOfflineQueue:L13, enqueueOfflineOps:L59, syncCloudAction:L68
-- `pwa/app/tab-search.js` (235L) — switchTab:L1, openEngineModal:L19, closeEngineModal:L37, renderEngines:L45
+- `pwa/app/tab-search.js` (236L) — switchTab:L1, openEngineModal:L20, closeEngineModal:L38, renderEngines:L46
 - `pwa/config.js` (7L)
 - `pwa/logger.js` (84L) — readLogs:L10, writeLogs:L24, logError:L37, getLogs:L63
 - `pwa/reading-extras.js` (40L)
@@ -146,7 +147,7 @@
 - `pwa/sw.js` (149L)
 - `pwa/theme-config.js` (184L) — storageGet:L45, storageSet:L58, getPalette:L70, getMode:L75
 
-## App Mobile/PC (`APP/`) (88 arquivos)
+## App Mobile/PC (`APP/`) (89 arquivos)
 - `APP/App.tsx` (52L) — App:L19
 - `APP/electron/main.js` (279L) — createLocalServer:L28, createWindow:L126
 - `APP/electron/pc-launcher-browser.js` (85L) — tryLaunchElectron:L7, findDesktopBrowserApp:L24, openInDefaultBrowser:L38, refreshBrowserFaviconCache:L52
@@ -158,7 +159,7 @@
 - `APP/src/cloud/types.ts` (130L) — CloudDestination:L3, CloudSyncMode:L4, CloudOAuthToken:L6, CloudConnectOptions:L16
 - `APP/src/components/AppIcon.tsx` (366L) — AppIconName:L4, AppIcon:L339
 - `APP/src/components/Modals.tsx` (9L)
-- `APP/src/components/ReadingCard.tsx` (398L) — ReadingCardComponent:L38, getCoverResolution:L84, siteLabel:L194, findRelatedReadingMatch:L212
+- `APP/src/components/ReadingCard.tsx` (329L) — ReadingCardComponent:L35, renderCoverImage:L213, ReadingCard:L328
 - `APP/src/components/modals/CloudLoginModal.tsx` (187L) — CloudLoginModalProps:L9, CloudLoginModal:L42
 - `APP/src/components/modals/CoverRecoveryModal.tsx` (294L) — CoverRecoveryModalProps:L10, CoverRecoveryModal:L25, effectiveTitle:L45, effectiveSourceUrl:L46
 - `APP/src/components/modals/HistoryModal.tsx` (131L) — HistoryModalProps:L8, HistoryModal:L17
@@ -188,6 +189,7 @@
 - `APP/src/components/reading-card/CoverProgressOverlay.tsx` (189L) — CoverProgressOverlayProps:L7, getCoverProgressState:L22, CoverProgressOverlay:L65, radius:L76
 - `APP/src/components/reading-card/ListCard.tsx` (288L) — renderListCard:L9
 - `APP/src/components/reading-card/ShowcaseCompactCards.tsx` (350L) — renderShowcaseCard:L10, renderCompactCard:L226
+- `APP/src/components/reading-card/coverResolution.ts` (113L) — ResolvedCover:L8, resolveCardCover:L18
 - `APP/src/components/reading-card/pills.tsx` (190L) — parseHexRgb:L8, mixHex:L18, getStatusPillColors:L29, buildCardPills:L39
 - `APP/src/components/reading-card/styles-a.ts` (209L) — readingCardStylesA:L1
 - `APP/src/components/reading-card/styles-b.ts` (215L) — readingCardStylesB:L1
@@ -216,14 +218,14 @@
 - `APP/src/main/AppShell.tsx` (262L) — AppShell:L12, mainContent:L24
 - `APP/src/main/constants.ts` (266L) — STORAGE_KEYS:L148, ActiveTab:L162, SortField:L163, SortDirection:L164
 - `APP/src/main/styles-a.ts` (352L) — appStylesA:L1
-- `APP/src/main/styles-b.ts` (321L) — appStylesB:L1
+- `APP/src/main/styles-b.ts` (325L) — appStylesB:L1
 - `APP/src/main/styles.ts` (9L) — styles:L5
-- `APP/src/main/useAppBootEffect.ts` (187L) — useAppBootEffect:L9
+- `APP/src/main/useAppBootEffect.ts` (195L) — useAppBootEffect:L9
 - `APP/src/main/useAppEffects.ts` (215L) — useAppEffects:L14
 - `APP/src/main/useAppState.ts` (283L) — useAppState:L10
 - `APP/src/main/useBulkAndEngines.ts` (200L) — useBulkAndEngines:L8
 - `APP/src/main/useCloudSyncActions.ts` (347L) — useCloudSyncActions:L9
-- `APP/src/main/useFilteredList.ts` (230L) — useFilteredList:L10
+- `APP/src/main/useFilteredList.ts` (242L) — useFilteredList:L10
 - `APP/src/main/useImportBackupDup.ts` (220L) — useImportBackupDup:L11
 - `APP/src/main/useNotificationsAndUpdates.ts` (216L) — useNotificationsAndUpdates:L8
 - `APP/src/main/useReadingActions.ts` (356L) — useReadingActions:L13

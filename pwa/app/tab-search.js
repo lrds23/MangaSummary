@@ -10,6 +10,7 @@
     tabPanels.forEach((panel) => {
       panel.classList.toggle('active', panel.id === `tab-${tabName}`);
     });
+    if (tabName === 'list' && typeof renderList === 'function') renderList();
     if (tabName === 'sites') renderEngines();
   };
 

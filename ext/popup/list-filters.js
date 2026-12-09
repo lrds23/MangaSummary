@@ -130,6 +130,9 @@ const focusReadingCard = (targetId) => {
   }
   updateLetterFilterBar();
   renderList();
+  if (typeof ensureReadingCardRendered === 'function') {
+    ensureReadingCardRendered(targetId);
+  }
 
   const targetCard = listContainer?.querySelector(`.card[data-reading-id="${targetId}"]`);
   if (targetCard) {

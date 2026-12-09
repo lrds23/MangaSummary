@@ -543,6 +543,8 @@ textarea:focus {
   padding: 0;
   overflow: hidden;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 140px;
   transition: border-color 0.15s, background 0.15s;
 }
 

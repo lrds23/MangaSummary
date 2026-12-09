@@ -9,18 +9,15 @@
     }
     loadReadings();
     loadNotifications();
+    renderList();
+    if (globalThis.SecuritySync) {
+      await refreshPinUI();
+    }
+    renderSearchHistory();
     if (globalThis.ReadingExtras?.maybeDailyBackup) {
       await globalThis.ReadingExtras.maybeDailyBackup(readings);
     }
     await renderAutoBackups();
-    if (globalThis.SearchEngines) {
-      for (const r of readings) {
-        await globalThis.SearchEngines.registerFromReadingUrl(r.url);
-      }
-      await renderEngines();
-    }
-    renderList();
-    renderSearchHistory();
     try {
       await window.SupabaseSync.handleWebOAuthCallback();
     } catch {

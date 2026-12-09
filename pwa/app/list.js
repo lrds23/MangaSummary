@@ -1,15 +1,43 @@
+  const searchKeyCache = new Map();
+  let lastTaxonomySig = '';
+  let lastListRenderSig = '';
+  let hasRenderedList = false;
+  let searchDebounceTimer = null;
+
+  const getSearchHaystack = (item) => {
+    const key = item.id || item;
+    const altTitleText = Array.isArray(item.altTitles)
+      ? item.altTitles.map((a) => a?.title).filter(Boolean).join(' ')
+      : '';
+    const sig = `${item.id || ''}|${item.updatedAt || 0}|${item.title || ''}|${altTitleText}|${item.author || ''}|${item.tags || ''}|${item.publisher || ''}|${item.genres || ''}|${item.siteStatus || ''}|${item.notes || ''}`;
+    const cached = searchKeyCache.get(key);
+    if (cached && cached.sig === sig) return cached.hay;
+    const hay = normalizeSearch(
+      `${item.title || ''} ${altTitleText} ${item.publisher || ''} ${item.author || ''} ${item.genres || ''} ${item.tags || ''} ${item.siteStatus || ''} ${item.notes || ''}`
+    );
+    searchKeyCache.set(key, { sig, hay });
+    return hay;
+  };
+
+  const getReadingsDataSig = () => readings.map((r) => `${r.id || ''}:${r.updatedAt || 0}:${r.title || ''}:${r.chapter || ''}:${r.latestChapter || ''}:${r.status || ''}:${r.siteStatus || ''}:${r.isFavorite ? 1 : 0}:${r.rating || 0}:${r.coverUrl || ''}:${r.tags || ''}:${r.genres || ''}:${r.publisher || ''}:${r.author || ''}:${r.releaseDay ?? ''}:${r.notes || ''}`).join('|');
+
   const renderList = () => {
-    if (navListCount) navListCount.textContent = String(readings.length);
-    if (completedOnlyCount) {
-      const doneCount = readings.filter(isCompletedAndFullyRead).length;
-      completedOnlyCount.textContent = String(doneCount);
-      completedOnlyCount.classList.toggle('hidden', doneCount === 0);
+    if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
+    const dataSig = getReadingsDataSig();
+    if (dataSig !== lastTaxonomySig) {
+      lastTaxonomySig = dataSig;
+      if (navListCount) navListCount.textContent = String(readings.length);
+      if (completedOnlyCount) {
+        const doneCount = readings.filter(isCompletedAndFullyRead).length;
+        completedOnlyCount.textContent = String(doneCount);
+        completedOnlyCount.classList.toggle('hidden', doneCount === 0);
+      }
+      populateTagFilter();
+      populateGenreFilter();
+      populateAuthorFilter();
+      populateSiteFilter();
+      populateSiteStatusFilter();
     }
-    populateTagFilter();
-    populateGenreFilter();
-    populateAuthorFilter();
-    populateSiteFilter();
-    populateSiteStatusFilter();
     updateClearFiltersBtn();
     updateBulkBar();
     const query = normalizeSearch(searchInput.value);
@@ -21,6 +49,15 @@
     const fSite = siteFilter ? siteFilter.value : '';
     const sortMode = sortBy.value;
     const dirMul = sortDir === 'asc' ? -1 : 1;
+
+    const retrySig = coverRetryNonces.size
+      ? Array.from(coverRetryNonces.entries()).map(([k, v]) => `${k}:${v}`).join(',')
+      : '';
+    const selectedSig = selectMode ? `1:${Array.from(selectedIds).join(',')}` : '0';
+    const renderSig = `${dataSig}::${query}::${fType}::${fStatus}::${fSiteStatus}::${fTag}::${fGenre}::${fSite}::${sortMode}::${dirMul}::${showCompletedOnly}::${filterFavOnly}::${filterTodayOnly}::${filterStalledOnly}::${filterAuthor}::${filterLetter}::${selectedSig}::${retrySig}`;
+    if (hasRenderedList && renderSig === lastListRenderSig) return;
+    lastListRenderSig = renderSig;
+    hasRenderedList = true;
 
     if (statsPanel && !statsPanel.classList.contains('hidden')) {
       renderStats();
@@ -89,15 +126,7 @@
             return false;
           }
         }
-        if (query) {
-          const altTitleText = Array.isArray(item.altTitles)
-            ? item.altTitles.map((a) => a?.title).filter(Boolean).join(' ')
-            : '';
-          const hay = normalizeSearch(
-            `${item.title} ${altTitleText} ${item.publisher} ${item.author} ${item.genres} ${item.tags} ${item.siteStatus || ''} ${item.notes}`
-          );
-          if (!hay.includes(query)) return false;
-        }
+        if (query && !getSearchHaystack(item).includes(query)) return false;
         return true;
       })
       .sort((a, b) => {
@@ -167,7 +196,13 @@
     listContainer.appendChild(frag);
   };
 
-  searchInput.addEventListener('input', renderList);
+  searchInput.addEventListener('input', () => {
+    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+      searchDebounceTimer = null;
+      renderList();
+    }, 130);
+  });
   filterType.addEventListener('change', renderList);
   filterStatus.addEventListener('change', () => {
     statusChips.forEach((chip) => {

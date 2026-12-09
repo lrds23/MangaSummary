@@ -313,7 +313,7 @@ const switchTab = (tabName) => {
     panel.classList.toggle('active', panel.id === `tab-${tabName}`);
   });
   if (tabName === 'list') {
-    renderList();
+    renderList({ skipIfUnchanged: true });
   } else if (tabName === 'sites') {
     renderEngines();
   }

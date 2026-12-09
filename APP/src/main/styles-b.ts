@@ -82,6 +82,10 @@ export const appStylesB = {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingHorizontal: 12,
+    marginTop: 10,
+    marginBottom: 2,
     gap: 5,
   },
   letterBarMobileWrap: {

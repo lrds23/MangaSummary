@@ -804,6 +804,8 @@ textarea {
   padding: 9px;
   align-items: center;
   transition: border-color 0.15s;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 130px;
 }
 
 .card:hover {
