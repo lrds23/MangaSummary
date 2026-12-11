@@ -111,9 +111,16 @@ function escapeRegexStr(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+export function isSiteRuleLocked(rule: unknown): boolean {
+  if (!rule || typeof rule !== 'object') return false;
+  const r = rule as { manual?: unknown; locked?: unknown };
+  return r.manual === true || r.locked === true;
+}
+
 export function learnSiteRuleFromUrl(
   rawUrl: string,
-  chapter: string | number | null | undefined
+  chapter: string | number | null | undefined,
+  existingRulesOrRule: Record<string, SiteRuleInput> | SiteRuleInput = null
 ): LearnedSiteRule | null {
   let u: URL;
   try {
@@ -124,19 +131,34 @@ export function learnSiteRuleFromUrl(
   const host = u.hostname.replace(/^www\./i, '').toLowerCase();
   if (!host) return null;
 
+  let existingRule: SiteRuleInput = null;
+  if (existingRulesOrRule && typeof existingRulesOrRule === 'object') {
+    if (isSiteRuleLocked(existingRulesOrRule)) return null;
+    const mapEntry = (existingRulesOrRule as Record<string, unknown>)[host];
+    if (isSiteRuleLocked(mapEntry)) return null;
+    existingRule = (mapEntry as SiteRuleInput) ?? (existingRulesOrRule as SiteRuleInput);
+  }
+
   const cleanChap = String(chapter ?? '').trim().replace(',', '.');
   if (!/^\d+(?:\.\d+)?$/.test(cleanChap)) return null;
 
   const target = `${u.pathname}${u.search}${u.hash}`;
   const escapedChap = escapeRegexStr(cleanChap);
   const match = target.match(
-    new RegExp(`([a-zA-Z0-9_-]*[\\/=\\-_#])${escapedChap}(?=$|[\\/?&#_\\-])`)
+    new RegExp(`([a-zA-Z0-9_-]*[\\/=\\-_#])${escapedChap}((?:[-_.][^\\s\\/?&#]*)?)(?=$|[\\/?&#])`)
   );
   if (!match) return null;
 
   const prefix = match[1];
-  const template = `${prefix}{chapter}`;
-  const regex = `${escapeRegexStr(prefix)}(\\d+(?:[.,]\\d+)?)(?=$|[\\/?&#_\\-])`;
+  const suffix = match[2] || '';
+  const template = `${prefix}{chapter}${suffix}`;
+  const regex = `${escapeRegexStr(prefix)}(\\d+(?:[.,]\\d+)?)${escapeRegexStr(suffix)}(?=$|[\\/?&#_\\-])`;
+
+  const existingTemplate = normalizeHostPatterns(existingRule)[0]?.template || '';
+  if (existingTemplate && existingTemplate.startsWith(template) && existingTemplate.length > template.length) {
+    return null;
+  }
+
   return {
     host,
     regex,

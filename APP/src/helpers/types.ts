@@ -45,13 +45,19 @@ export interface ReadingItem {
 export interface SiteRulePattern {
   template?: string;
   regex?: string;
+  seriesPrefix?: string;
+  seriesPattern?: string;
+  sampleUrl?: string;
+  workType?: string;
+  manual?: boolean;
+  locked?: boolean;
   updatedAt?: number;
 }
 
 export type SiteRuleInput =
   | SiteRulePattern
   | SiteRulePattern[]
-  | { patterns?: SiteRulePattern[]; template?: string; regex?: string }
+  | { patterns?: SiteRulePattern[]; template?: string; regex?: string; manual?: boolean; locked?: boolean }
   | null
   | undefined;
 
@@ -99,8 +105,16 @@ export interface LearnedSiteRule {
   host: string;
   regex: string;
   template: string;
+  seriesPrefix?: string;
+  seriesPattern?: string;
+  sampleUrl?: string;
+  workType?: string;
+  manual?: boolean;
+  locked?: boolean;
   updatedAt: number;
 }
+
+export type SiteRule = LearnedSiteRule;
 
 export interface AutoBackupEntry {
   id: string;

@@ -104,6 +104,7 @@
       setCustomOrHeroIcon(delBtn, appIcons.delete, '🗑️', 'trash', 15);
       delBtn.addEventListener('click', async () => {
         await globalThis.SearchEngines.removeEngine(eng.id);
+        if (typeof recordCloudTombstone === 'function') recordCloudTombstone(eng.id, 'searchEngines');
         syncCloudAction(() => window.SupabaseSync.deleteSearchEngine(eng.id), 'pwa:engineDeleteSync', 'engines');
         await renderEngines();
         if (multiSearchInput.value.trim()) {
@@ -224,6 +225,7 @@
       name,
       template
     });
+    if (typeof removeCloudTombstone === 'function' && savedEng?.id) removeCloudTombstone(savedEng.id, 'searchEngines');
     syncCloudAction(() => window.SupabaseSync.upsertSearchEngine(savedEng), 'pwa:engineUpsertSync', 'engines');
     closeEngineModal();
     await renderEngines();

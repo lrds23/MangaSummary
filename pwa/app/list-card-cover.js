@@ -99,7 +99,9 @@ const buildCoverProgressOverlay = (item, hostEl) => {
   return overlay;
 };
 
-const buildPwaCardCover = (item, { card, cardHref, itemHost }) => {
+const EAGER_COVER_COUNT = 8;
+
+const buildPwaCardCover = (item, { card, cardHref, itemHost, index = 0 }) => {
       const coverDiv = document.createElement('div');
       coverDiv.className = 'card-cover card-cover-wrap';
       if (selectMode) {
@@ -128,7 +130,7 @@ const buildPwaCardCover = (item, { card, cardHref, itemHost }) => {
         const img = document.createElement('img');
         img.referrerPolicy = 'no-referrer';
         img.alt = '';
-        img.loading = 'lazy';
+        img.loading = index < EAGER_COVER_COUNT ? 'eager' : 'lazy';
         img.decoding = 'async';
         const nonce = coverRetryNonces.get(item.id) || 0;
         attachCoverWithFallback(img, cleanCoverUrl, {

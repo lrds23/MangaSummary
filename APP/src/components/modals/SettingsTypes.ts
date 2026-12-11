@@ -39,6 +39,8 @@ export interface SettingsModalProps {
   onRemoveAutoDomain?: (domain: string) => Promise<void> | void;
   siteRules?: Record<string, SiteRuleSnapshotEntry>;
   onRemoveSiteRule?: (host: string) => Promise<void> | void;
+  onSaveSiteRule?: (rule: SiteRuleSnapshotEntry, previousHost?: string) => Promise<void> | void;
+  onUnlockSiteRule?: (host: string) => Promise<void> | void;
   onImportMalXml?: (xmlText: string) => Promise<string>;
   onImportAniList?: (username: string) => Promise<string>;
   autoBackups?: AutoBackupEntry[];

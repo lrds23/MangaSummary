@@ -17,7 +17,7 @@
   <div class="container">
     <header class="header">
       <div class="brand">
-        <img src="icons/icon48.png" alt="" class="brand-icon" />
+        <img src="icons/icon48.png" alt="" class="brand-icon" loading="eager" />
         <div>
           <h1 class="brand-title">ChapTrack</h1>
           <p class="brand-sub">Lista sincronizada • <span id="totalCount">0</span> obras</p>
@@ -263,6 +263,7 @@
 
         <div class="subtabs" role="tablist">
           <button class="subtab-btn active" data-subtab="general" type="button">Geral</button>
+          <button class="subtab-btn" data-subtab="rules" type="button">Regras de URL (<span id="siteRulesCount">0</span>)</button>
           <button class="subtab-btn" data-subtab="appearance" type="button">Aparência</button>
           <button class="subtab-btn" data-subtab="sync" type="button">Sincronização</button>
         </div>
@@ -309,13 +310,6 @@
             </div>
           </details>
 
-          <details class="extra-details" id="siteRulesDetails">
-            <summary>Regras de URL aprendidas (<span id="siteRulesCount">0</span>)</summary>
-            <div class="extra-body">
-              <div id="siteRulesList" class="auto-domains-list"></div>
-            </div>
-          </details>
-
           <div class="import-section security-section">
             <h3>Segurança (PIN)</h3>
             <p id="pinStatusLabel" class="pin-status-label">PIN desativado</p>
@@ -357,6 +351,61 @@
             </div>
             <pre id="logsViewerPre" class="logs-viewer-pre">Nenhum erro registrado.</pre>
           </div>
+        </div>
+
+        <div id="subtab-rules" class="subtab-panel">
+          <div class="site-rules-toolbar">
+            <input id="siteRulesSearchInput" type="search" placeholder="Filtrar por domínio ou padrão..." aria-label="Filtrar regras de URL" />
+            <button type="button" id="newSiteRuleBtn" class="btn btn-primary btn-sm">+ Nova regra de URL</button>
+          </div>
+
+          <form id="siteRuleFormCard" class="site-rule-form-card hidden" novalidate>
+            <div class="site-rule-form-header">
+              <h3 id="siteRuleFormTitle">Nova regra de URL</h3>
+              <button type="button" id="closeSiteRuleFormBtn" class="small-icon-btn" title="Fechar" aria-label="Fechar formulário">✕</button>
+            </div>
+            <div class="field">
+              <label for="siteRuleHostInput">Domínio (host) *</label>
+              <input id="siteRuleHostInput" type="text" placeholder="Ex: mangadex.org" required />
+            </div>
+            <div class="form-row-2">
+              <div class="field">
+                <label for="siteRuleTemplateInput">Padrão do capítulo (template)</label>
+                <input id="siteRuleTemplateInput" type="text" placeholder="Ex: chapter/{chapter} ou ?cap={chapter}" />
+              </div>
+              <div class="field">
+                <label for="siteRuleWorkTypeInput">Tipo de obra (opcional)</label>
+                <select id="siteRuleWorkTypeInput">
+                  <option value="">Padrão (todos)</option>
+                  <option value="Manga">Mangá</option>
+                  <option value="Manhwa">Manhwa</option>
+                  <option value="Manhua">Manhua</option>
+                  <option value="Novel">Novel</option>
+                  <option value="Comic">Comic</option>
+                  <option value="Outro">Outro</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="siteRuleRegexInput">Regex do capítulo (grupo 1 = número)</label>
+              <input id="siteRuleRegexInput" type="text" placeholder="Ex: \/chapter-(\d+(?:[.,]\d+)?)" />
+            </div>
+            <div class="field">
+              <label for="siteRuleBasePatternInput">Padrão / prefixo ou regex da URL base (opcional)</label>
+              <input id="siteRuleBasePatternInput" type="text" placeholder="Ex: /manga/ ou ^https://site.com/series/" />
+            </div>
+            <div class="field">
+              <label for="siteRuleSampleUrlInput">URL de exemplo (opcional)</label>
+              <input id="siteRuleSampleUrlInput" type="url" placeholder="https://exemplo.com/manga/titulo/chapter-1" />
+            </div>
+            <p class="site-rule-lock-note">🔒 Regras criadas ou editadas manualmente ficam bloqueadas contra sobrescrita automática.</p>
+            <div class="form-actions">
+              <button type="button" id="cancelSiteRuleBtn" class="btn btn-secondary btn-sm">Cancelar</button>
+              <button type="submit" id="saveSiteRuleBtn" class="btn btn-primary btn-sm">Salvar regra</button>
+            </div>
+          </form>
+
+          <div id="siteRulesList" class="site-rules-list"></div>
         </div>
 
         <div id="subtab-appearance" class="subtab-panel">
@@ -513,7 +562,7 @@
         <input type="hidden" id="coverUrlInput" />
         <div class="top-preview">
           <div class="cover-box" id="coverPreviewBox">
-            <img id="editCoverPreview" class="edit-cover-preview hidden" alt="Prévia da capa" referrerpolicy="no-referrer" />
+            <img id="editCoverPreview" class="edit-cover-preview hidden" alt="Prévia da capa" referrerpolicy="no-referrer" loading="eager" />
             <span id="editCoverPlaceholder" class="cover-placeholder" aria-hidden="true">
               <svg class="heroicon" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.25 4.533A9.707 9.707 0 0 0 6 3a9.735 9.735 0 0 0-3.25.555.75.75 0 0 0-.5.707v14.25a.75.75 0 0 0 1 .707A8.237 8.237 0 0 1 6 18.75c1.995 0 3.823.707 5.25 1.886V4.533ZM12.75 20.636A8.214 8.214 0 0 1 18 18.75c.966 0 1.89.166 2.75.47a.75.75 0 0 0 1-.708V4.262a.75.75 0 0 0-.5-.707A9.735 9.735 0 0 0 18 3a9.707 9.707 0 0 0-5.25 1.533v16.103Z"/></svg>
             </span>
@@ -799,7 +848,7 @@
       </div>
       <p id="coverRecoveryTitle" class="cover-recovery-title"></p>
       <div class="cover-recovery-preview-wrap">
-        <img id="coverRecoveryPreview" class="cover-recovery-preview hidden" alt="Prévia da capa" referrerpolicy="no-referrer" />
+        <img id="coverRecoveryPreview" class="cover-recovery-preview hidden" alt="Prévia da capa" referrerpolicy="no-referrer" loading="eager" />
         <div id="coverRecoveryPreviewEmpty" class="cover-recovery-preview-empty">Sem prévia de capa</div>
       </div>
       <div class="cover-recovery-actions">
@@ -869,16 +918,16 @@
   <script src="reading-extras.js"></script>
   <script src="shared/sec-pin-queue.js"></script>
   <script src="./security-sync.js"></script>
-  <script src="../cloud/pack.js"></script>
-  <script src="../cloud/merge.js"></script>
-  <script src="../cloud/sync.js"></script>
-  <script src="../cloud/oauth.js"></script>
-  <script src="../cloud/google.js"></script>
-  <script src="../cloud/onedrive.js"></script>
-  <script src="../cloud/dropbox.js"></script>
-  <script src="../cloud/webdav.js"></script>
-  <script src="../cloud/defaults.js"></script>
-  <script src="../cloud/index.js"></script>
+  <script src="cloud/pack.js"></script>
+  <script src="cloud/merge.js"></script>
+  <script src="cloud/sync.js"></script>
+  <script src="cloud/oauth.js"></script>
+  <script src="cloud/google.js"></script>
+  <script src="cloud/onedrive.js"></script>
+  <script src="cloud/dropbox.js"></script>
+  <script src="cloud/webdav.js"></script>
+  <script src="cloud/defaults.js"></script>
+  <script src="cloud/index.js"></script>
   <script src="app/state.js"></script>
   <script src="app/helpers.js"></script>
   <script src="app/cover-cache.js"></script>
@@ -902,6 +951,7 @@
   <script src="app/export-import.js"></script>
   <script src="app/tab-search.js"></script>
   <script src="app/rules-history.js"></script>
+  <script src="app/settings-rules.js"></script>
   <script src="app/security-ui.js"></script>
   <script src="app.js"></script>
 </body>

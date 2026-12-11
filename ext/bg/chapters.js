@@ -9,7 +9,7 @@ const fetchWithTimeout = async (url, options = {}, timeoutMs = 4500) => {
 };
 
 const scrapeSeriesPageLatestChapter = async (item, curNum, host, rule) => {
-  const seriesUrl = globalThis.SiteRules.getSeriesUrl(item.url);
+  const seriesUrl = getSeriesPageUrl(item.url) || globalThis.SiteRules.getSeriesUrl(item.url);
   if (!seriesUrl || !/^https?:\/\//i.test(seriesUrl)) return null;
 
   try {
@@ -26,65 +26,17 @@ const scrapeSeriesPageLatestChapter = async (item, curNum, host, rule) => {
     const finalSeriesUrl = res.url || seriesUrl;
     const seriesMatchSlug = getSeriesMatchSlug(finalSeriesUrl) || getSeriesMatchSlug(item.url);
     const html = await res.text();
-    const linkMatches = html.matchAll(/<a\b[^>]*href=["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi);
+    const { maxNum, maxChapStr, maxUrl } = extractMaxChapterFromHtml(html, finalSeriesUrl, {
+      host,
+      seriesMatchSlug,
+      rule,
+      extractChapterFn: extractChapterFromLinkUrl
+    });
 
-    let maxNum = 0;
-    let maxChapStr = '';
-    let maxUrl = '';
-
-    for (const m of linkMatches) {
-      const rawHref = m[1].trim();
-      if (!rawHref || /^(?:javascript|mailto|tel):/i.test(rawHref)) continue;
-
-      let absUrl = '';
-      try {
-        absUrl = new URL(rawHref, finalSeriesUrl).href;
-      } catch {
-        continue;
-      }
-
-      if (!/^https?:\/\//i.test(absUrl) || absUrl === finalSeriesUrl) continue;
-      const linkHost = getHostname(absUrl);
-      if (host && linkHost && linkHost !== host) continue;
-      if (seriesMatchSlug && seriesMatchSlug.length >= 4) {
-        try {
-          if (!new URL(absUrl).pathname.toLowerCase().includes(seriesMatchSlug)) continue;
-        } catch {
-          continue;
-        }
-      }
-
-      let chapStr = extractChapterFromLinkUrl(absUrl, rule);
-      if (!chapStr) {
-        const hrefMatch =
-          rawHref.match(/\/chapter[-_/]?(\d+(?:\.\d+)?)/i) ||
-          rawHref.match(/cap[íi]tulo[-_/\s]*(\d+(?:\.\d+)?)/i) ||
-          rawHref.match(/ch(?:ap)?\.?[-_/\s]*(\d+(?:\.\d+)?)/i);
-        if (hrefMatch) chapStr = hrefMatch[1];
-      }
-      if (!chapStr) {
-        const linkText = decodeHtmlEntities(stripTags(m[2]));
-        const textMatch = linkText.match(
-          /(?:chapter[-_/]?(\d+(?:\.\d+)?)|cap[íi]tulo\s*(\d+(?:\.\d+)?)|ch(?:ap)?\.?\s*(\d+(?:\.\d+)?))/i
-        );
-        if (textMatch) {
-          chapStr = textMatch[1] || textMatch[2] || textMatch[3] || '';
-        }
-      }
-
-      if (!chapStr) continue;
-      const num = parseFloat(String(chapStr).replace(',', '.'));
-      if (Number.isFinite(num) && num > 0 && num < 50000 && num > maxNum) {
-        maxNum = num;
-        maxChapStr = String(chapStr).replace(',', '.');
-        maxUrl = absUrl;
-      }
-    }
-
-    if (maxNum > 0 && maxUrl && (maxNum >= curNum || !item.latestChapter)) {
+    if (maxNum > 0 && (maxNum >= curNum || !item.latestChapter)) {
       return {
         latestChapter: maxChapStr,
-        latestChapterUrl: maxUrl
+        latestChapterUrl: maxUrl || finalSeriesUrl
       };
     }
   } catch {

@@ -71,7 +71,8 @@ const getRulesMetadataSnapshot = async () => {
 
 const pushRulesIfEnabled = async () => {
   await chrome.storage.local.set({ [RULES_UPDATED_AT_KEY]: Date.now() });
-  if (!window.SupabaseSync?.pushRulesMetadata) return;
+  const isFile = await isFileCloudDestination();
+  if (!isFile && !window.SupabaseSync?.pushRulesMetadata) return;
   syncCloudAction(
     async () => {
       const snap = await getRulesMetadataSnapshot();

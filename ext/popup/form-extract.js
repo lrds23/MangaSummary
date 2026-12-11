@@ -45,15 +45,18 @@ const isSiteOrInvalidAuthor = (val, rawUrl = '', publisher = '') => {
 
 const extractFromActiveTab = async (options = {}) => {
   const preferExtractedTitle = Boolean(options && options.preferExtractedTitle);
+  const autoSwitchToList = Boolean(options && options.autoSwitchToList);
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || !tab.id || !tab.url) {
-      setBanner('warn', 'Nenhuma aba ativa encontrada.');
+      if (autoSwitchToList) switchTab('list');
+      else setBanner('warn', 'Nenhuma aba ativa encontrada.');
       return;
     }
 
     if (!/^https?:\/\//i.test(tab.url)) {
-      setBanner('warn', 'Página interna do navegador — preencha manualmente.');
+      if (autoSwitchToList) switchTab('list');
+      else setBanner('warn', 'Página interna do navegador — preencha manualmente.');
       return;
     }
 
@@ -73,7 +76,11 @@ const extractFromActiveTab = async (options = {}) => {
     if (isNonReadingPage(tab.url)) {
       clearForm();
       autoTrackBanner.classList.add('hidden');
-      setBanner('info', 'Página inicial do site — abra uma obra ou capítulo para extrair.');
+      if (autoSwitchToList) {
+        switchTab('list');
+      } else {
+        setBanner('info', 'Página inicial do site — abra uma obra ou capítulo para extrair.');
+      }
       return;
     }
 
@@ -97,11 +104,33 @@ const extractFromActiveTab = async (options = {}) => {
 
     const data = results && results.length && results[results.length - 1].result;
     if (!data) {
+      if (autoSwitchToList) {
+        switchTab('list');
+        return;
+      }
       urlInput.value = tab.url;
       titleInput.value = tab.title || '';
       syncTitleTooltip();
       setBanner('warn', 'Não foi possível extrair detalhes. Preencha manualmente.');
       return;
+    }
+
+    if (data.chapter) {
+      const curNum = parseFloat(String(data.chapter).replace(',', '.')) || 0;
+      const latNum = parseFloat(String(data.latestChapter || '').replace(',', '.')) || 0;
+      if (!latNum || latNum <= curNum + 1) {
+        const bgRes = await new Promise((resolve) => {
+          chrome.runtime.sendMessage(
+            { type: 'SCRAPE_SERIES_LATEST', url: data.url || tab.url, chapter: data.chapter, latestChapter: data.latestChapter },
+            (resp) => resolve(chrome.runtime.lastError ? null : resp)
+          );
+        });
+        const bgNum = parseFloat(String(bgRes?.latestChapter || '').replace(',', '.')) || 0;
+        if (bgNum > latNum) {
+          data.latestChapter = bgRes.latestChapter;
+          if (bgRes.latestChapterUrl) data.latestChapterUrl = bgRes.latestChapterUrl;
+        }
+      }
     }
 
     // Check if site looks like a comic/manga reader and offer auto-tracking
@@ -162,6 +191,19 @@ const extractFromActiveTab = async (options = {}) => {
     }
 
     const existing = findExistingMatch(data);
+    const hasReadingSignal =
+      Boolean(existing) ||
+      Boolean(data.chapter) ||
+      Boolean(data.latestChapter) ||
+      Boolean(globalThis.SiteRules?.hasChapterInUrl?.(tab.url)) ||
+      /manga|manhwa|manhua|webtoon|comic|series|title|chapter|cap[ií]tulo|leitor|reader/i.test(
+        `${tab.url} ${data.type || ''} ${data.genres || ''}`
+      );
+    if (autoSwitchToList && !hasReadingSignal) {
+      clearForm();
+      switchTab('list');
+      return;
+    }
     forceSaveAsNew = false;
     if (existing) {
       const cleanExistingUrl = globalThis.SiteRules

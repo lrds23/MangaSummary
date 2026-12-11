@@ -48,15 +48,6 @@ export function useAppBootEffect(s: any) {
       div[tabindex="0"]:active, [role="button"]:active, button:active, a:active {
         transform: translateY(0px) scale(0.97) !important;
       }
-      @media (hover: hover) {
-        [data-testid="reading-card-root"] [data-testid="reading-card-cover-img"] {
-          filter: blur(1px);
-          transition: filter 0.2s ease;
-        }
-        [data-testid="reading-card-root"]:hover [data-testid="reading-card-cover-img"] {
-          filter: blur(0px);
-        }
-      }
       #app-hover-tooltip {
         position: fixed;
         z-index: 999999;

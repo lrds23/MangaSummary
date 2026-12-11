@@ -146,6 +146,7 @@
     emptyState.classList.add('hidden');
 
     const frag = document.createDocumentFragment();
+    let cardIndex = 0;
     for (const item of filtered) {
       const itemHost = (() => {
         try {
@@ -184,7 +185,8 @@
         if (cardHref) window.open(cardHref, '_blank', 'noopener');
       });
 
-      const { coverDiv, makeFilterPill } = buildPwaCardCover(item, { card, cardHref, itemHost });
+      const { coverDiv, makeFilterPill } = buildPwaCardCover(item, { card, cardHref, itemHost, index: cardIndex });
+      cardIndex += 1;
       card.appendChild(coverDiv);
       const bodyDiv = buildPwaCardBody(item, { cardHref, makeFilterPill });
       card.appendChild(bodyDiv);

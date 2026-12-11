@@ -47,6 +47,23 @@ const extractAndSaveTab = async (tab, fallbackTitle = '') => {
   if (!data.url) {
     data.url = tab.url;
   }
+  if (data.chapter) {
+    const curNum = parseFloat(String(data.chapter).replace(',', '.')) || 0;
+    const latNum = parseFloat(String(data.latestChapter || '').replace(',', '.')) || 0;
+    if (!latNum || latNum <= curNum + 1) {
+      const scraped = await scrapeSeriesPageLatestChapter(
+        { url: data.url, chapter: data.chapter, latestChapter: data.latestChapter },
+        curNum,
+        getHostname(data.url),
+        rule
+      );
+      const scrapedNum = parseFloat(String(scraped?.latestChapter || '').replace(',', '.')) || 0;
+      if (scrapedNum > latNum) {
+        data.latestChapter = scraped.latestChapter;
+        if (scraped.latestChapterUrl) data.latestChapterUrl = scraped.latestChapterUrl;
+      }
+    }
+  }
   if (!data.title) {
     await showFeedbackOnTab(
       tabId,
@@ -205,6 +222,26 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     }
     sendResponse({ ok: true });
     return false;
+  }
+
+  if (msg.type === 'SCRAPE_SERIES_LATEST' && msg.url) {
+    (async () => {
+      try {
+        const host = getHostname(msg.url);
+        const rule = host ? await globalThis.SiteRules.getRuleForUrl(msg.url) : null;
+        const curNum = parseFloat(String(msg.chapter || '').replace(',', '.')) || 0;
+        const res = await scrapeSeriesPageLatestChapter(
+          { url: msg.url, chapter: msg.chapter || '', latestChapter: msg.latestChapter || '' },
+          curNum,
+          host,
+          rule
+        );
+        sendResponse({ ok: true, ...(res || {}) });
+      } catch {
+        sendResponse({ ok: false });
+      }
+    })();
+    return true;
   }
 
   if (msg.type === 'VERIFY_SEARCH_RESULTS') {

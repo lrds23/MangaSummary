@@ -41,42 +41,6 @@ const refreshAutoDomainsUI = async () => {
   }
 };
 
-const refreshSiteRulesUI = async () => {
-  if (!globalThis.SiteRules) return;
-  const rules = await globalThis.SiteRules.getAllRules();
-  const entries = Object.entries(rules);
-  siteRulesCount.textContent = String(entries.length);
-  siteRulesList.innerHTML = '';
-  if (!entries.length) {
-    const empty = document.createElement('span');
-    empty.className = 'sync-text';
-    empty.textContent = 'Nenhuma regra aprendida ainda.';
-    siteRulesList.appendChild(empty);
-    return;
-  }
-  for (const [host, rule] of entries) {
-    const row = document.createElement('div');
-    row.className = 'auto-domain-item';
-    const label = document.createElement('span');
-    label.textContent = `${host} → ${rule.template}`;
-    const rmBtn = document.createElement('button');
-    rmBtn.type = 'button';
-    rmBtn.className = 'small-icon-btn delete';
-    rmBtn.innerHTML = heroIcon('close', 13);
-    rmBtn.title = 'Remover regra';
-    rmBtn.addEventListener('click', async () => {
-      await globalThis.SiteRules.removeRule(host);
-      siteRulesCache = await globalThis.SiteRules.getAllRules();
-      await pushRulesIfEnabled();
-      await refreshSiteRulesUI();
-      showToast(`Regra de ${host} removida.`);
-    });
-    row.appendChild(label);
-    row.appendChild(rmBtn);
-    siteRulesList.appendChild(row);
-  }
-};
-
 const renderThemesGrid = () => {
   if (!globalThis.AppPreferences || !themesGrid) return;
   const currentPalette = document.documentElement.getAttribute('data-palette') || 'default';

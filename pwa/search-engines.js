@@ -1,5 +1,7 @@
 (() => {
   const ENGINES_KEY = 'search_engines';
+  const TOMBSTONES_KEY = 'search_engine_tombstones';
+  const TOMBSTONE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
   const PLACEHOLDER = '%termo-da-busca%';
 
   const isExtension =
@@ -31,7 +33,125 @@
     return base ? base.charAt(0).toUpperCase() + base.slice(1) : '';
   };
 
-  const getEngines = async () => {
+  const pruneTombstoneMap = (rawMap) => {
+    const cutoff = Date.now() - TOMBSTONE_TTL_MS;
+    const out = {};
+    for (const [k, v] of Object.entries(rawMap || {})) {
+      if (!v || typeof v !== 'object') continue;
+      const deletedAt = Number(v.deletedAt) || 0;
+      if (deletedAt > cutoff) {
+        out[String(k)] = {
+          id: String(v.id || k),
+          host: String(v.host || '').replace(/^www\./i, '').toLowerCase(),
+          deletedAt,
+          updatedAt: Number(v.updatedAt) || deletedAt
+        };
+      }
+    }
+    return out;
+  };
+
+  const getTombstones = async () => {
+    if (isExtension) {
+      const res = await chrome.storage.local.get(TOMBSTONES_KEY);
+      return pruneTombstoneMap(res[TOMBSTONES_KEY]);
+    }
+    try {
+      const raw = localStorage.getItem(TOMBSTONES_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return pruneTombstoneMap(parsed);
+    } catch {
+      return {};
+    }
+  };
+
+  const saveTombstones = async (map) => {
+    const pruned = pruneTombstoneMap(map);
+    if (isExtension) {
+      await chrome.storage.local.set({ [TOMBSTONES_KEY]: pruned });
+      return pruned;
+    }
+    try {
+      localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(pruned));
+    } catch {
+      // Ignore storage errors
+    }
+    return pruned;
+  };
+
+  const findTombstone = (tombstones, id, host) => {
+    if (id && tombstones[String(id)]) return tombstones[String(id)];
+    const cleanHost = (host || '').replace(/^www\./i, '').toLowerCase();
+    if (!cleanHost) return null;
+    for (const entry of Object.values(tombstones)) {
+      if (entry.host && entry.host === cleanHost) return entry;
+    }
+    return null;
+  };
+
+  const isTombstoned = (engine, tombstones) => {
+    if (!engine || typeof engine !== 'object') return false;
+    if (Number(engine.deletedAt) > 0) return true;
+    const tomb = findTombstone(tombstones, engine.id, engine.host);
+    if (!tomb) return false;
+    const engUpdated = Number(engine.updatedAt) || 0;
+    return tomb.deletedAt >= engUpdated;
+  };
+
+  const recordTombstone = async (engineOrId, host = '') => {
+    const id = typeof engineOrId === 'object' ? engineOrId?.id : engineOrId;
+    const rawHost = typeof engineOrId === 'object' ? engineOrId?.host : host;
+    if (!id) return null;
+    const tombstones = await getTombstones();
+    const now = Date.now();
+    tombstones[String(id)] = {
+      id: String(id),
+      host: String(rawHost || '').replace(/^www\./i, '').toLowerCase(),
+      deletedAt: now,
+      updatedAt: now
+    };
+    await saveTombstones(tombstones);
+    return tombstones[String(id)];
+  };
+
+  const clearTombstone = async (id, host = '') => {
+    const tombstones = await getTombstones();
+    const cleanHost = String(host || '').replace(/^www\./i, '').toLowerCase();
+    let changed = false;
+    if (id && tombstones[String(id)]) {
+      delete tombstones[String(id)];
+      changed = true;
+    }
+    if (cleanHost) {
+      for (const [k, v] of Object.entries(tombstones)) {
+        if (v.host === cleanHost) {
+          delete tombstones[k];
+          changed = true;
+        }
+      }
+    }
+    if (changed) await saveTombstones(tombstones);
+  };
+
+  const syncTombstones = async (tsById = {}) => {
+    const tombstones = await getTombstones();
+    for (const [id, ts] of Object.entries(tsById || {})) {
+      const deletedAt = Number(ts) || 0;
+      if (deletedAt <= 0) continue;
+      const prev = tombstones[String(id)];
+      if (!prev || deletedAt > prev.deletedAt) {
+        tombstones[String(id)] = {
+          id: String(id),
+          host: prev?.host || '',
+          deletedAt,
+          updatedAt: deletedAt
+        };
+      }
+    }
+    return saveTombstones(tombstones);
+  };
+
+  const readRawEngines = async () => {
     if (isExtension) {
       const res = await chrome.storage.local.get(ENGINES_KEY);
       return Array.isArray(res[ENGINES_KEY]) ? res[ENGINES_KEY] : [];
@@ -43,6 +163,11 @@
     } catch {
       return [];
     }
+  };
+
+  const getEngines = async () => {
+    const [raw, tombstones] = await Promise.all([readRawEngines(), getTombstones()]);
+    return raw.filter((e) => e && typeof e === 'object' && !isTombstoned(e, tombstones));
   };
 
   const saveEngines = async (engines) => {
@@ -71,7 +196,7 @@
     return t;
   };
 
-  const upsertEngine = async ({ id, name, host, template, enabled = true }) => {
+  const upsertEngine = async ({ id, name, host, template, enabled = true, updatedAt }) => {
     const engines = await getEngines();
     const normTemplate = normalizeTemplate(template);
     const derivedHost = host || getHostname(normTemplate);
@@ -88,7 +213,7 @@
       host: cleanHost,
       template: normTemplate,
       enabled: typeof enabled === 'boolean' ? enabled : true,
-      updatedAt: Date.now()
+      updatedAt: Number(updatedAt) || Date.now()
     };
 
     if (idx >= 0) {
@@ -97,15 +222,18 @@
       engines.unshift(record);
     }
 
+    await clearTombstone(record.id, cleanHost);
     await saveEngines(engines);
     return record;
   };
 
   const removeEngine = async (id) => {
-    const engines = await getEngines();
-    const next = engines.filter((e) => e.id !== id);
+    const raw = await readRawEngines();
+    const target = raw.find((e) => e && e.id === id);
+    await recordTombstone(target || id, target?.host || '');
+    const next = raw.filter((e) => e && e.id !== id);
     await saveEngines(next);
-    return next;
+    return getEngines();
   };
 
   const toggleEngine = async (id, enabled) => {
@@ -122,7 +250,8 @@
   const registerFromReadingUrl = async (rawUrl) => {
     const host = getHostname(rawUrl);
     if (!host) return null;
-    const engines = await getEngines();
+    const [engines, tombstones] = await Promise.all([getEngines(), getTombstones()]);
+    if (findTombstone(tombstones, null, host)) return null;
     if (engines.some((e) => e.host === host)) return null;
 
     const known = KNOWN_SEARCH_TEMPLATES[host];
@@ -141,7 +270,8 @@
     const host = getHostname(url) || getHostname(normTemplate);
     if (!host || !normTemplate) return null;
 
-    const engines = await getEngines();
+    const [engines, tombstones] = await Promise.all([getEngines(), getTombstones()]);
+    if (findTombstone(tombstones, null, host)) return null;
     const existing = engines.find((e) => e.host === host);
     if (existing && existing.template) return null;
 
@@ -169,6 +299,9 @@
     PLACEHOLDER,
     getEngines,
     saveEngines,
+    getTombstones,
+    recordTombstone,
+    syncTombstones,
     upsertEngine,
     removeEngine,
     toggleEngine,

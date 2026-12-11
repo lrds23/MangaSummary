@@ -27,7 +27,7 @@ export function renderAppModals(ctx: any) {
     searchEngines, activeCloudDestination, refreshBackupsList, cloudConfig, cloudConnected, cloudConnecting, cloudPin,
     handleSelectCloudDestination, handleConnectCloud, handleDisconnectCloud,
     handleToggleCloudEncrypt, handleSaveCloudPin, autoDomains,
-    handleAddAutoDomain, handleRemoveAutoDomain, siteRules, handleRemoveSiteRule,
+    handleAddAutoDomain, handleRemoveAutoDomain, siteRules, handleRemoveSiteRule, handleSaveSiteRule, handleUnlockSiteRule,
     handleImportMalXml, handleImportAniList, autoBackups,
     handleCreateBackup, handleRestoreBackup, setAutoBackups,
     handleFindDuplicates, handleMergeDuplicateGroup,
@@ -132,6 +132,8 @@ export function renderAppModals(ctx: any) {
         onRemoveAutoDomain={handleRemoveAutoDomain}
         siteRules={siteRules}
         onRemoveSiteRule={handleRemoveSiteRule}
+        onSaveSiteRule={handleSaveSiteRule}
+        onUnlockSiteRule={handleUnlockSiteRule}
         onImportMalXml={handleImportMalXml}
         onImportAniList={handleImportAniList}
         autoBackups={autoBackups}

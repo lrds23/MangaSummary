@@ -115,6 +115,7 @@
 
           const thumb = document.createElement('img');
           thumb.referrerPolicy = 'no-referrer';
+          thumb.loading = 'eager';
           thumb.alt = c.source;
           attachCoverWithFallback(thumb, c.coverUrl);
 

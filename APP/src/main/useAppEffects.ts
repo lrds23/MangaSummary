@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Alert, Animated, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
-import { DEFAULT_SEARCH_ENGINES, DEFAULT_SUPABASE_CONFIG, PALETTES } from '../config';
+import { DEFAULT_SEARCH_ENGINES, DEFAULT_SUPABASE_CONFIG, getDefaultSearchEngines, PALETTES } from '../config';
 import { initImageCache } from '../imageCache';
 import { getAutoBackups, maybeDailyBackup } from '../helpers';
 import { getConfig, getSession, saveConfig, type SiteRuleSnapshotEntry, type SupabaseConfig } from '../supabase';
@@ -12,7 +12,7 @@ import * as LinkingExpo from 'expo-linking';
 import { handleDeepLinkOAuthCallback, handleWebOAuthCallback } from '../supabase';
 import { getCloudConfig, getCloudPin, isCloudConnected } from '../cloudSync';
 export function useAppEffects(s: any) {
-  const { setPaletteKey, setThemeMode, setLayoutPreset, readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, setAutoBackups, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, cloudConnected, setCloudConnected, cloudPin, setCloudPin, appearanceUpdatedAtRef, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, showToast, latestStateRef, parseRulesSnapshot, runSyncRef } = s;
+  const { setPaletteKey, setThemeMode, setLayoutPreset, readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, setAutoBackups, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, cloudConnected, setCloudConnected, cloudPin, setCloudPin, appearanceUpdatedAtRef, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, engineTombstonesRef, showToast, latestStateRef, parseRulesSnapshot, runSyncRef } = s;
 
   useEffect(() => {
     let mounted = true;
@@ -32,6 +32,7 @@ export function useAppEffects(s: any) {
           rawCloudRules,
           rawReadingTombs,
           rawNotifTombs,
+          rawEngineTombs,
           storedCfg,
           storedSession,
           storedCloudCfg,
@@ -48,6 +49,7 @@ export function useAppEffects(s: any) {
           AsyncStorage.getItem(STORAGE_KEYS.CLOUD_RULES),
           AsyncStorage.getItem(STORAGE_KEYS.CLOUD_READING_TOMBSTONES),
           AsyncStorage.getItem(STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES),
+          AsyncStorage.getItem(STORAGE_KEYS.CLOUD_ENGINE_TOMBSTONES),
           getConfig(),
           getSession(),
           getCloudConfig(),
@@ -66,16 +68,35 @@ export function useAppEffects(s: any) {
               normalizeNotification
             )
           : [];
+        let loadedEngineTombs: Array<{ id: string; deletedAt: number; updatedAt: number }> = [];
+        if (rawEngineTombs) {
+          try {
+            const parsedTombs = JSON.parse(rawEngineTombs) as Array<{ id: string; deletedAt?: number; updatedAt?: number }>;
+            if (Array.isArray(parsedTombs)) {
+              loadedEngineTombs = parsedTombs
+                .filter((t) => t?.id && Number(t.deletedAt) > 0)
+                .map((t) => ({ id: String(t.id), deletedAt: Number(t.deletedAt), updatedAt: Number(t.updatedAt) || Number(t.deletedAt) }));
+            }
+          } catch {
+            loadedEngineTombs = [];
+          }
+        }
+        engineTombstonesRef.current = loadedEngineTombs;
+        const engineTombMap = new Map(loadedEngineTombs.map((t) => [t.id, t]));
+
         const parsedEngines: SearchEngine[] = rawEngines
-          ? (JSON.parse(rawEngines) as Array<Partial<SearchEngine> & { id: string; template: string }>).map(
-              normalizeEngine
-            )
-          : DEFAULT_SEARCH_ENGINES;
+          ? (JSON.parse(rawEngines) as Array<Partial<SearchEngine> & { id: string; template: string }>)
+              .map(normalizeEngine)
+              .filter((e) => {
+                const t = engineTombMap.get(e.id);
+                return !(t && t.deletedAt > (Number(e.updatedAt) || 0));
+              })
+          : getDefaultSearchEngines(loadedEngineTombs);
         const parsedHistory: string[] = rawHistory ? (JSON.parse(rawHistory) as string[]) : [];
 
         setReadings(parsedReadings);
         setNotifications(parsedNotifs);
-        setSearchEngines(parsedEngines.length > 0 ? parsedEngines : DEFAULT_SEARCH_ENGINES);
+        setSearchEngines(parsedEngines);
         setSearchHistory(Array.isArray(parsedHistory) ? parsedHistory : []);
 
         if (parsedReadings.length > 0) {
@@ -152,7 +173,7 @@ export function useAppEffects(s: any) {
           ...latestStateRef.current,
           readings: parsedReadings,
           notifications: parsedNotifs,
-          searchEngines: parsedEngines.length > 0 ? parsedEngines : DEFAULT_SEARCH_ENGINES,
+          searchEngines: parsedEngines,
           searchHistory: Array.isArray(parsedHistory) ? parsedHistory : [],
           autoDomains: loadedAutoDomains,
           siteRules: loadedSiteRules,

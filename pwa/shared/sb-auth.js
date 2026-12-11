@@ -39,7 +39,7 @@
   const loadJsonConfig = async () => {
     if (cachedJsonConfig) return cachedJsonConfig;
     try {
-      const res = await fetch('../cloud/supabase-config.json', { cache: 'no-store' });
+      const res = await fetch('./cloud/supabase-config.json', { cache: 'no-store' });
       if (res.ok) {
         cachedJsonConfig = (await res.json()) || {};
         return cachedJsonConfig;

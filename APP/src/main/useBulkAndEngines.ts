@@ -6,7 +6,7 @@ import { deleteReading, deleteSearchEngine, upsertBatch, upsertSearchEngine } fr
 import type { Reading, SearchEngine } from '../types';
 import { extractHost, generateId, normalizeEngine, STORAGE_KEYS, type SupabaseReadingItem, type SupabaseSearchEngineItem } from './constants';
 export function useBulkAndEngines(s: any) {
-  const { readings, notifications, searchEngines, searchHistory, session, cloudConnected, setSelectMode, selectedIds, setSelectedIds, multiSearchQuery, newEngineName, setNewEngineName, newEngineTemplate, setNewEngineTemplate, readingTombstonesRef, showToast, openUrl, persistReadings, persistEngines, persistSearchHistory, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
+  const { readings, notifications, searchEngines, searchHistory, session, cloudConnected, setSelectMode, selectedIds, setSelectedIds, multiSearchQuery, newEngineName, setNewEngineName, newEngineTemplate, setNewEngineTemplate, readingTombstonesRef, engineTombstonesRef, showToast, openUrl, persistReadings, persistEngines, persistSearchHistory, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
 
   const handleToggleSelect = useCallback((id: string) => {
     setSelectedIds((prev: any) => (prev.includes(id) ? prev.filter((x: any) => x !== id) : [...prev, id]));
@@ -174,7 +174,16 @@ export function useBulkAndEngines(s: any) {
 
   const handleDeleteEngine = useCallback(
     async (engine: SearchEngine) => {
+      const now = Date.now();
       await persistEngines(searchEngines.filter((e: any) => e.id !== engine.id));
+      engineTombstonesRef.current = [
+        { id: engine.id, deletedAt: now, updatedAt: now },
+        ...engineTombstonesRef.current.filter((t: any) => t.id !== engine.id),
+      ].slice(0, 300);
+      await AsyncStorage.setItem(
+        STORAGE_KEYS.CLOUD_ENGINE_TOMBSTONES,
+        JSON.stringify(engineTombstonesRef.current)
+      );
       showToast(`Site "${engine.name}" removido.`, 'info');
       if (isSupabaseDestination) {
         deleteSearchEngine(engine.id).catch(() => {});

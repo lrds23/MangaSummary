@@ -7,7 +7,7 @@ import { mergeAltTitles, mergeRelations, normalizeAltTitles, normalizeRelations 
 import type { AppNotification, Reading, SearchEngine } from '../types';
 import { generateId, normalizeEngine, normalizeNotification, normalizeReading, STORAGE_KEYS, type SupabaseNotificationItem } from './constants';
 export function useCloudSyncActions(s: any) {
-  const { readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, session, cloudConfig, cloudConnected, cloudPin, setLastSyncedAt, setLastCloudSyncError, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, showToast } = s;
+  const { readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, session, cloudConfig, cloudConnected, cloudPin, setLastSyncedAt, setLastCloudSyncError, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, engineTombstonesRef, showToast } = s;
 
   const openUrl = useCallback(
     (rawUrl: string) => {
@@ -113,12 +113,24 @@ export function useCloudSyncActions(s: any) {
           const v = val as Record<string, unknown>;
           const host = String(v.host || hostKey || '').trim().replace(/^www\./i, '').toLowerCase();
           const template = String(v.template || '').trim();
-          const regex = v.regex ? String(v.regex) : undefined;
-          if (!host || !template) continue;
+          const regex = v.regex ? String(v.regex).trim() : undefined;
+          const seriesPrefix = v.seriesPrefix ? String(v.seriesPrefix).trim() : undefined;
+          const seriesPattern = v.seriesPattern ? String(v.seriesPattern).trim() : undefined;
+          const sampleUrl = v.sampleUrl ? String(v.sampleUrl).trim() : undefined;
+          const workType = v.workType ? String(v.workType).trim() : undefined;
+          const manual = v.manual === true;
+          const locked = v.locked === true;
+          if (!host || (!template && !regex)) continue;
           parsedSiteRules[host] = {
             host,
             template,
             ...(regex ? { regex } : {}),
+            ...(seriesPrefix ? { seriesPrefix } : {}),
+            ...(seriesPattern ? { seriesPattern } : {}),
+            ...(sampleUrl ? { sampleUrl } : {}),
+            ...(workType ? { workType } : {}),
+            ...(manual ? { manual: true } : {}),
+            ...(locked ? { locked: true } : {}),
             updatedAt: Number(v.updatedAt) || 0,
           };
         }
@@ -206,9 +218,20 @@ export function useCloudSyncActions(s: any) {
         ...liveNotifs,
         ...notifTombstonesRef.current.filter((t: any) => !liveNotifIds.has(t.id)),
       ];
+      const liveEngineIds = new Set(liveEngines.map((e: any) => e.id));
+      const engineList = [
+        ...liveEngines,
+        ...engineTombstonesRef.current
+          .filter((t: any) => t?.id && !liveEngineIds.has(t.id) && Number(t.deletedAt) > 0)
+          .map((t: any) => ({
+            id: String(t.id),
+            deletedAt: Number(t.deletedAt),
+            updatedAt: Number(t.updatedAt) || Number(t.deletedAt),
+          })),
+      ];
       return {
         readings: readingList,
-        searchEngines: liveEngines,
+        searchEngines: engineList,
         rules: cloudRulesRef.current,
         notifications: notifList,
       };
@@ -268,11 +291,38 @@ export function useCloudSyncActions(s: any) {
         await persistNotifications(liveNotifs);
       }
 
-      if (Array.isArray(merged.searchEngines) && merged.searchEngines.length > 0) {
-        const normalizedEngines = merged.searchEngines.map((item: any) =>
-          normalizeEngine(item as Partial<SearchEngine> & { id: string; template: string })
-        );
-        await persistEngines(normalizedEngines);
+      if (Array.isArray(merged.searchEngines)) {
+        const liveEngines: SearchEngine[] = [];
+        const engineTombs: Array<{ id: string; deletedAt: number; updatedAt: number }> = [];
+        for (const item of merged.searchEngines) {
+          if (!item || !item.id) continue;
+          const del = Number((item as { deletedAt?: unknown }).deletedAt) || 0;
+          if (del > 0) {
+            engineTombs.push({
+              id: String(item.id),
+              deletedAt: del,
+              updatedAt: Number(item.updatedAt) || del,
+            });
+          } else if ((item as Partial<SearchEngine>).template) {
+            liveEngines.push(
+              normalizeEngine(item as Partial<SearchEngine> & { id: string; template: string })
+            );
+          }
+        }
+        const liveIdSet = new Set(liveEngines.map((e) => e.id));
+        const mergedTombs = new Map<string, { id: string; deletedAt: number; updatedAt: number }>();
+        for (const t of [...engineTombs, ...engineTombstonesRef.current]) {
+          if (!t?.id || liveIdSet.has(t.id) || !(Number(t.deletedAt) > 0)) continue;
+          const prev = mergedTombs.get(t.id);
+          if (!prev || Number(t.deletedAt) > prev.deletedAt) {
+            mergedTombs.set(t.id, { id: t.id, deletedAt: Number(t.deletedAt), updatedAt: Number(t.updatedAt) || Number(t.deletedAt) });
+          }
+        }
+        engineTombstonesRef.current = Array.from(mergedTombs.values()).slice(0, 300);
+        await AsyncStorage.setItem(STORAGE_KEYS.CLOUD_ENGINE_TOMBSTONES, JSON.stringify(engineTombstonesRef.current));
+        if (merged.searchEngines.length > 0 || engineTombs.length > 0) {
+          await persistEngines(liveEngines);
+        }
       }
 
       if (merged.rules !== undefined) {

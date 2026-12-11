@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cacheImageInBackground, invalidateCoverCache } from '../imageCache';
 import { deleteReading, syncReadings, upsertReading, type SiteRuleSnapshotEntry } from '../supabase';
 import {
-  ensureChapterUrl, getFallbackChapterUrl, incrementChapterString, learnSiteRuleFromUrl, mergeAltTitles, mergeRelations,
+  ensureChapterUrl, getFallbackChapterUrl, incrementChapterString, isSiteRuleLocked, learnSiteRuleFromUrl, mergeAltTitles, mergeRelations,
   normalizeAltTitles, normalizeCoverUrl, normalizeRelations, normalizeSiteStatus, parseChapterNum, recordHistory, type SiteRuleInput,
 } from '../helpers';
 import type { ReadingFormData } from '../components/Modals';
@@ -84,10 +84,10 @@ export function useReadingActions(s: any) {
       await persistReadings(nextReadings);
 
       if (data.url && data.chapter && data.chapter !== '0') {
-        const learned = learnSiteRuleFromUrl(data.url, data.chapter);
+        const learned = learnSiteRuleFromUrl(data.url, data.chapter, siteRules as Record<string, SiteRuleInput>);
         if (learned) {
           const existingRule = siteRules[learned.host];
-          if (!existingRule || existingRule.template !== learned.template) {
+          if (!isSiteRuleLocked(existingRule) && (!existingRule || existingRule.template !== learned.template)) {
             const nextSiteRules: Record<string, SiteRuleSnapshotEntry> = {
               ...siteRules,
               [learned.host]: learned,

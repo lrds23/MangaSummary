@@ -40,7 +40,12 @@ const init = async () => {
       runCloudSync(true);
     }
     if (params.get('full') !== '1') {
-      await extractFromActiveTab();
+      const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!activeTab?.url || isNonReadingPage(activeTab.url)) {
+        switchTab('list');
+      } else {
+        await extractFromActiveTab({ autoSwitchToList: true });
+      }
     }
   } finally {
     hideExtLoadingOverlay();

@@ -1,13 +1,11 @@
 import React from 'react';
 import { ActivityIndicator, Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppIcon } from '../AppIcon';
-import type { SiteRuleSnapshotEntry } from '../../supabase';
 import { styles } from './styles';
 
 export function renderSettingsSecuritySection(ctx: any) {
   const {
     colors, inputStyle, autoDomains, newDomainInput, setNewDomainInput, onAddAutoDomain, onRemoveAutoDomain,
-    siteRules, onRemoveSiteRule,
     showMalPaste, setShowMalPaste, malXmlText, setMalXmlText, importingMal, setImportingMal,
     onImportMalXml, aniListUser, setAniListUser, importingAniList, setImportingAniList,
     onImportAniList, importFeedback, setImportFeedback, importError, setImportError,
@@ -76,48 +74,6 @@ export function renderSettingsSecuritySection(ctx: any) {
                   <TouchableOpacity
                     onPress={() => void onRemoveAutoDomain?.(dom)}
                     accessibilityLabel={`Remover domínio ${dom}`}
-                    style={[
-                      styles.altTitleRemoveBtn,
-                      { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-                    ]}
-                  >
-                    <AppIcon name="close" size={12} color={colors.textMuted} />
-                  </TouchableOpacity>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-
-        <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            Regras de URL aprendidas ({Object.keys(siteRules).length})
-          </Text>
-          <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
-            Padrões detectados automaticamente ao salvar leituras com número de capítulo.
-          </Text>
-          {Object.keys(siteRules).length === 0 ? (
-            <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0 }]}>
-              Nenhuma regra aprendida ainda.
-            </Text>
-          ) : (
-            <View style={styles.altTitlesList}>
-              {Object.entries(siteRules).map(([host, rule]: [string, any]) => (
-                <View
-                  key={host}
-                  style={[
-                    styles.settingsRowItem,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={[styles.settingsRowTitle, { color: colors.text }]} numberOfLines={1}>
-                      {host} → {rule.template}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => void onRemoveSiteRule?.(host)}
-                    accessibilityLabel={`Remover regra de ${host}`}
                     style={[
                       styles.altTitleRemoveBtn,
                       { backgroundColor: colors.surfaceAlt, borderColor: colors.border },

@@ -186,11 +186,58 @@
         const m = window.location.pathname.match(
           /\/(?:comics|series|manga|manhwa|manhua|webtoon|title)\/([^/?#]+)/i
         );
-        return m && m[1] ? m[1].replace(/-[a-f0-9]{6,}$/i, '').toLowerCase() : '';
+        if (m && m[1]) return m[1].replace(/-[a-f0-9]{6,}$/i, '').toLowerCase();
+        const stripped = window.location.pathname
+          .replace(/\/+$/, '')
+          .replace(/\/(?:chapter|capitulo|cap|chap|ch|episodio|episode|ep|vol|volume)[-_/]?\d+(?:[.,]\d+)?(?:\/.*)?$/i, '')
+          .replace(/[-_](?:chapter|capitulo|cap|chap|ch|ep)[-_/]?\d+(?:[.,]\d+)?(?:[-_][a-z0-9-]+)?$/i, '');
+        const seg = stripped.split('/').filter(Boolean).pop() || '';
+        const cleanSeg = seg.replace(/-[a-f0-9]{6,}$/i, '').toLowerCase();
+        return cleanSeg.length >= 4 && !/^(?:reader|read|en|pt|pt-br|es|latest|home)$/i.test(cleanSeg) ? cleanSeg : '';
       } catch {
         return '';
       }
     })();
+
+    const isNoise = (el) =>
+      Boolean(
+        el &&
+          el.closest &&
+          el.closest(
+            'aside, nav, footer, [class*="sidebar" i], [class*="popular" i], [class*="trending" i], [class*="related" i], [class*="recommend" i], [class*="carousel" i], [class*="slider" i]'
+          )
+      );
+
+    const isSameSeriesUrl = (absHref) => {
+      try {
+        const u = new URL(absHref);
+        const linkHost = u.hostname.replace(/^www\./i, '').toLowerCase();
+        if (pageHost && linkHost && linkHost !== pageHost) return false;
+        if (pageSlug && pageSlug.length >= 4 && !u.pathname.toLowerCase().includes(pageSlug)) return false;
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const parseChapHref = (rawHref, absHref) => {
+      if (learnedRe) {
+        const lm = absHref.match(learnedRe);
+        if (lm && lm[1]) return lm[1];
+      }
+      const hm =
+        rawHref.match(/(?:^|[\/\-_])(?:chapter|cap[ií]tulo|cap|chap|ch|epis[oó]dio|episode|ep)[\/=\-_]?(\d+(?:[.,]\d+)?)(?=$|[\/?&#_\-])/i) ||
+        rawHref.match(/[?&](?:chapter|cap|ch|ep|episode)=(\d+(?:[.,]\d+)?)(?=$|[&#])/i) ||
+        rawHref.match(/\/c(\d+(?:[.,]\d+)?)(?=$|[\/?&#])/i);
+      return hm && hm[1] ? hm[1] : '';
+    };
+
+    const parseChapText = (txt) => {
+      const m = cleanText(txt).match(
+        /(?:^|\b)(?:chapter|cap[ií]tulo|cap\.?|ch\.?|ep\.?|episode|epis[oó]dio)\s*#?(\d+(?:[.,]\d+)?)\b/i
+      );
+      return m && m[1] ? m[1] : '';
+    };
 
     const consider = (rawChap, linkHref = '') => {
       if (!rawChap) return;
@@ -204,16 +251,9 @@
       }
     };
 
-    const links = document.querySelectorAll('a[href]');
-    for (const a of links) {
-      if (
-        a.closest &&
-        a.closest(
-          'aside, nav, footer, [class*="sidebar" i], [class*="popular" i], [class*="trending" i], [class*="related" i], [class*="recommend" i], [class*="carousel" i], [class*="slider" i]'
-        )
-      ) {
-        continue;
-      }
+    // 1. All valid chapter links belonging to the current series
+    for (const a of document.querySelectorAll('a[href]')) {
+      if (isNoise(a)) continue;
       const rawHref = a.getAttribute('href') || '';
       if (!rawHref || rawHref.startsWith('#') || /^(?:javascript|mailto|tel):/i.test(rawHref)) continue;
       let absHref = '';
@@ -222,37 +262,89 @@
       } catch {
         continue;
       }
-      if (!/^https?:\/\//i.test(absHref) || absHref === url) continue;
-      try {
-        const linkUrlObj = new URL(absHref);
-        const linkHost = linkUrlObj.hostname.replace(/^www\./i, '').toLowerCase();
-        if (pageHost && linkHost && linkHost !== pageHost) continue;
-        if (pageSlug && pageSlug.length >= 4 && !linkUrlObj.pathname.toLowerCase().includes(pageSlug)) {
-          continue;
+      if (!/^https?:\/\//i.test(absHref) || absHref === url || !isSameSeriesUrl(absHref)) continue;
+      const chapMatch = parseChapHref(rawHref, absHref) || parseChapText(a.textContent);
+      if (chapMatch) consider(chapMatch, absHref);
+    }
+
+    // 2. <select> chapter dropdowns
+    for (const sel of document.querySelectorAll('select')) {
+      if (isNoise(sel)) continue;
+      const idClass = `${sel.id || ''} ${sel.className || ''} ${sel.name || ''} ${sel.getAttribute('aria-label') || ''}`;
+      const isChapSel = /(?:chapter|cap[ií]tulo|chap|epis[oó]dio|episode)/i.test(idClass);
+      const opts = Array.from(sel.options || []);
+      const chapHits = opts.filter((o) => parseChapText(o.textContent || o.label || '')).length;
+      if (!isChapSel && chapHits < 2) continue;
+      for (const o of opts) {
+        const val = (o.value || '').trim();
+        let absOptUrl = '';
+        if (val && (/^https?:\/\//i.test(val) || val.startsWith('/'))) {
+          try {
+            const resolved = new URL(val, url).href;
+            if (!isSameSeriesUrl(resolved)) continue;
+            absOptUrl = resolved;
+          } catch {
+            absOptUrl = '';
+          }
         }
+        const rawTxt = cleanText(o.textContent || o.label || '');
+        const chap =
+          (absOptUrl && parseChapHref(val, absOptUrl)) ||
+          parseChapText(rawTxt) ||
+          (isChapSel && /^\d+(?:[.,]\d+)?$/.test(rawTxt) ? rawTxt : '') ||
+          (isChapSel && /^\d+(?:[.,]\d+)?$/.test(val) ? val : '');
+        if (chap) consider(chap, absOptUrl);
+      }
+    }
+
+    // 3. Chapter list containers (data-chapter / text entries)
+    const listEls = document.querySelectorAll(
+      '[class*="chapter-list" i], [id*="chapter-list" i], [class*="chapterlist" i], [id*="chapterlist" i], ul.version-chap, .listing-chapters_wrap'
+    );
+    for (const box of listEls) {
+      if (isNoise(box)) continue;
+      for (const item of box.querySelectorAll('[data-chapter], [data-chap], [data-num], li, a')) {
+        const attrChap = item.getAttribute('data-chapter') || item.getAttribute('data-chap') || item.getAttribute('data-num');
+        if (attrChap && /^\d+(?:[.,]\d+)?$/.test(attrChap.trim())) consider(attrChap.trim());
+        const txtChap = parseChapText(item.textContent);
+        if (txtChap) consider(txtChap);
+      }
+    }
+
+    // 4. Embedded state JSON (__NEXT_DATA__ / application/json)
+    const jsonScripts = document.querySelectorAll('script#__NEXT_DATA__, script[type="application/json"]');
+    for (const sc of jsonScripts) {
+      const raw = (sc.textContent || '').trim();
+      if (!raw || raw.length > 600000) continue;
+      let parsed = null;
+      try {
+        parsed = JSON.parse(raw);
       } catch {
         continue;
       }
-
-      let chapMatch = null;
-      if (learnedRe) {
-        const lm = absHref.match(learnedRe);
-        if (lm && lm[1]) chapMatch = lm[1];
-      }
-      if (!chapMatch) {
-        const hm =
-          rawHref.match(/\/chapter[-_/]?(\d+(?:\.\d+)?)/i) ||
-          rawHref.match(/cap[íi]tulo[-_/\s]*(\d+(?:\.\d+)?)/i) ||
-          rawHref.match(/ch(?:ap)?\.?[-_/\s]*(\d+(?:\.\d+)?)/i);
-        if (hm && hm[1]) chapMatch = hm[1];
-      }
-      if (!chapMatch) {
-        const txt = cleanText(a.textContent);
-        const tm = txt.match(/^(?:chapter|cap[íi]tulo|cap\.?|ch\.?)\s*#?(\d+(?:[.,]\d+)?)\b/i);
-        if (tm && tm[1]) chapMatch = tm[1];
-      }
-      if (chapMatch) {
-        consider(chapMatch, absHref);
+      const stack = [parsed];
+      let visited = 0;
+      while (stack.length && visited < 2500) {
+        const node = stack.pop();
+        visited++;
+        if (!node || typeof node !== 'object') continue;
+        if (Array.isArray(node)) {
+          for (let i = 0; i < node.length && i < 1500; i++) stack.push(node[i]);
+          continue;
+        }
+        const nodeSlug = String(node.slug || node.mangaSlug || node.seriesSlug || '').toLowerCase();
+        if (pageSlug && pageSlug.length >= 4 && nodeSlug && !nodeSlug.includes(pageSlug) && !pageSlug.includes(nodeSlug)) {
+          continue;
+        }
+        for (const k of ['latestChapter', 'latest_chapter', 'lastChapter', 'last_chapter', 'chapterNumber', 'chapter_number', 'chap', 'chapter']) {
+          const v = node[k];
+          if (typeof v === 'number' || (typeof v === 'string' && /^\d+(?:[.,]\d+)?$/.test(v.trim()))) {
+            consider(v);
+          }
+        }
+        for (const v of Object.values(node)) {
+          if (v && typeof v === 'object') stack.push(v);
+        }
       }
     }
 

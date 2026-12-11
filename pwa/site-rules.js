@@ -112,13 +112,14 @@
     const target = `${u.pathname}${u.search}${u.hash}`;
     const escapedChap = escapeRegex(cleanChap);
     const match = target.match(
-      new RegExp(`([a-zA-Z0-9_-]*[\\/=\\-_#])${escapedChap}(?=$|[\\/?&#_\\-])`)
+      new RegExp(`([a-zA-Z0-9_-]*[\\/=\\-_#])${escapedChap}([a-zA-Z0-9_-]*)(?=$|[\\/?&#])`)
     );
     if (!match) return null;
 
     const prefix = match[1];
-    const template = `${prefix}{chapter}`;
-    const regex = `${escapeRegex(prefix)}(\\d+(?:[.,]\\d+)?)(?=$|[\\/?&#_\\-])`;
+    const suffix = match[2] || '';
+    const template = `${prefix}{chapter}${suffix}`;
+    const regex = `${escapeRegex(prefix)}(\\d+(?:[.,]\\d+)?)${escapeRegex(suffix)}(?=$|[\\/?&#_\\-])`;
 
     return {
       template,
@@ -127,26 +128,117 @@
     };
   };
 
+  const normalizeHost = (raw) => {
+    let val = String(raw || '').trim().toLowerCase();
+    if (!val) return '';
+    if (/^https?:\/\//i.test(val)) {
+      try {
+        val = new URL(val).hostname.toLowerCase();
+      } catch {
+        return '';
+      }
+    } else {
+      val = val.split(/[/?#]/)[0].split(':')[0];
+    }
+    val = val.replace(/^www\./i, '').trim();
+    if (!val || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(val)) return '';
+    return val;
+  };
+
+  const isRuleLocked = (entry) => Boolean(entry && (entry.manual === true || entry.locked === true));
+
   const learnFromUrl = async (rawUrl, chapter) => {
     const host = getHostname(rawUrl);
     if (!host) return null;
+    const rules = await getAllRules();
+    if (isRuleLocked(rules[host])) return null;
+
     const derived = derivePattern(rawUrl, chapter);
     if (!derived) return null;
 
-    const rules = await getAllRules();
     const existing = normalizeHostPatterns(rules[host]);
-    const deduped = existing.filter((p) => p.template !== derived.template);
+    const isTruncatedPrefixOf = (oldTpl, newTpl) =>
+      Boolean(oldTpl && newTpl && newTpl !== oldTpl && newTpl.startsWith(oldTpl));
+    if (existing.some((p) => isTruncatedPrefixOf(derived.template, p.template))) {
+      return rules[host];
+    }
+    const deduped = existing.filter(
+      (p) => p.template !== derived.template && !isTruncatedPrefixOf(p.template, derived.template)
+    );
     const patterns = [derived, ...deduped].slice(0, MAX_PATTERNS_PER_HOST);
 
     const entry = {
+      ...(rules[host] && typeof rules[host] === 'object' ? rules[host] : {}),
       patterns,
       template: patterns[0].template,
       regex: patterns[0].regex,
+      manual: false,
+      locked: false,
       updatedAt: patterns[0].updatedAt
     };
     rules[host] = entry;
     await saveAllRules(rules);
     return entry;
+  };
+
+  const saveRule = async (host, ruleData = {}) => {
+    const cleanHost = normalizeHost(host);
+    if (!cleanHost) return null;
+
+    const rules = await getAllRules();
+    const existingEntry = rules[cleanHost] && typeof rules[cleanHost] === 'object' ? rules[cleanHost] : {};
+    const now = Date.now();
+    const template = String(ruleData.template ?? existingEntry.template ?? '').trim();
+    const regex = String(ruleData.regex ?? existingEntry.regex ?? '').trim();
+    const existingPatterns = normalizeHostPatterns(existingEntry);
+    const primary = template || regex ? [{ template, regex, updatedAt: now }] : [];
+    const rest = existingPatterns.filter((p) => p.template !== template || p.regex !== regex);
+    const patterns = [...primary, ...rest].slice(0, MAX_PATTERNS_PER_HOST);
+
+    const manual = ruleData.manual !== undefined ? Boolean(ruleData.manual) : true;
+    const locked = ruleData.locked !== undefined ? Boolean(ruleData.locked) : manual;
+
+    const entry = {
+      patterns,
+      template,
+      regex,
+      basePattern: String(ruleData.basePattern ?? existingEntry.basePattern ?? '').trim(),
+      sampleUrl: String(ruleData.sampleUrl ?? existingEntry.sampleUrl ?? '').trim(),
+      workType: String(ruleData.workType ?? existingEntry.workType ?? '').trim(),
+      manual,
+      locked,
+      updatedAt: now
+    };
+    rules[cleanHost] = entry;
+    await saveAllRules(rules);
+    return entry;
+  };
+
+  const unlockRule = async (host) => {
+    const cleanHost = normalizeHost(host);
+    if (!cleanHost) return null;
+    const rules = await getAllRules();
+    const existing = rules[cleanHost];
+    if (!existing || typeof existing !== 'object') return null;
+    const updated = {
+      ...existing,
+      manual: false,
+      locked: false,
+      updatedAt: Date.now()
+    };
+    rules[cleanHost] = updated;
+    await saveAllRules(rules);
+    return updated;
+  };
+
+  const removeRule = async (host) => {
+    const cleanHost = normalizeHost(host) || String(host || '').trim().toLowerCase();
+    if (!cleanHost) return false;
+    const rules = await getAllRules();
+    if (!Object.prototype.hasOwnProperty.call(rules, cleanHost)) return false;
+    delete rules[cleanHost];
+    await saveAllRules(rules);
+    return true;
   };
 
   const applyRegexPattern = (rawUrl, cleanNew, pattern) => {
@@ -255,6 +347,11 @@
     getRuleForUrl,
     getRulesForUrl,
     learnFromUrl,
+    saveRule,
+    unlockRule,
+    removeRule,
+    isRuleLocked,
+    normalizeHost,
     buildChapterUrl,
     hasChapterInUrl,
     ensureChapterUrl,

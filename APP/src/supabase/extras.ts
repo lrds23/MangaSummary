@@ -295,6 +295,12 @@ export interface SiteRuleSnapshotEntry {
   host: string;
   regex?: string;
   template: string;
+  seriesPrefix?: string;
+  seriesPattern?: string;
+  sampleUrl?: string;
+  workType?: string;
+  manual?: boolean;
+  locked?: boolean;
   updatedAt?: number;
 }
 

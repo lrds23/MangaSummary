@@ -334,3 +334,23 @@ export const DEFAULT_SEARCH_ENGINES: SearchEngine[] = [
     updatedAt: 0,
   },
 ];
+
+export function getDefaultSearchEngines(
+  tombstones?: Array<{ id: string; deletedAt?: number; updatedAt?: number }>
+): SearchEngine[] {
+  if (!Array.isArray(tombstones) || tombstones.length === 0) {
+    return DEFAULT_SEARCH_ENGINES.map((e) => ({ ...e }));
+  }
+  const tombMap = new Map<string, number>();
+  for (const t of tombstones) {
+    if (!t?.id) continue;
+    const del = Number(t.deletedAt) || 0;
+    if (del > 0) tombMap.set(t.id, del);
+  }
+  return DEFAULT_SEARCH_ENGINES
+    .filter((e) => {
+      const delAt = tombMap.get(e.id);
+      return !(delAt && delAt > (Number(e.updatedAt) || 0));
+    })
+    .map((e) => ({ ...e }));
+}

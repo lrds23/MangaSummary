@@ -157,6 +157,7 @@ export const STORAGE_KEYS = {
   CLOUD_RULES: 'app_cloud_rules',
   CLOUD_READING_TOMBSTONES: 'app_cloud_reading_tombstones',
   CLOUD_NOTIF_TOMBSTONES: 'app_cloud_notif_tombstones',
+  CLOUD_ENGINE_TOMBSTONES: 'chaptrack_engine_tombstones_v1',
 } as const;
 
 export type ActiveTab = 'list' | 'search' | 'sites';

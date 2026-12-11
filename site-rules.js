@@ -1,10 +1,7 @@
 (() => {
   const RULES_KEY = 'site_url_rules';
 
-  const isExtension =
-    typeof chrome !== 'undefined' &&
-    typeof chrome.storage !== 'undefined' &&
-    typeof chrome.storage.local !== 'undefined';
+  const isExtension = typeof chrome !== 'undefined' && Boolean(chrome.storage?.local);
 
   const getHostname = (rawUrl) => {
     try {
@@ -15,12 +12,7 @@
   };
 
   const normalizeTitle = (str) =>
-    (str || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim();
+    (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
   // Return full base series URL (origin + path without chapter segment)
   const getSeriesUrl = (rawUrl) => {
@@ -146,13 +138,7 @@
         .slice(0, MAX_PATTERNS_PER_HOST);
     }
     if (entry.template || entry.regex) {
-      return [
-        {
-          template: entry.template || '',
-          regex: entry.regex || '',
-          updatedAt: entry.updatedAt || 0
-        }
-      ];
+      return [{ template: entry.template || '', regex: entry.regex || '', updatedAt: entry.updatedAt || 0 }];
     }
     return [];
   };
@@ -171,10 +157,65 @@
     return normalizeHostPatterns(rules[host]);
   };
 
+  const isRuleLocked = (entry) => Boolean(entry && (entry.manual === true || entry.locked === true));
+
+  const normalizeHost = (rawHost) => {
+    const trimmed = String(rawHost || '').trim();
+    if (!trimmed) return '';
+    const candidate = /^https?:\/\//i.test(trimmed)
+      ? getHostname(trimmed)
+      : trimmed.replace(/^www\./i, '').split('/')[0].toLowerCase();
+    return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(candidate)
+      ? candidate
+      : '';
+  };
+
   const removeRule = async (host) => {
     const rules = await getAllRules();
     delete rules[host];
     await saveAllRules(rules);
+  };
+
+  const saveRule = async (hostInput, ruleData, prevHost = '') => {
+    const host = normalizeHost(hostInput);
+    if (!host) throw new Error('Domínio inválido.');
+    const rules = await getAllRules();
+    const now = Date.now();
+    const cleanPatterns = (Array.isArray(ruleData?.patterns) ? ruleData.patterns : [])
+      .filter((p) => p && (p.template || p.regex))
+      .slice(0, MAX_PATTERNS_PER_HOST)
+      .map((p) => ({ template: String(p.template || '').trim(), regex: String(p.regex || '').trim(), updatedAt: Number(p.updatedAt) || now }));
+    const template = String(ruleData?.template || cleanPatterns[0]?.template || '').trim();
+    const regex = String(ruleData?.regex || cleanPatterns[0]?.regex || '').trim();
+    const patterns = template || regex
+      ? [{ template, regex, updatedAt: now }, ...cleanPatterns.filter((p) => p.template !== template || p.regex !== regex)].slice(0, MAX_PATTERNS_PER_HOST)
+      : cleanPatterns;
+    const entry = {
+      patterns,
+      template,
+      regex,
+      seriesPrefix: String(ruleData?.seriesPrefix || '').trim(),
+      sampleUrl: String(ruleData?.sampleUrl || '').trim(),
+      workType: String(ruleData?.workType || '').trim(),
+      manual: ruleData?.manual !== false,
+      locked: ruleData?.locked !== false,
+      updatedAt: now
+    };
+    const oldHost = normalizeHost(prevHost);
+    if (oldHost && oldHost !== host) delete rules[oldHost];
+    rules[host] = entry;
+    await saveAllRules(rules);
+    return { host, entry };
+  };
+
+  const unlockRule = async (hostInput) => {
+    const host = normalizeHost(hostInput);
+    if (!host) return null;
+    const rules = await getAllRules();
+    if (!rules[host]) return null;
+    rules[host] = { ...rules[host], manual: false, locked: false, updatedAt: Date.now() };
+    await saveAllRules(rules);
+    return rules[host];
   };
 
   // Derive a reusable chapter URL pattern from a concrete URL + chapter number
@@ -191,22 +232,17 @@
 
     const target = `${u.pathname}${u.search}${u.hash}`;
     const escapedChap = escapeRegex(cleanChap);
-    // Match prefix like "/chapter/", "/capitulo/", "/chap-", "?cap=", "/c", etc.
     const match = target.match(
-      new RegExp(`([a-zA-Z0-9_-]*[\\/=\\-_#])${escapedChap}(?=$|[\\/?&#_\\-])`)
+      new RegExp(`([a-zA-Z0-9_-]*[\\/=\\-_#])${escapedChap}([^\\/?&#]*)(?=$|[\\/?&#])`)
     );
     if (!match) return null;
 
     const prefix = match[1];
-    // Avoid overly generic single-slash matches like "/100" without a keyword unless no keyword exists
-    const template = `${prefix}{chapter}`;
-    const regex = `${escapeRegex(prefix)}(\\d+(?:[.,]\\d+)?)(?=$|[\\/?&#_\\-])`;
+    const suffix = match[2] || '';
+    const template = `${prefix}{chapter}${suffix}`;
+    const regex = `${escapeRegex(prefix)}(\\d+(?:[.,]\\d+)?)${escapeRegex(suffix)}(?=$|[\\/?&#_\\-])`;
 
-    return {
-      template,
-      regex,
-      updatedAt: Date.now()
-    };
+    return { template, regex, updatedAt: Date.now() };
   };
 
   const learnFromUrl = async (rawUrl, chapter) => {
@@ -216,8 +252,17 @@
     if (!derived) return null;
 
     const rules = await getAllRules();
+    if (isRuleLocked(rules[host])) return null;
     const existing = normalizeHostPatterns(rules[host]);
-    const deduped = existing.filter((p) => p.template !== derived.template);
+    const chapIdx = derived.template.indexOf('{chapter}');
+    const baseTpl = chapIdx >= 0 ? derived.template.slice(0, chapIdx + 9) : derived.template;
+    const hasSuffix = derived.template.length > baseTpl.length;
+    if (!hasSuffix && existing.some((p) => p.template.startsWith(baseTpl) && p.template.length > baseTpl.length)) {
+      return rules[host];
+    }
+    const deduped = existing.filter(
+      (p) => p.template !== derived.template && !(hasSuffix && p.template === baseTpl)
+    );
     const patterns = [derived, ...deduped].slice(0, MAX_PATTERNS_PER_HOST);
 
     const entry = {
@@ -336,6 +381,10 @@
     getRuleForUrl,
     getRulesForUrl,
     removeRule,
+    saveRule,
+    unlockRule,
+    isRuleLocked,
+    normalizeHost,
     learnFromUrl,
     buildChapterUrl,
     hasChapterInUrl,

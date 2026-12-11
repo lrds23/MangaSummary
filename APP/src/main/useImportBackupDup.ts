@@ -5,7 +5,7 @@ import {
   fetchAniListMangaList, findDuplicateGroups, getAutoBackups, mergeDuplicateGroup,
   mergeImportedReading, normForDup, parseMalXml, saveAutoBackup, type AutoBackupEntry,
 } from '../helpers';
-import { deleteReading, pushRulesMetadata, upsertBatch, upsertReading } from '../supabase';
+import { deleteReading, pushRulesMetadata, upsertBatch, upsertReading, type SiteRuleSnapshotEntry } from '../supabase';
 import type { Reading } from '../types';
 import { extractHost, generateId, normalizeReading, STORAGE_KEYS, type SupabaseReadingItem } from './constants';
 export function useImportBackupDup(s: any) {
@@ -44,6 +44,51 @@ export function useImportBackupDup(s: any) {
       delete next[host];
       await persistRulesSnapshot(autoDomains, next);
       showToast(`Regra de "${host}" removida.`, 'info');
+    },
+    [autoDomains, persistRulesSnapshot, showToast, siteRules]
+  );
+
+  const handleSaveSiteRule = useCallback(
+    async (rule: SiteRuleSnapshotEntry, previousHost?: string) => {
+      const host = String(rule.host || '')
+        .trim()
+        .replace(/^https?:\/\//i, '')
+        .replace(/^www\./i, '')
+        .split('/')[0]
+        .toLowerCase();
+      if (!host) return;
+      const next: Record<string, SiteRuleSnapshotEntry> = { ...siteRules };
+      if (previousHost && previousHost !== host) {
+        delete next[previousHost];
+      }
+      next[host] = {
+        ...rule,
+        host,
+        manual: true,
+        locked: true,
+        updatedAt: Date.now(),
+      };
+      await persistRulesSnapshot(autoDomains, next);
+      showToast(`Regra de "${host}" salva e protegida.`, 'success');
+    },
+    [autoDomains, persistRulesSnapshot, showToast, siteRules]
+  );
+
+  const handleUnlockSiteRule = useCallback(
+    async (host: string) => {
+      const existing = siteRules[host];
+      if (!existing) return;
+      const next: Record<string, SiteRuleSnapshotEntry> = {
+        ...siteRules,
+        [host]: {
+          ...existing,
+          manual: false,
+          locked: false,
+          updatedAt: Date.now(),
+        },
+      };
+      await persistRulesSnapshot(autoDomains, next);
+      showToast(`Regra de "${host}" desbloqueada para auto-aprendizado.`, 'info');
     },
     [autoDomains, persistRulesSnapshot, showToast, siteRules]
   );
@@ -215,5 +260,5 @@ export function useImportBackupDup(s: any) {
 
   // Filter & Sort logic
 
-  return { handleAddAutoDomain, handleRemoveAutoDomain, handleRemoveSiteRule, refreshBackupsList, importReadingsList, handleImportMalXml, handleImportAniList, handleCreateBackup, handleRestoreBackup, handleFindDuplicates, handleMergeDuplicateGroup };
+  return { handleAddAutoDomain, handleRemoveAutoDomain, handleRemoveSiteRule, handleSaveSiteRule, handleUnlockSiteRule, refreshBackupsList, importReadingsList, handleImportMalXml, handleImportAniList, handleCreateBackup, handleRestoreBackup, handleFindDuplicates, handleMergeDuplicateGroup };
 }

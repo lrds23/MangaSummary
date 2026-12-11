@@ -515,6 +515,7 @@
 
       <div class="subtabs" role="tablist">
         <button class="subtab-btn active" data-subtab="general" type="button">Geral</button>
+        <button class="subtab-btn" data-subtab="site-rules" data-settings-tab="site-rules" type="button">Regras de URL</button>
         <button class="subtab-btn" data-subtab="appearance" type="button">Aparência</button>
         <button class="subtab-btn" data-subtab="sync" type="button">Sincronização</button>
       </div>
@@ -556,13 +557,6 @@
               <span>Perguntar antes de salvar novo mangá</span>
             </label>
             <div id="autoDomainsList" class="auto-domains-list"></div>
-          </div>
-        </details>
-
-        <details class="extra-details" id="siteRulesDetails">
-          <summary>Regras de URL aprendidas (<span id="siteRulesCount">0</span>)</summary>
-          <div class="extra-body">
-            <div id="siteRulesList" class="auto-domains-list"></div>
           </div>
         </details>
 
@@ -609,6 +603,67 @@
             </div>
           </div>
         </details>
+      </div>
+
+      <!-- SUBTAB: REGRAS DE URL -->
+      <div id="subtab-site-rules" class="subtab-panel">
+        <div class="site-rules-toolbar">
+          <div class="site-rules-title-row">
+            <span class="pin-settings-title">Regras de URL (<span id="siteRulesCount">0</span>)</span>
+            <button type="button" id="addSiteRuleBtn" class="btn btn-primary btn-sm">+ Nova regra de URL</button>
+          </div>
+          <input id="siteRulesSearchInput" type="search" placeholder="Filtrar por domínio ou padrão..." />
+        </div>
+
+        <form id="siteRuleForm" class="sync-pref-card site-rule-form hidden" novalidate>
+          <div class="site-rule-form-header">
+            <strong id="siteRuleFormTitle">Nova regra de URL</strong>
+            <button type="button" id="closeSiteRuleFormBtn" class="icon-btn" title="Fechar">✕</button>
+          </div>
+          <div class="field">
+            <label for="siteRuleHostInput">Domínio (host) *</label>
+            <input id="siteRuleHostInput" type="text" placeholder="ex: asuracomic.net" required />
+          </div>
+          <div class="field">
+            <label for="siteRuleSeriesPrefixInput">Prefixo / Padrão da série (opcional)</label>
+            <input id="siteRuleSeriesPrefixInput" type="text" placeholder="ex: /series/ ou https://site.com/manga/" />
+          </div>
+          <div class="field">
+            <label for="siteRuleTemplateInput">Template de capítulo</label>
+            <input id="siteRuleTemplateInput" type="text" placeholder="ex: /chapter/{chapter}" />
+          </div>
+          <div class="field">
+            <label for="siteRuleRegexInput">Regex de capítulo</label>
+            <input id="siteRuleRegexInput" type="text" placeholder="ex: \/chapter\/(\d+(?:[.,]\d+)?)" />
+          </div>
+          <div class="field">
+            <label for="siteRulePatternsInput">Padrões adicionais (1 por linha: template | regex)</label>
+            <textarea id="siteRulePatternsInput" rows="2" placeholder="/cap-{chapter} | \/cap-(\d+(?:[.,]\d+)?)"></textarea>
+          </div>
+          <div class="field">
+            <label for="siteRuleSampleUrlInput">URL de exemplo (opcional)</label>
+            <input id="siteRuleSampleUrlInput" type="url" placeholder="https://site.com/manga/titulo/chapter/10" />
+          </div>
+          <div class="field">
+            <label for="siteRuleWorkTypeInput">Tipo de obra (opcional)</label>
+            <select id="siteRuleWorkTypeInput">
+              <option value="">Padrão (automático)</option>
+              <option value="Mangá">Mangá</option>
+              <option value="Manhwa">Manhwa</option>
+              <option value="Manhua">Manhua</option>
+              <option value="Webtoon">Webtoon</option>
+              <option value="Novel">Novel</option>
+              <option value="HQ">HQ</option>
+            </select>
+          </div>
+          <p id="siteRuleFormError" class="site-rule-error hidden"></p>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Salvar regra</button>
+            <button type="button" id="cancelSiteRuleBtn" class="btn btn-secondary btn-sm">Cancelar</button>
+          </div>
+        </form>
+
+        <div id="siteRulesList" class="site-rules-list"></div>
       </div>
 
       <!-- SUBTAB: APARÊNCIA -->
@@ -977,6 +1032,7 @@
   <script src="ext/popup/cover-cache.js"></script>
   <script src="ext/popup/cloud-sync.js"></script>
   <script src="ext/popup/supabase-sync.js"></script>
+  <script src="ext/popup/settings-rules.js"></script>
   <script src="ext/popup/settings-ui.js"></script>
   <script src="ext/popup/settings-actions.js"></script>
   <script src="ext/popup/cloud-login.js"></script>

@@ -68,9 +68,15 @@ export interface CloudAppearanceData {
   [key: string]: unknown;
 }
 
+export interface CloudSearchEngineTombstone {
+  id: string;
+  deletedAt: number;
+  updatedAt: number;
+}
+
 export interface CloudLocalData {
   readings: Array<Reading & { deletedAt?: number }>;
-  searchEngines: SearchEngine[];
+  searchEngines: Array<(SearchEngine & { deletedAt?: number }) | CloudSearchEngineTombstone>;
   appearance?: CloudAppearanceData | null;
   rules?: Record<string, unknown> | null;
   notifications: Array<AppNotification & { deletedAt?: number }>;
@@ -81,7 +87,7 @@ export interface CloudEnvelope {
   writtenAt: number;
   deviceId: string;
   readings: Array<Reading & { deletedAt?: number }>;
-  searchEngines: SearchEngine[];
+  searchEngines: Array<(SearchEngine & { deletedAt?: number }) | CloudSearchEngineTombstone>;
   appearance: CloudAppearanceData | null;
   rules: Record<string, unknown> | null;
   notifications: Array<AppNotification & { deletedAt?: number }>;

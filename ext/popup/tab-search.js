@@ -95,6 +95,9 @@ const renderEngines = async () => {
     setAppIconContent(delBtn, 'delete', 'trash', 14);
     delBtn.addEventListener('click', async () => {
       await globalThis.SearchEngines.removeEngine(eng.id);
+      if (typeof recordCloudTombstone === 'function') {
+        await recordCloudTombstone('searchEngines', eng.id);
+      }
       syncCloudAction(() => window.SupabaseSync.deleteSearchEngine(eng.id), 'popup:engineDeleteSync', 'engines');
       await renderEngines();
       if (multiSearchInput.value.trim()) {

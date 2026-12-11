@@ -70,6 +70,7 @@ export function useAppState() {
   const cloudRulesRef = useRef<Record<string, unknown> | null>(null);
   const readingTombstonesRef = useRef<Array<Reading & { deletedAt: number }>>([]);
   const notifTombstonesRef = useRef<Array<AppNotification & { deletedAt: number }>>([]);
+  const engineTombstonesRef = useRef<Array<{ id: string; deletedAt: number; updatedAt: number }>>([]);
 
   // Navigation & Filters (Tab 1)
   const [activeTab, setActiveTab] = useState<ActiveTab>('list');
@@ -272,6 +273,7 @@ export function useAppState() {
     cloudRulesRef,
     readingTombstonesRef,
     notifTombstonesRef,
+    engineTombstonesRef,
     filterAnim,
     letterScrollRef,
     letterScrollXRef,

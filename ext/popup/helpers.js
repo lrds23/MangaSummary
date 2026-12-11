@@ -248,6 +248,7 @@ const parseTags = (str) =>
 const isNonReadingPage = (rawUrl) => {
   try {
     const u = new URL(rawUrl);
+    if (!/^https?:$/i.test(u.protocol)) return true;
     const path = u.pathname.replace(/\/+$/, '') || '/';
     const hasHashRoute = /^#\/.+/.test(u.hash || '');
     const hasQuery = Boolean(u.search && u.search.length > 1);

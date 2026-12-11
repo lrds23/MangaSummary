@@ -146,47 +146,6 @@
     });
   }
 
-  async function refreshSiteRulesUI() {
-    if (!siteRulesList || !siteRulesCount || !globalThis.SiteRules) return;
-    const rules = await globalThis.SiteRules.getAllRules();
-    const entries = Object.entries(rules || {});
-    siteRulesCount.textContent = String(entries.length);
-    siteRulesList.innerHTML = '';
-
-    if (!entries.length) {
-      const empty = document.createElement('p');
-      empty.className = 'search-hint';
-      empty.textContent = 'Nenhuma regra aprendida ainda.';
-      siteRulesList.appendChild(empty);
-      return;
-    }
-
-    const frag = document.createDocumentFragment();
-    for (const [host, rule] of entries) {
-      const tpl = rule?.template || rule?.patterns?.[0]?.template || '';
-      const row = document.createElement('div');
-      row.className = 'auto-domain-item';
-      const label = document.createElement('span');
-      label.textContent = `${host} → ${tpl}`;
-      label.title = `${host} → ${tpl}`;
-      const rmBtn = document.createElement('button');
-      rmBtn.type = 'button';
-      rmBtn.className = 'small-icon-btn';
-      rmBtn.innerHTML = heroIcon('close', 13);
-      rmBtn.title = 'Remover regra';
-      rmBtn.setAttribute('aria-label', `Remover regra de ${host}`);
-      rmBtn.addEventListener('click', async () => {
-        await globalThis.SiteRules.removeRule(host);
-        localStorage.setItem(RULES_TS_KEY, String(Date.now()));
-        pushRulesIfEnabled();
-        await refreshSiteRulesUI();
-        showToast(`Regra de ${host} removida.`);
-      });
-      row.append(label, rmBtn);
-      frag.appendChild(row);
-    }
-    siteRulesList.appendChild(frag);
-  }
 
   const renderSearchHistory = () => {
     if (!searchHistoryBar || !searchHistoryChips) return;

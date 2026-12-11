@@ -12,15 +12,17 @@
       const raw = JSON.parse(localStorage.getItem(CLOUD_TOMBSTONES_KEY) || '{}');
       return {
         readings: raw?.readings && typeof raw.readings === 'object' ? { ...raw.readings } : {},
+        searchEngines: raw?.searchEngines && typeof raw.searchEngines === 'object' ? { ...raw.searchEngines } : {},
         notifications: raw?.notifications && typeof raw.notifications === 'object' ? { ...raw.notifications } : {}
       };
-    } catch { return { readings: {}, notifications: {} }; }
+    } catch { return { readings: {}, searchEngines: {}, notifications: {} }; }
   };
 
   const saveCloudTombstones = (tombstones) => {
     try {
       localStorage.setItem(CLOUD_TOMBSTONES_KEY, JSON.stringify({
         readings: pruneTombstones(tombstones.readings),
+        searchEngines: pruneTombstones(tombstones.searchEngines),
         notifications: pruneTombstones(tombstones.notifications)
       }));
     } catch {}
@@ -137,9 +139,13 @@
   const collectLocalCloudData = async () => {
     const tombstones = loadCloudTombstones();
     const searchEngines = globalThis.SearchEngines ? await globalThis.SearchEngines.getEngines() : [];
+    const engTombs = globalThis.SearchEngines?.getTombstones ? await globalThis.SearchEngines.getTombstones() : {};
+    for (const [id, v] of Object.entries(engTombs)) {
+      tombstones.searchEngines[id] = Math.max(Number(tombstones.searchEngines[id]) || 0, Number(v?.deletedAt) || 0);
+    }
     return {
       readings: [...readings, ...buildTombstoneEntries(readings, tombstones.readings)],
-      searchEngines,
+      searchEngines: [...searchEngines, ...buildTombstoneEntries(searchEngines, tombstones.searchEngines)],
       rules: getRulesSnapshot(),
       notifications: [...notifications, ...buildTombstoneEntries(notifications, tombstones.notifications)]
     };
@@ -160,7 +166,10 @@
       renderList();
     }
     if (syncPrefs.syncSearchEngines && globalThis.SearchEngines && Array.isArray(merged.searchEngines)) {
-      await globalThis.SearchEngines.saveEngines(merged.searchEngines);
+      const res = mergeTombstoneList(merged.searchEngines, tombstones.searchEngines);
+      tombstones.searchEngines = res.nextTombs;
+      if (globalThis.SearchEngines.syncTombstones) await globalThis.SearchEngines.syncTombstones(res.nextTombs);
+      await globalThis.SearchEngines.saveEngines(res.nextItems);
       await renderEngines();
     }
     if (syncPrefs.syncRules && merged.rules) {

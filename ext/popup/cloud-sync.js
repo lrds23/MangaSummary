@@ -21,6 +21,10 @@ const loadCloudTombstones = async () => {
     notifications:
       raw && raw.notifications && typeof raw.notifications === 'object'
         ? { ...raw.notifications }
+        : {},
+    searchEngines:
+      raw && raw.searchEngines && typeof raw.searchEngines === 'object'
+        ? { ...raw.searchEngines }
         : {}
   };
 };
@@ -38,7 +42,8 @@ const saveCloudTombstones = async (tombstones) => {
   await chrome.storage.local.set({
     [CLOUD_TOMBSTONES_KEY]: {
       readings: prune(tombstones.readings),
-      notifications: prune(tombstones.notifications)
+      notifications: prune(tombstones.notifications),
+      searchEngines: prune(tombstones.searchEngines)
     }
   });
 };
@@ -89,7 +94,23 @@ const buildLocalCloudSnapshot = async () => {
     .filter(([id]) => !activeNotifIds.has(id))
     .map(([id, ts]) => ({ id, deletedAt: Number(ts) || Date.now(), updatedAt: Number(ts) || Date.now() }));
 
-  const searchEngines = globalThis.SearchEngines ? await globalThis.SearchEngines.getEngines() : [];
+  const activeEngines = globalThis.SearchEngines ? await globalThis.SearchEngines.getEngines() : [];
+  const activeEngineIds = new Set(activeEngines.map((e) => String(e.id)));
+  const localEngineTombs = globalThis.SearchEngines?.getTombstones
+    ? await globalThis.SearchEngines.getTombstones()
+    : {};
+  const mergedEngineTombMap = { ...(tombstones.searchEngines || {}) };
+  for (const [id, rec] of Object.entries(localEngineTombs)) {
+    const ts = Number(rec?.deletedAt) || 0;
+    if (ts > (Number(mergedEngineTombMap[id]) || 0)) mergedEngineTombMap[id] = ts;
+  }
+  const engineTombstones = Object.entries(mergedEngineTombMap)
+    .filter(([id]) => !activeEngineIds.has(id))
+    .map(([id, ts]) => {
+      const del = Number(ts) || Date.now();
+      return { id, deletedAt: del, updatedAt: Number(localEngineTombs[id]?.updatedAt) || del };
+    });
+  const searchEngines = [...activeEngines, ...engineTombstones];
   const rules = await getRulesMetadataSnapshot();
 
   return {
@@ -126,7 +147,34 @@ const applyMergedCloudSnapshot = async (merged) => {
   }
 
   if (syncPrefs.syncSearchEngines && globalThis.SearchEngines && Array.isArray(merged.searchEngines)) {
-    await globalThis.SearchEngines.saveEngines(merged.searchEngines);
+    const nextEngines = [];
+    const nextEngineTombs = { ...(tombstones.searchEngines || {}) };
+    const localEngineTombs = globalThis.SearchEngines.getTombstones
+      ? await globalThis.SearchEngines.getTombstones()
+      : {};
+    for (const eng of merged.searchEngines) {
+      if (!eng || !eng.id) continue;
+      const eid = String(eng.id);
+      if (Number(eng.deletedAt) > 0) {
+        const del = Number(eng.deletedAt) || Date.now();
+        nextEngineTombs[eid] = Math.max(Number(nextEngineTombs[eid]) || 0, del);
+        localEngineTombs[eid] = {
+          id: eid,
+          host: String(eng.host || localEngineTombs[eid]?.host || '').replace(/^www\./i, '').toLowerCase(),
+          deletedAt: Math.max(Number(localEngineTombs[eid]?.deletedAt) || 0, del),
+          updatedAt: Math.max(Number(localEngineTombs[eid]?.updatedAt) || 0, Number(eng.updatedAt) || del)
+        };
+      } else {
+        delete nextEngineTombs[eid];
+        delete localEngineTombs[eid];
+        nextEngines.push(eng);
+      }
+    }
+    tombstones.searchEngines = nextEngineTombs;
+    if (globalThis.SearchEngines.saveTombstones) {
+      await globalThis.SearchEngines.saveTombstones(localEngineTombs);
+    }
+    await globalThis.SearchEngines.saveEngines(nextEngines);
     await renderEngines();
   }
 

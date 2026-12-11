@@ -4510,14 +4510,142 @@ textarea:focus {
   white-space: nowrap;
 }
 
-#autoDomainsDetails,
-#siteRulesDetails {
+#autoDomainsDetails {
   margin-top: 10px;
 }
 
-#autoDomainsDetails .extra-body,
-#siteRulesDetails .extra-body {
+#autoDomainsDetails .extra-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* URL Rules Dedicated Tab */
+.site-rules-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.site-rules-toolbar input {
+  flex: 1 1 200px;
+}
+
+.site-rule-form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.site-rule-form-card.hidden {
+  display: none;
+}
+
+.site-rule-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.site-rule-form-header h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.site-rule-lock-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.site-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.site-rule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.site-rule-card.is-manual {
+  border-color: var(--accent);
+}
+
+.site-rule-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.site-rule-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.site-rule-host {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.site-rule-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.site-rule-badge.manual {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.site-rule-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.site-rule-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.site-rule-meta-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-rule-meta-line code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--text);
 }

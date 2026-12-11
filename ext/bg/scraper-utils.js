@@ -6,7 +6,7 @@ const getSeriesPageUrl = (rawUrl) => {
     const seriesPath = origPath
       .replace(/\/(?:chapter|capitulo|cap|chap|ch|episodio|episode|ep|vol|volume)[-_/]?\d+(?:[.,]\d+)?(?:\/.*)?$/i, '')
       .replace(/\/c\d+(?:[.,]\d+)?(?:\/.*)?$/i, '')
-      .replace(/[-_](?:chapter|capitulo|cap|chap|ch|ep)[-_/]?\d+(?:[.,]\d+)?$/i, '');
+      .replace(/[-_](?:chapter|capitulo|cap|chap|ch|ep)[-_/]?\d+(?:[.,]\d+)?(?:[-_][a-z0-9-]+)?$/i, '');
 
     if (!seriesPath || seriesPath === '/' || seriesPath === origPath) return '';
     return `${u.origin}${seriesPath}`;
@@ -200,10 +200,150 @@ const getSeriesMatchSlug = (rawUrl) => {
     const m = pathname.match(
       /\/(?:comics|series|manga|manhwa|manhua|webtoon|title)\/([^/?#]+)/i
     );
-    if (!m || !m[1]) return '';
-    return m[1].replace(/-[a-f0-9]{6,}$/i, '').toLowerCase();
+    if (m && m[1]) return m[1].replace(/-[a-f0-9]{6,}$/i, '').toLowerCase();
+    const stripped = pathname
+      .replace(/\/+$/, '')
+      .replace(/\/(?:chapter|capitulo|cap|chap|ch|episodio|episode|ep|vol|volume)[-_/]?\d+(?:[.,]\d+)?(?:\/.*)?$/i, '')
+      .replace(/[-_](?:chapter|capitulo|cap|chap|ch|ep)[-_/]?\d+(?:[.,]\d+)?(?:[-_][a-z0-9-]+)?$/i, '');
+    const seg = stripped.split('/').filter(Boolean).pop() || '';
+    const cleanSeg = seg.replace(/-[a-f0-9]{6,}$/i, '').toLowerCase();
+    return cleanSeg.length >= 4 && !/^(?:reader|read|en|pt|pt-br|es|latest|home)$/i.test(cleanSeg) ? cleanSeg : '';
   } catch {
     return '';
   }
+};
+
+const extractMaxChapterFromHtml = (html, baseUrl, options = {}) => {
+  const { host = '', seriesMatchSlug = '', rule = null, extractChapterFn = null, initialMaxNum = 0, initialMaxStr = '' } = options;
+  let maxNum = Number(initialMaxNum) || 0;
+  let maxChapStr = initialMaxStr || '';
+  let maxUrl = '';
+  const baseHost = host || getHostname(baseUrl);
+  const slug = seriesMatchSlug || getSeriesMatchSlug(baseUrl);
+
+  const consider = (rawChap, linkUrl = '') => {
+    if (!rawChap) return;
+    const norm = String(rawChap).replace(',', '.').trim();
+    const num = parseFloat(norm);
+    if (Number.isFinite(num) && num > 0 && num < 50000 && num > maxNum) {
+      maxNum = num;
+      maxChapStr = norm;
+      if (linkUrl) maxUrl = linkUrl;
+    }
+  };
+
+  const isSameSeries = (absUrl) => {
+    if (!/^https?:\/\//i.test(absUrl) || absUrl === baseUrl) return false;
+    const linkHost = getHostname(absUrl);
+    if (baseHost && linkHost && linkHost !== baseHost) return false;
+    if (slug && slug.length >= 4) {
+      try {
+        if (!new URL(absUrl).pathname.toLowerCase().includes(slug)) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const parseHrefChap = (rawHref, absUrl) => {
+    if (typeof extractChapterFn === 'function') {
+      const c = extractChapterFn(absUrl, rule);
+      if (c) return c;
+    }
+    const hm =
+      rawHref.match(/(?:^|[\/\-_])(?:chapter|cap[ií]tulo|cap|chap|ch|epis[oó]dio|episode|ep)[\/=\-_]?(\d+(?:[.,]\d+)?)(?=$|[\/?&#_\-])/i) ||
+      rawHref.match(/[?&](?:chapter|cap|ch|ep|episode)=(\d+(?:[.,]\d+)?)(?=$|[&#])/i) ||
+      rawHref.match(/\/c(\d+(?:[.,]\d+)?)(?=$|[\/?&#])/i);
+    return hm ? hm[1] : '';
+  };
+
+  const parseTextChap = (txt) => {
+    const m = decodeHtmlEntities(stripTags(txt)).match(
+      /(?:^|\b)(?:chapter|cap[ií]tulo|cap\.?|ch\.?|ep\.?|episode|epis[oó]dio)\s*#?(\d+(?:[.,]\d+)?)\b/i
+    );
+    return m ? m[1] : '';
+  };
+
+  // 1. Anchor links
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const rawHref = m[1].trim();
+    if (!rawHref || /^(?:javascript|mailto|tel):/i.test(rawHref)) continue;
+    let absUrl = '';
+    try {
+      absUrl = new URL(rawHref, baseUrl).href;
+    } catch {
+      continue;
+    }
+    if (!isSameSeries(absUrl)) continue;
+    const chapStr = parseHrefChap(rawHref, absUrl) || parseTextChap(m[2]);
+    if (chapStr) consider(chapStr, absUrl);
+  }
+
+  // 2. <select> chapter dropdowns
+  for (const sm of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) {
+    const attrs = sm[1] || '';
+    const isChapSel = /(?:chapter|cap[ií]tulo|chap|epis[oó]dio|episode)/i.test(attrs);
+    const opts = Array.from(sm[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi));
+    const hits = opts.filter((o) => parseTextChap(o[2])).length;
+    if (!isChapSel && hits < 2) continue;
+    for (const o of opts) {
+      const valM = o[1].match(/\bvalue=["']([^"']*)["']/i);
+      const val = valM ? valM[1].trim() : '';
+      let absOpt = '';
+      if (val && (/^https?:\/\//i.test(val) || val.startsWith('/'))) {
+        try {
+          const resolved = new URL(val, baseUrl).href;
+          if (!isSameSeries(resolved)) continue;
+          absOpt = resolved;
+        } catch {
+          absOpt = '';
+        }
+      }
+      const txt = decodeHtmlEntities(stripTags(o[2]));
+      const chap =
+        (absOpt && parseHrefChap(val, absOpt)) ||
+        parseTextChap(txt) ||
+        (isChapSel && /^\d+(?:[.,]\d+)?$/.test(txt) ? txt : '') ||
+        (isChapSel && /^\d+(?:[.,]\d+)?$/.test(val) ? val : '');
+      if (chap) consider(chap, absOpt);
+    }
+  }
+
+  // 3. Embedded JSON state (__NEXT_DATA__ / application/json)
+  for (const jm of html.matchAll(/<script\b[^>]*?(?:id=["']__NEXT_DATA__["']|type=["']application\/json["'])[^>]*>([\s\S]*?)<\/script>/gi)) {
+    const raw = (jm[1] || '').trim();
+    if (!raw || raw.length > 600000) continue;
+    let parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    const stack = [parsed];
+    let visited = 0;
+    while (stack.length && visited < 2500) {
+      const node = stack.pop();
+      visited++;
+      if (!node || typeof node !== 'object') continue;
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length && i < 1500; i++) stack.push(node[i]);
+        continue;
+      }
+      const nodeSlug = String(node.slug || node.mangaSlug || node.seriesSlug || '').toLowerCase();
+      if (slug && slug.length >= 4 && nodeSlug && !nodeSlug.includes(slug) && !slug.includes(nodeSlug)) continue;
+      for (const k of ['latestChapter', 'latest_chapter', 'lastChapter', 'last_chapter', 'chapterNumber', 'chapter_number', 'chap', 'chapter']) {
+        const v = node[k];
+        if (typeof v === 'number' || (typeof v === 'string' && /^\d+(?:[.,]\d+)?$/.test(v.trim()))) {
+          consider(v);
+        }
+      }
+      for (const v of Object.values(node)) {
+        if (v && typeof v === 'object') stack.push(v);
+      }
+    }
+  }
+
+  return { maxNum, maxChapStr, maxUrl };
 };
 

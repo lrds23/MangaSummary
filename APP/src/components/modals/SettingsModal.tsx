@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, Share, View } from 'react-native';
+import { ScrollView, Share, Text, TouchableOpacity, View } from 'react-native';
 import { PROVIDER_LABELS, resolveEffectiveClientId, type CloudDestination } from '../../cloudSync';
 import { clearAppLogs, getAppLogsText, loadAppLogs } from '../../logger';
 import type { Reading } from '../../types';
@@ -8,10 +8,13 @@ import { renderSettingsAppearanceSection } from './SettingsAppearance';
 import { renderSettingsCloudSection } from './SettingsCloud';
 import { renderSettingsRulesImportSection } from './SettingsRulesImport';
 import { renderSettingsSecuritySection } from './SettingsSecurity';
+import { SettingsSiteRulesTab } from './SettingsSiteRulesTab';
 import type { SettingsModalProps } from './SettingsTypes';
 import { styles } from './styles';
 
 export type { SettingsModalProps } from './SettingsTypes';
+
+type SettingsTabKey = 'appearance' | 'cloud' | 'rules' | 'security' | 'general';
 
 export function SettingsModal({
   visible,
@@ -46,6 +49,8 @@ export function SettingsModal({
   onRemoveAutoDomain,
   siteRules = {},
   onRemoveSiteRule,
+  onSaveSiteRule,
+  onUnlockSiteRule,
   onImportMalXml,
   onImportAniList,
   autoBackups = [],
@@ -55,6 +60,7 @@ export function SettingsModal({
   onFindDuplicates,
   onMergeDuplicateGroup,
 }: SettingsModalProps) {
+  const [activeTab, setActiveTab] = useState<SettingsTabKey>('appearance');
   const [sbUrl, setSbUrl] = useState(supabaseConfig.url || '');
   const [sbKey, setSbKey] = useState(supabaseConfig.anonKey || '');
   const [savedMsg, setSavedMsg] = useState('');
@@ -216,39 +222,100 @@ export function SettingsModal({
     },
   ];
 
+  const rulesCount = Object.keys(siteRules).length;
+  const tabs: Array<{ key: SettingsTabKey; label: string }> = [
+    { key: 'appearance', label: 'Aparência' },
+    { key: 'cloud', label: 'Cloud' },
+    { key: 'rules', label: rulesCount > 0 ? `Regras de URL (${rulesCount})` : 'Regras de URL' },
+    { key: 'security', label: 'Segurança' },
+    { key: 'general', label: 'Geral' },
+  ];
+
   return (
     <ModalShell visible={visible} onClose={onClose} title="Configurações" colors={colors}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{
+          flexGrow: 0,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.border,
+          backgroundColor: colors.surface,
+        }}
+        contentContainerStyle={{
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          gap: 8,
+          flexDirection: 'row',
+          alignItems: 'center',
+        }}
+      >
+        {tabs.map((tab) => {
+          const active = activeTab === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              onPress={() => setActiveTab(tab.key)}
+              accessibilityLabel={`Aba ${tab.label}`}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: active ? colors.accent : colors.surfaceAlt,
+                  borderColor: active ? colors.accent : colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: active ? colors.accentText : colors.text }]}>
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
       <ScrollView
         style={styles.body}
         contentContainerStyle={styles.bodyContent}
         keyboardShouldPersistTaps="handled"
       >
-      {renderSettingsAppearanceSection({
-        colors, layoutPreset, onSelectLayoutPreset, themeMode, onToggleThemeMode, paletteKey, onSelectPalette,
-      })}
-      {renderSettingsCloudSection({
-        colors, inputStyle, activeDestination, onSelectCloudDestination, cloudConfig,
-        session, onSignInGoogle, onSignOut, showAdvancedCloud, setShowAdvancedCloud,
-        sbUrl, setSbUrl, sbKey, setSbKey, savedMsg, handleSaveSupabase,
-        oauthClientId, setOauthClientId, oauthClientSecret, setOauthClientSecret,
-        davUrl, setDavUrl, davUser, setDavUser, davPass, setDavPass,
-        pinInput, setPinInput, handleToggleEncrypt, handleSavePinPress,
-        cloudErr, cloudMsg, activeCloudAccountLabel, handleConnectActiveProvider,
-        cloudConnecting, cloudConnected, onDisconnectCloud, onSyncNow, syncing, onPushOnly, onPullOnly,
-      })}
-      {renderSettingsSecuritySection({
-        colors, inputStyle, autoDomains, newDomainInput, setNewDomainInput, onAddAutoDomain, onRemoveAutoDomain,
-        siteRules, onRemoveSiteRule,
-        showMalPaste, setShowMalPaste, malXmlText, setMalXmlText, importingMal, setImportingMal,
-        onImportMalXml, aniListUser, setAniListUser, importingAniList, setImportingAniList,
-        onImportAniList, importFeedback, setImportFeedback, importError, setImportError,
-      })}
-      {renderSettingsRulesImportSection({
-        colors, autoBackups, onRefreshBackups, setSavedMsg, onCreateBackup, onRestoreBackup,
-        duplicateGroups, setDuplicateGroups, dupChecked, setDupChecked,
-        mergingDupIdx, setMergingDupIdx, onFindDuplicates, onMergeDuplicateGroup,
-        cloudConfig, logsText, refreshLogs, clearAppLogs, setLogsText, Share, getAppLogsText,
-      })}
+      {activeTab === 'appearance' &&
+        renderSettingsAppearanceSection({
+          colors, layoutPreset, onSelectLayoutPreset, themeMode, onToggleThemeMode, paletteKey, onSelectPalette,
+        })}
+      {activeTab === 'cloud' &&
+        renderSettingsCloudSection({
+          colors, inputStyle, activeDestination, onSelectCloudDestination, cloudConfig,
+          session, onSignInGoogle, onSignOut, showAdvancedCloud, setShowAdvancedCloud,
+          sbUrl, setSbUrl, sbKey, setSbKey, savedMsg, handleSaveSupabase,
+          oauthClientId, setOauthClientId, oauthClientSecret, setOauthClientSecret,
+          davUrl, setDavUrl, davUser, setDavUser, davPass, setDavPass,
+          pinInput, setPinInput, handleToggleEncrypt, handleSavePinPress,
+          cloudErr, cloudMsg, activeCloudAccountLabel, handleConnectActiveProvider,
+          cloudConnecting, cloudConnected, onDisconnectCloud, onSyncNow, syncing, onPushOnly, onPullOnly,
+        })}
+      {activeTab === 'rules' && (
+        <SettingsSiteRulesTab
+          colors={colors}
+          inputStyle={inputStyle}
+          siteRules={siteRules}
+          onSaveSiteRule={onSaveSiteRule}
+          onUnlockSiteRule={onUnlockSiteRule}
+          onRemoveSiteRule={onRemoveSiteRule}
+        />
+      )}
+      {activeTab === 'security' &&
+        renderSettingsSecuritySection({
+          colors, inputStyle, autoDomains, newDomainInput, setNewDomainInput, onAddAutoDomain, onRemoveAutoDomain,
+          showMalPaste, setShowMalPaste, malXmlText, setMalXmlText, importingMal, setImportingMal,
+          onImportMalXml, aniListUser, setAniListUser, importingAniList, setImportingAniList,
+          onImportAniList, importFeedback, setImportFeedback, importError, setImportError,
+        })}
+      {activeTab === 'general' &&
+        renderSettingsRulesImportSection({
+          colors, autoBackups, onRefreshBackups, setSavedMsg, onCreateBackup, onRestoreBackup,
+          duplicateGroups, setDuplicateGroups, dupChecked, setDupChecked,
+          mergingDupIdx, setMergingDupIdx, onFindDuplicates, onMergeDuplicateGroup,
+          cloudConfig, logsText, refreshLogs, clearAppLogs, setLogsText, Share, getAppLogsText,
+        })}
       </ScrollView>
     </ModalShell>
   );

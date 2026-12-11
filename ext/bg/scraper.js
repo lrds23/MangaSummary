@@ -332,56 +332,16 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
     }
   }
 
-  // 6. Latest chapter from series-page chapter links (only links belonging to this series)
+  // 6. Latest chapter from series-page chapter links, dropdowns, and embedded JSON
   const baseHost = getHostname(baseUrl);
   const seriesMatchSlug = getSeriesMatchSlug(baseUrl);
-  const linkMatches = html.matchAll(/<a\b[^>]*href=["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi);
-  let maxChapNum = parseFloat(String(result.latestChapter || '').replace(',', '.')) || 0;
-  let maxChapStr = result.latestChapter || '';
-  let maxChapUrl = '';
-  for (const m of linkMatches) {
-    const rawHref = m[1].trim();
-    if (!rawHref || /^(?:javascript|mailto|tel):/i.test(rawHref)) continue;
-    let absUrl = '';
-    try {
-      absUrl = new URL(rawHref, baseUrl).href;
-    } catch {
-      continue;
-    }
-    if (!/^https?:\/\//i.test(absUrl) || absUrl === baseUrl) continue;
-    const linkHost = getHostname(absUrl);
-    if (baseHost && linkHost && linkHost !== baseHost) continue;
-    if (seriesMatchSlug && seriesMatchSlug.length >= 4) {
-      try {
-        if (!new URL(absUrl).pathname.toLowerCase().includes(seriesMatchSlug)) continue;
-      } catch {
-        continue;
-      }
-    }
-
-    let chapStr = '';
-    const hrefMatch =
-      rawHref.match(/\/chapter[-_/]?(\d+(?:\.\d+)?)/i) ||
-      rawHref.match(/cap[íi]tulo[-_/\s]*(\d+(?:\.\d+)?)/i) ||
-      rawHref.match(/ch(?:ap)?\.?[-_/\s]*(\d+(?:\.\d+)?)/i);
-    if (hrefMatch) {
-      chapStr = hrefMatch[1];
-    } else {
-      const linkText = decodeHtmlEntities(stripTags(m[2]));
-      const textMatch = linkText.match(
-        /(?:^|\b)(?:chapter|cap[íi]tulo|cap\.?|ch\.?)\s*#?(\d+(?:[.,]\d+)?)\b/i
-      );
-      if (textMatch) chapStr = textMatch[1];
-    }
-    if (!chapStr) continue;
-    const norm = String(chapStr).replace(',', '.');
-    const num = parseFloat(norm);
-    if (Number.isFinite(num) && num > 0 && num < 50000 && num > maxChapNum) {
-      maxChapNum = num;
-      maxChapStr = norm;
-      maxChapUrl = absUrl;
-    }
-  }
+  const initMax = parseFloat(String(result.latestChapter || '').replace(',', '.')) || 0;
+  const { maxChapStr, maxUrl: maxChapUrl } = extractMaxChapterFromHtml(html, baseUrl, {
+    host: baseHost,
+    seriesMatchSlug,
+    initialMaxNum: initMax,
+    initialMaxStr: result.latestChapter || ''
+  });
   if (maxChapStr) {
     result.latestChapter = maxChapStr;
     if (maxChapUrl) result.latestChapterUrl = maxChapUrl;
