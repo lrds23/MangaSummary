@@ -10,7 +10,7 @@ export function renderListCard(ctx: ReadingCardViewCtx) {
   const {
     item, colors, selectMode, isSelected, onToggleSelect,
     onOpenUrl, onEdit, onDelete, onPlusOne, onToggleFavorite, onOpenHistory, onFilterBy,
-    cardBaseStyle, handlePrimaryPress, renderCheckbox, renderCoverImage,
+    cardBaseStyle, handlePrimaryPress, renderCheckbox, renderCoverImage, renderCoverRecoverButton,
     titleUrl, fallbackChapterUrl, nextChapterToRead, nextAvailableUrl, hasNewChapter,
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
@@ -31,22 +31,32 @@ export function renderListCard(ctx: ReadingCardViewCtx) {
       <View style={styles.mainRow}>
         {selectMode ? renderCheckbox() : null}
 
-        <Pressable
-          onPress={handlePrimaryPress}
-          onLongPress={() => setCoverHovered((prev: boolean) => !prev)}
-          accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
-          style={({ pressed }) => [
+        <View
+          style={[
             styles.coverBox,
-            {
-              backgroundColor: colors.surfaceAlt,
-              borderColor: colors.border,
-              opacity: pressed ? 0.8 : 1,
-            },
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
           ]}
         >
-          {renderCoverImage(styles.coverImage, 'default')}
-          <CoverProgressOverlay item={item} colors={colors} size={46} visible={coverHovered} />
-        </Pressable>
+          <Pressable
+            onPress={handlePrimaryPress}
+            onLongPress={() => setCoverHovered((prev: boolean) => !prev)}
+            accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
+            style={({ pressed }) => [
+              styles.coverPressLayer,
+              { opacity: pressed ? 0.8 : 1 },
+            ]}
+          >
+            {renderCoverImage(styles.coverImage, 'default')}
+          </Pressable>
+          <CoverProgressOverlay
+            item={item}
+            colors={colors}
+            size={46}
+            visible={coverHovered}
+            onPress={handlePrimaryPress}
+          />
+          {renderCoverRecoverButton('default')}
+        </View>
 
         <View style={styles.infoCol}>
           <TouchableOpacity

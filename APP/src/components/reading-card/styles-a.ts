@@ -44,6 +44,16 @@ export const readingCardStylesA = {
     width: 64,
     height: 92,
   },
+  coverPressLayer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
   coverLoadingOverlay: {
     position: 'absolute',
     top: 0,

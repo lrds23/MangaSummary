@@ -117,6 +117,8 @@ export function useAppState() {
   const [refreshCoversProgress, setRefreshCoversProgress] = useState<{ current: number; total: number } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
+  const [notifAnchor, setNotifAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const notifBtnRef = useRef<any>(null);
   const [scheduleVisible, setScheduleVisible] = useState(false);
   const [statsVisible, setStatsVisible] = useState(false);
   const [historyVisible, setHistoryVisible] = useState(false);
@@ -255,6 +257,9 @@ export function useAppState() {
     setMobileMenuOpen,
     notificationsVisible,
     setNotificationsVisible,
+    notifAnchor,
+    setNotifAnchor,
+    notifBtnRef,
     scheduleVisible,
     setScheduleVisible,
     statsVisible,

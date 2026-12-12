@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, Platform, ScrollView, Text, TouchableOpacity,
 import { PROVIDER_LABELS, type CloudDestination } from '../cloudSync';
 import type { ActiveTab } from './constants';
 import { AppIcon, type AppIconName } from '../components/AppIcon';
+import { measureAnchorRect } from '../components/modals/notifPopoverPosition';
 import { styles } from './styles';
 
 export function buildAppChrome(ctx: any) {
@@ -11,6 +12,7 @@ export function buildAppChrome(ctx: any) {
     syncing, lastSyncedAt, lastCloudSyncError, isWide, isDesktopSidebar, layoutPreset, session,
     cloudConnected, cloudConfig, runSync, setFormModalVisible, setEditingReading,
     setNotificationsVisible, setScheduleVisible, setStatsVisible, setHistoryVisible,
+    notifBtnRef, setNotifAnchor,
     setSettingsVisible, setCloudLoginVisible, handleCheckUpdates, checkingUpdates, checkUpdatesProgress,
     handleRefreshAllCovers, refreshingCovers, refreshCoversProgress, mobileMenuOpen, setMobileMenuOpen,
     unreadNotifsCount, handleToggleThemeMode, themeMode, isSupabaseDestination, searchEngines,
@@ -82,19 +84,15 @@ export function buildAppChrome(ctx: any) {
   const renderHeaderActionIcons = () => (
     <View style={styles.headerActions}>
       <TouchableOpacity
-        onPress={() => setNotificationsVisible(true)}
+        ref={notifBtnRef}
+        onPress={() => measureAnchorRect(notifBtnRef?.current, (rect) => { setNotifAnchor?.(rect); setNotificationsVisible(true); })}
         accessibilityLabel="Notificações"
-        style={[
-          styles.iconBtn,
-          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-        ]}
+        style={[styles.iconBtn, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
       >
         <AppIcon name="bell" size={16} color={colors.text} />
         {unreadNotifsCount > 0 && (
           <View style={[styles.badge, { backgroundColor: colors.danger }]}>
-            <Text style={styles.badgeText}>
-              {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
-            </Text>
+            <Text style={styles.badgeText}>{unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}</Text>
           </View>
         )}
       </TouchableOpacity>
@@ -102,10 +100,7 @@ export function buildAppChrome(ctx: any) {
       <TouchableOpacity
         onPress={handleToggleThemeMode}
         accessibilityLabel="Alternar tema claro/escuro"
-        style={[
-          styles.iconBtn,
-          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-        ]}
+        style={[styles.iconBtn, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
       >
         <AppIcon name={themeMode === 'dark' ? 'sun' : 'moon'} size={16} color={colors.text} />
       </TouchableOpacity>
@@ -113,10 +108,7 @@ export function buildAppChrome(ctx: any) {
       <TouchableOpacity
         onPress={() => setSettingsVisible(true)}
         accessibilityLabel="Configurações"
-        style={[
-          styles.iconBtn,
-          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-        ]}
+        style={[styles.iconBtn, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
       >
         <AppIcon name="settings" size={16} color={colors.text} />
       </TouchableOpacity>

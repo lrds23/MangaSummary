@@ -3606,11 +3606,67 @@ textarea {
   line-height: 1.2;
 }
 
+/* Notifications Speech-Bubble Popover */
+.notif-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  z-index: 250;
+}
+
+.notif-bubble-popover {
+  --notif-bubble-bg: var(--surface);
+  --notif-bubble-border: color-mix(in srgb, var(--text) 28%, var(--border));
+  --notif-bubble-shadow: 4px 4px 0 rgba(0, 0, 0, 0.55);
+  position: fixed;
+  width: min(332px, calc(100vw - 24px));
+  max-height: min(400px, calc(100vh - 16px));
+  background: var(--notif-bubble-bg);
+  border: 2px solid var(--notif-bubble-border);
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: var(--notif-bubble-shadow);
+  overflow: visible;
+}
+
+[data-mode="light"] .notif-bubble-popover {
+  --notif-bubble-shadow: 4px 4px 0 rgba(30, 36, 48, 0.24);
+}
+
+.notif-bubble-popover::before,
+.notif-bubble-popover::after {
+  content: "";
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  border-style: solid;
+  border-color: transparent;
+}
+
+.notif-bubble-popover::before {
+  left: 100%;
+  top: calc(var(--notif-tail-top, 24px) - 8px);
+  border-width: 8px 0 8px 10px;
+  border-left-color: var(--notif-bubble-border);
+}
+
+.notif-bubble-popover::after {
+  left: calc(100% - 2px);
+  top: calc(var(--notif-tail-top, 24px) - 7px);
+  border-width: 7px 0 7px 9.5px;
+  border-left-color: var(--notif-bubble-bg);
+}
+
 .notif-modal-header {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
+  gap: 7px;
+  flex-shrink: 0;
 }
 
 .notif-modal-top {
@@ -3738,8 +3794,10 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 340px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  padding-right: 2px;
 }
 
 .notif-card {

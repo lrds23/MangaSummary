@@ -11,7 +11,7 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
   const {
     item, colors, layoutPreset, selectMode, isSelected, onToggleSelect,
     onOpenUrl, onEdit, onDelete, onToggleFavorite, onOpenHistory, onFilterBy,
-    colMaxWidthStyle, cardBaseStyle, handlePrimaryPress, renderCheckbox, renderCoverImage,
+    colMaxWidthStyle, cardBaseStyle, handlePrimaryPress, renderCheckbox, renderCoverImage, renderCoverRecoverButton,
     titleUrl, fallbackChapterUrl, nextChapterToRead, nextAvailableUrl, hasNewChapter,
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
@@ -27,17 +27,26 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
       : undefined;
   return (
       <View testID="reading-card-root" {...webHoverProps} style={[styles.showcaseCard, colMaxWidthStyle, ...cardBaseStyle]}>
-        <Pressable
-          onPress={handlePrimaryPress}
-          onLongPress={() => setCoverHovered((prev: boolean) => !prev)}
-          accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
-          style={({ pressed }) => [
-            styles.showcaseCoverBox,
-            { backgroundColor: colors.surfaceAlt, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          {renderCoverImage(styles.showcaseCoverImage, 'showcase')}
-          <CoverProgressOverlay item={item} colors={colors} size={46} visible={coverHovered} />
+        <View style={[styles.showcaseCoverBox, { backgroundColor: colors.surfaceAlt }]}>
+          <Pressable
+            onPress={handlePrimaryPress}
+            onLongPress={() => setCoverHovered((prev: boolean) => !prev)}
+            accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
+            style={({ pressed }) => [
+              styles.coverPressLayer,
+              { opacity: pressed ? 0.85 : 1 },
+            ]}
+          >
+            {renderCoverImage(styles.showcaseCoverImage, 'showcase')}
+          </Pressable>
+          <CoverProgressOverlay
+            item={item}
+            colors={colors}
+            size={46}
+            visible={coverHovered}
+            onPress={handlePrimaryPress}
+          />
+          {renderCoverRecoverButton('showcase')}
 
           {item.status ? (() => {
             const pillScheme = getStatusPillColors(statusColor, colors.surface);
@@ -57,7 +66,7 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
             );
           })() : null}
 
-          <View style={styles.showcaseTopRight}>
+          <View pointerEvents="box-none" style={styles.showcaseTopRight}>
             <TouchableOpacity
               onPress={() => onToggleFavorite(item)}
               accessibilityLabel={item.isFavorite ? 'Remover dos favoritos' : 'Favoritar obra'}
@@ -76,7 +85,7 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
           </View>
 
           {item.url || titleUrl ? (
-            <View style={styles.showcaseBottomLeft}>
+            <View pointerEvents="box-none" style={styles.showcaseBottomLeft}>
               {item.url ? (
                 <TouchableOpacity
                   onPress={() => onOpenUrl(item.url)}
@@ -125,7 +134,7 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
               </Text>
             </TouchableOpacity>
           ) : null}
-        </Pressable>
+        </View>
 
         <View style={styles.showcaseBody}>
           <TouchableOpacity
@@ -227,7 +236,7 @@ export function renderCompactCard(ctx: ReadingCardViewCtx) {
   const {
     item, colors, selectMode, isSelected, onToggleSelect,
     onOpenUrl, onEdit, onDelete, onToggleFavorite, onOpenHistory, onFilterBy,
-    cardBaseStyle, handlePrimaryPress, renderCheckbox, renderCoverImage,
+    cardBaseStyle, handlePrimaryPress, renderCheckbox, renderCoverImage, renderCoverRecoverButton,
     titleUrl, fallbackChapterUrl, nextChapterToRead, nextAvailableUrl, hasNewChapter,
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
@@ -246,22 +255,32 @@ export function renderCompactCard(ctx: ReadingCardViewCtx) {
         <View style={styles.compactRow}>
           {selectMode ? renderCheckbox() : null}
 
-          <Pressable
-            onPress={handlePrimaryPress}
-            onLongPress={() => setCoverHovered((prev: boolean) => !prev)}
-            accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
-            style={({ pressed }) => [
+          <View
+            style={[
               styles.compactCoverBox,
-              {
-                backgroundColor: colors.surfaceAlt,
-                borderColor: colors.border,
-                opacity: pressed ? 0.8 : 1,
-              },
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
             ]}
           >
-            {renderCoverImage(styles.compactCoverImage, 'compact')}
-            <CoverProgressOverlay item={item} colors={colors} size={30} visible={coverHovered} />
-          </Pressable>
+            <Pressable
+              onPress={handlePrimaryPress}
+              onLongPress={() => setCoverHovered((prev: boolean) => !prev)}
+              accessibilityLabel={selectMode ? 'Selecionar obra' : titleUrl ? 'Abrir capítulo atual' : 'Sem link'}
+              style={({ pressed }) => [
+                styles.coverPressLayer,
+                { opacity: pressed ? 0.8 : 1 },
+              ]}
+            >
+              {renderCoverImage(styles.compactCoverImage, 'compact')}
+            </Pressable>
+            <CoverProgressOverlay
+              item={item}
+              colors={colors}
+              size={30}
+              visible={coverHovered}
+              onPress={handlePrimaryPress}
+            />
+            {renderCoverRecoverButton('compact')}
+          </View>
 
           <View style={styles.compactInfoCol}>
             <TouchableOpacity

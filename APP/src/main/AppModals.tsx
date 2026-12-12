@@ -16,6 +16,7 @@ export function renderAppModals(ctx: any) {
     editingReading, readings, colors,
     recoveringReading, setRecoveringReading, handleRetryCoverReload, handleSaveNewCoverUrl,
     notificationsVisible, setNotificationsVisible, notifications, handleToggleNotifRead,
+    notifAnchor, notifBtnRef,
     handleMarkSelectedNotifsRead, handleDeleteNotif, handleDeleteSelectedNotifs, openUrl,
     scheduleVisible, setScheduleVisible,
     statsVisible, setStatsVisible, isWide,
@@ -69,6 +70,8 @@ export function renderAppModals(ctx: any) {
         onDelete={handleDeleteNotif}
         onOpenUrl={openUrl}
         colors={colors}
+        anchorRect={notifAnchor}
+        anchorRef={notifBtnRef}
       />
 
       <ScheduleModal

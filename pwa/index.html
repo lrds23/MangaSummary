@@ -29,7 +29,7 @@
         </button>
         <button id="lockNowBtn" class="icon-btn hidden" type="button" title="Trancar com PIN"><svg class="heroicon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12 1.5a5.25 5.25 0 0 0-5.25 5.25v3a3 3 0 0 0-3 3v6.75a3 3 0 0 0 3 3h10.5a3 3 0 0 0 3-3v-6.75a3 3 0 0 0-3-3v-3c0-2.9-2.35-5.25-5.25-5.25Zm3.75 8.25v-3a3.75 3.75 0 1 0-7.5 0v3h7.5Z" clip-rule="evenodd"/></svg></button>
         <button id="addNewBtn" class="btn btn-primary btn-sm" type="button"><svg class="heroicon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12 3.75a.75.75 0 0 1 .75.75v6.75h6.75a.75.75 0 0 1 0 1.5h-6.75v6.75a.75.75 0 0 1-1.5 0v-6.75H4.5a.75.75 0 0 1 0-1.5h6.75V4.5a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd"/></svg>Nova</button>
-        <button id="notificationsBtn" class="icon-btn notif-btn" type="button" title="Notificações"><svg class="heroicon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.25 9a6.75 6.75 0 0 1 13.5 0v.75c0 2.123.8 4.057 2.118 5.52a.75.75 0 0 1-.297 1.206c-1.544.57-3.16.99-4.831 1.243a3.75 3.75 0 1 1-7.48 0 24.585 24.585 0 0 1-4.831-1.244.75.75 0 0 1-.298-1.205A8.217 8.217 0 0 0 5.25 9.75V9Zm4.502 8.9a2.25 2.25 0 1 0 4.496 0 25.057 25.057 0 0 1-4.496 0Z" clip-rule="evenodd"/></svg><span id="notificationsBadge" class="notif-badge hidden">0</span></button>
+        <button id="notificationsBtn" class="icon-btn notif-btn" type="button" title="Notificações" aria-haspopup="dialog" aria-expanded="false"><svg class="heroicon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.25 9a6.75 6.75 0 0 1 13.5 0v.75c0 2.123.8 4.057 2.118 5.52a.75.75 0 0 1-.297 1.206c-1.544.57-3.16.99-4.831 1.243a3.75 3.75 0 1 1-7.48 0 24.585 24.585 0 0 1-4.831-1.244.75.75 0 0 1-.298-1.205A8.217 8.217 0 0 0 5.25 9.75V9Zm4.502 8.9a2.25 2.25 0 1 0 4.496 0 25.057 25.057 0 0 1-4.496 0Z" clip-rule="evenodd"/></svg><span id="notificationsBadge" class="notif-badge hidden">0</span></button>
         <div class="header-menu-wrap">
           <button id="headerMenuBtn" class="icon-btn" type="button" aria-expanded="false" aria-haspopup="true" title="Menu"><svg class="heroicon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M3 6.75A.75.75 0 0 1 3.75 6h16.5a.75.75 0 0 1 0 1.5H3.75A.75.75 0 0 1 3 6.75ZM3 12a.75.75 0 0 1 .75-.75h16.5a.75.75 0 0 1 0 1.5H3.75A.75.75 0 0 1 3 12Zm0 5.25a.75.75 0 0 1 .75-.75h16.5a.75.75 0 0 1 0 1.5H3.75a.75.75 0 0 1-.75-.75Z" clip-rule="evenodd"/></svg></button>
           <div id="headerMenuDropdown" class="header-menu-dropdown hidden" role="menu">
@@ -773,9 +773,9 @@
     </div>
   </div>
 
-  <!-- Modal Notificações -->
-  <div id="notificationsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="notificationsModalTitle">
-    <div class="modal">
+  <!-- Popover Notificações (Balão de Mangá) -->
+  <div id="notificationsModal" class="notif-popover hidden" role="dialog" aria-modal="false" aria-labelledby="notificationsModalTitle">
+    <div class="notif-popover-bubble">
       <div class="modal-header notif-modal-header">
         <div class="notif-modal-header-top">
           <h2 id="notificationsModalTitle"><svg class="heroicon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.25 9a6.75 6.75 0 0 1 13.5 0v.75c0 2.123.8 4.057 2.118 5.52a.75.75 0 0 1-.297 1.206c-1.544.57-3.16.99-4.831 1.243a3.75 3.75 0 1 1-7.48 0 24.585 24.585 0 0 1-4.831-1.244.75.75 0 0 1-.298-1.205A8.217 8.217 0 0 0 5.25 9.75V9Zm4.502 8.9a2.25 2.25 0 1 0 4.496 0 25.057 25.057 0 0 1-4.496 0Z" clip-rule="evenodd"/></svg> Notificações</h2>
@@ -941,6 +941,7 @@
   <script src="app/cloud-login.js"></script>
   <script src="app/stats.js"></script>
   <script src="app/modals-history-schedule.js"></script>
+  <script src="app/notifications-popover.js"></script>
   <script src="app/notifications.js"></script>
   <script src="app/list-filters.js"></script>
   <script src="app/list-card-cover.js"></script>

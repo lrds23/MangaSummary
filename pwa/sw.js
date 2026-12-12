@@ -50,6 +50,7 @@ const ASSETS = [
   './app/cloud-login.js',
   './app/stats.js',
   './app/modals-history-schedule.js',
+  './app/notifications-popover.js',
   './app/notifications.js',
   './app/list-filters.js',
   './app/list-card-cover.js',

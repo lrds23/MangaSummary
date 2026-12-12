@@ -174,6 +174,7 @@
     activeNotifKinds.clear();
     updateNotifActionTooltips();
     if (notificationsModal) notificationsModal.classList.add('hidden');
+    if (notificationsBtn) notificationsBtn.setAttribute('aria-expanded', 'false');
   };
 
   const renderNotificationsModal = () => {
@@ -228,10 +229,7 @@
       const meta = document.createElement('div');
       meta.className = 'notif-card-meta';
       const ts = Number(notif.createdAt || notif.updatedAt || Date.now());
-      meta.textContent = new Date(ts).toLocaleString('pt-BR', {
-        dateStyle: 'short',
-        timeStyle: 'short'
-      });
+      meta.textContent = new Date(ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
       topLeft.appendChild(meta);
 
       const actions = document.createElement('div');
@@ -310,21 +308,25 @@
     }
     notificationsList.appendChild(frag);
     updateNotifActionTooltips();
+    positionNotificationsPopover();
   };
 
   const openNotificationsModal = () => {
     if (!notificationsModal) return;
     renderNotificationsModal();
     notificationsModal.classList.remove('hidden');
+    if (notificationsBtn) notificationsBtn.setAttribute('aria-expanded', 'true');
+    positionNotificationsPopover();
   };
 
-  if (notificationsBtn) notificationsBtn.addEventListener('click', openNotificationsModal);
-  if (closeNotificationsBtn) closeNotificationsBtn.addEventListener('click', closeNotificationsModal);
-  if (notificationsModal) {
-    notificationsModal.addEventListener('click', (e) => {
-      if (e.target === notificationsModal) closeNotificationsModal();
+  if (notificationsBtn) {
+    notificationsBtn.addEventListener('click', () => {
+      if (notificationsModal && !notificationsModal.classList.contains('hidden')) closeNotificationsModal();
+      else openNotificationsModal();
     });
   }
+  if (closeNotificationsBtn) closeNotificationsBtn.addEventListener('click', closeNotificationsModal);
+  bindNotificationsPopoverDismiss(closeNotificationsModal);
   if (selectNotifsBtn) {
     selectNotifsBtn.addEventListener('click', () => {
       notifSelectMode = !notifSelectMode;
@@ -377,11 +379,7 @@
       renderNotificationsModal();
       if (typeof window.SupabaseSync?.deleteNotification === 'function') {
         for (const id of targetIds) {
-          syncCloudAction(
-            () => window.SupabaseSync.deleteNotification(id),
-            'pwa:notifDelete',
-            'notifications'
-          );
+          syncCloudAction(() => window.SupabaseSync.deleteNotification(id), 'pwa:notifDelete', 'notifications');
         }
       }
     });

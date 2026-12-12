@@ -239,50 +239,52 @@ function ReadingCardComponent({
         ) : null}
       </>
     ) : (
-      <>
-        <AppIcon
-          name="book"
-          size={variant === 'compact' ? 18 : 28}
-          color={colors.textMuted}
-        />
-        {normalizedCover ? (
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => onRecoverCover?.(item)}
-            accessibilityLabel="Recuperar capa"
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            style={[
-              styles.coverRecoverBtn,
-              variant === 'showcase'
-                ? styles.coverRecoverBtnShowcase
-                : variant === 'compact'
-                  ? styles.coverRecoverBtnCompact
-                  : styles.coverRecoverBtnDefault,
-              { backgroundColor: colors.accent },
-            ]}
-          >
-            <AppIcon
-              name="refresh"
-              size={variant === 'showcase' ? 16 : variant === 'compact' ? 14 : 11}
-              color={colors.accentText}
-            />
-            {variant !== 'compact' ? (
-              <Text
-                style={[
-                  variant === 'showcase'
-                    ? styles.coverRecoverText
-                    : styles.coverRecoverTextSmall,
-                  { color: colors.accentText },
-                ]}
-                numberOfLines={1}
-              >
-                Recuperar
-              </Text>
-            ) : null}
-          </TouchableOpacity>
-        ) : null}
-      </>
+      <AppIcon
+        name="book"
+        size={variant === 'compact' ? 18 : 28}
+        color={colors.textMuted}
+      />
     );
+
+  const renderCoverRecoverButton = (
+    variant: 'showcase' | 'compact' | 'default' = 'default'
+  ) =>
+    !(coverSource && coverResolution) && normalizedCover ? (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => onRecoverCover?.(item)}
+        accessibilityLabel="Recuperar capa"
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        style={[
+          styles.coverRecoverBtn,
+          variant === 'showcase'
+            ? styles.coverRecoverBtnShowcase
+            : variant === 'compact'
+              ? styles.coverRecoverBtnCompact
+              : styles.coverRecoverBtnDefault,
+          { backgroundColor: colors.accent },
+        ]}
+      >
+        <AppIcon
+          name="refresh"
+          size={variant === 'showcase' ? 16 : variant === 'compact' ? 14 : 11}
+          color={colors.accentText}
+        />
+        {variant !== 'compact' ? (
+          <Text
+            style={[
+              variant === 'showcase'
+                ? styles.coverRecoverText
+                : styles.coverRecoverTextSmall,
+              { color: colors.accentText },
+            ]}
+            numberOfLines={1}
+          >
+            Recuperar
+          </Text>
+        ) : null}
+      </TouchableOpacity>
+    ) : null;
 
   const {
     renderSitePill,
@@ -315,7 +317,7 @@ function ReadingCardComponent({
     remainingGenres, remainingGenresText, scheduleLabel, releaseToday, siteLabel,
     stalled, stalledDays, relatedReadings, itemRelations, findRelatedReadingMatch,
     hasNewChapter, nextChapterToRead, nextAvailableUrl, authorName, statusColor: effectiveStatusColor,
-    statusBorderColor, siteStatusColor, handlePrimaryPress, renderCheckbox, renderCoverImage,
+    statusBorderColor, siteStatusColor, handlePrimaryPress, renderCheckbox, renderCoverImage, renderCoverRecoverButton,
     renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
     renderRelationPills, cardBaseStyle, colMaxWidthStyle, coverHovered, setCoverHovered,
   };

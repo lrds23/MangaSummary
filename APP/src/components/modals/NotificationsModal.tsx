@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import type { AppNotification, ThemeColors } from '../../types';
 import { AppIcon } from '../AppIcon';
-import { formatDateTime, ModalShell, openExternalUrl } from './ModalShell';
+import { formatDateTime, openExternalUrl } from './ModalShell';
+import { MangaBubblePopover } from './MangaBubblePopover';
+import type { NotifAnchorRect } from './notifPopoverPosition';
 import {
   filterNotificationsByKeys,
   getNotifMeta,
@@ -23,6 +25,8 @@ export interface NotificationsModalProps {
   onDelete: (id: string) => void;
   onOpenUrl?: (url: string) => void;
   colors: ThemeColors;
+  anchorRect?: NotifAnchorRect | null;
+  anchorRef?: React.RefObject<any>;
 }
 
 export function NotificationsModal({
@@ -35,6 +39,8 @@ export function NotificationsModal({
   onDelete,
   onOpenUrl,
   colors,
+  anchorRect = null,
+  anchorRef,
 }: NotificationsModalProps) {
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const [selectMode, setSelectMode] = useState(false);
@@ -138,11 +144,13 @@ export function NotificationsModal({
   const { markReadHint, deleteHint } = bulkScope;
 
   return (
-    <ModalShell
+    <MangaBubblePopover
       visible={visible}
       onClose={onClose}
       title={`Notificações${unreadCount > 0 ? ` (${unreadCount})` : ''}`}
       colors={colors}
+      anchorRect={anchorRect}
+      anchorRef={anchorRef}
     >
       {notifications.length > 0 ? (
         <View
@@ -232,7 +240,7 @@ export function NotificationsModal({
         />
       ) : null}
 
-      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+      <ScrollView style={[styles.body, { flexShrink: 1 }]} contentContainerStyle={styles.bodyContent}>
         {notifications.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={[styles.emptyText, { color: colors.textMuted }]}>
@@ -259,100 +267,57 @@ export function NotificationsModal({
                 borderLeftColor: isSelected ? colors.accent : notifMeta.color,
               },
             ];
-            const cardInner = (
-              <>
-                <View style={styles.notifTopRow}>
-                  <View style={styles.notifTopLeft}>
-                    {selectMode ? (
-                      <TouchableOpacity
-                        onPress={() => toggleSelectId(notif.id)}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: isSelected }}
-                        accessibilityLabel={
-                          isSelected ? 'Desmarcar notificação' : 'Selecionar notificação'
-                        }
-                        style={[
-                          styles.notifCheckbox,
-                          {
-                            borderColor: isSelected ? colors.accent : colors.border,
-                            backgroundColor: isSelected ? colors.accent : colors.surface,
-                          },
-                        ]}
-                      >
-                        {isSelected ? (
-                          <AppIcon name="check" size={12} color={colors.accentText} />
-                        ) : null}
-                      </TouchableOpacity>
-                    ) : null}
-                    <View
-                      style={[
-                        styles.notifMetaBadge,
-                        {
-                          backgroundColor: notifMeta.color + '24',
-                          borderColor: notifMeta.color + '55',
-                        },
-                      ]}
-                    >
-                      <AppIcon name={notifMeta.icon} size={11} color={notifMeta.color} />
-                      <Text style={{ fontSize: 10, fontWeight: '700', color: notifMeta.color }}>
-                        {notifMeta.label}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.notifActions}>
-                    <TouchableOpacity
-                      onPress={() => onToggleRead(notif.id)}
-                      style={[
-                        styles.smallActionBtn,
-                        { backgroundColor: colors.surface, borderColor: colors.border },
-                      ]}
-                      accessibilityLabel={
-                        notif.isRead ? 'Marcar como não lida' : 'Marcar como lida'
-                      }
-                    >
-                      {notif.isRead ? (
-                        <Text style={{ fontSize: 12, color: colors.textMuted }}>○</Text>
-                      ) : (
-                        <AppIcon name="check" size={14} color={colors.success} />
-                      )}
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => onDelete(notif.id)}
-                      style={[
-                        styles.smallActionBtn,
-                        { backgroundColor: colors.surface, borderColor: colors.border },
-                      ]}
-                      accessibilityLabel="Excluir notificação"
-                    >
-                      <AppIcon name="close" size={14} color={colors.danger} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                <View style={styles.notifTextBlock}>
-                  <Text
-                    style={[
-                      styles.cardTitle,
-                      { color: colors.text, fontWeight: notif.isRead ? '600' : '700' },
-                    ]}
-                    numberOfLines={2}
-                  >
-                    {!notif.isRead ? '● ' : ''}
-                    {notif.title}
-                  </Text>
-                  {notif.message ? (
-                    <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-                      {notif.message}
-                    </Text>
-                  ) : null}
-                  <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
-                    {formatDateTime(notif.createdAt)}
-                    {!selectMode && hasUrl ? ' · Toque para abrir' : ''}
-                  </Text>
-                </View>
-              </>
-            );
+  const cardInner = (
+    <>
+      <View style={styles.notifTopRow}>
+        <View style={styles.notifTopLeft}>
+          {selectMode ? (
+            <TouchableOpacity
+              onPress={() => toggleSelectId(notif.id)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: isSelected }}
+              accessibilityLabel={isSelected ? 'Desmarcar notificação' : 'Selecionar notificação'}
+              style={[
+                styles.notifCheckbox,
+                { borderColor: isSelected ? colors.accent : colors.border, backgroundColor: isSelected ? colors.accent : colors.surface },
+              ]}
+            >
+              {isSelected ? <AppIcon name="check" size={12} color={colors.accentText} /> : null}
+            </TouchableOpacity>
+          ) : null}
+          <View style={[styles.notifMetaBadge, { backgroundColor: notifMeta.color + '24', borderColor: notifMeta.color + '55' }]}>
+            <AppIcon name={notifMeta.icon} size={11} color={notifMeta.color} />
+            <Text style={{ fontSize: 10, fontWeight: '700', color: notifMeta.color }}>{notifMeta.label}</Text>
+          </View>
+        </View>
+        <View style={styles.notifActions}>
+          <TouchableOpacity
+            onPress={() => onToggleRead(notif.id)}
+            style={[styles.smallActionBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            accessibilityLabel={notif.isRead ? 'Marcar como não lida' : 'Marcar como lida'}
+          >
+            {notif.isRead ? <Text style={{ fontSize: 12, color: colors.textMuted }}>○</Text> : <AppIcon name="check" size={14} color={colors.success} />}
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => onDelete(notif.id)}
+            style={[styles.smallActionBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            accessibilityLabel="Excluir notificação"
+          >
+            <AppIcon name="close" size={14} color={colors.danger} />
+          </TouchableOpacity>
+        </View>
+      </View>
+      <View style={styles.notifTextBlock}>
+        <Text style={[styles.cardTitle, { color: colors.text, fontWeight: notif.isRead ? '600' : '700' }]} numberOfLines={2}>
+          {!notif.isRead ? '● ' : ''}{notif.title}
+        </Text>
+        {notif.message ? <Text style={[styles.cardSub, { color: colors.textMuted }]}>{notif.message}</Text> : null}
+        <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
+          {formatDateTime(notif.createdAt)}{!selectMode && hasUrl ? ' · Toque para abrir' : ''}
+        </Text>
+      </View>
+    </>
+  );
 
             if (selectMode || hasUrl) {
               return (
@@ -387,11 +352,7 @@ export function NotificationsModal({
           })
         )}
       </ScrollView>
-    </ModalShell>
+    </MangaBubblePopover>
   );
 }
-
-// ============================================================================
-// 3. ScheduleModal
-// ============================================================================
 

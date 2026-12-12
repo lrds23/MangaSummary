@@ -90,7 +90,7 @@ export const readingCardStylesB = {
     paddingHorizontal: 8,
     paddingVertical: 2,
     maxWidth: '58%',
-    zIndex: 2,
+    zIndex: 5,
   },
   showcaseTopRight: {
     position: 'absolute',
@@ -99,7 +99,7 @@ export const readingCardStylesB = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    zIndex: 2,
+    zIndex: 5,
   },
   showcaseFavBtn: {
     width: 30,
@@ -119,7 +119,7 @@ export const readingCardStylesB = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    zIndex: 2,
+    zIndex: 5,
   },
   showcaseQuickLinkBtn: {
     width: 28,
@@ -142,7 +142,7 @@ export const readingCardStylesB = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    zIndex: 2,
+    zIndex: 5,
   },
   showcaseNewText: {
     color: '#4ade80',
@@ -187,7 +187,7 @@ export const readingCardStylesB = {
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 999,
-    zIndex: 4,
+    zIndex: 6,
   },
   coverRecoverBtnShowcase: {
     paddingHorizontal: 12,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { parseChapterNum } from '../../helpers';
 import type { Reading, ThemeColors } from '../../types';
@@ -9,6 +9,7 @@ export interface CoverProgressOverlayProps {
   colors: ThemeColors;
   size?: number;
   visible: boolean;
+  onPress?: () => void;
 }
 
 const FEMININE_TYPES = new Set([
@@ -67,6 +68,7 @@ export function CoverProgressOverlay({
   colors,
   size = 46,
   visible,
+  onPress,
 }: CoverProgressOverlayProps) {
   if (!visible) return null;
 
@@ -93,12 +95,18 @@ export function CoverProgressOverlay({
   return (
     <View
       testID="cover-progress-overlay"
-      pointerEvents="none"
-      accessibilityLabel={tooltip}
-      {...webTitleProp}
-      style={[styles.overlay, backdropStyle]}
+      pointerEvents="box-none"
+      style={styles.overlay}
     >
-      <View style={[styles.chartWrap, { width: size, height: size }]}>
+      <View pointerEvents="none" style={[styles.backdrop, backdropStyle]} />
+
+      <Pressable
+        pointerEvents="auto"
+        onPress={onPress}
+        accessibilityLabel={tooltip}
+        {...webTitleProp}
+        style={[styles.chartWrap, { width: size, height: size }]}
+      >
         <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           <G rotation="-90" origin={`${half}, ${half}`}>
             <Circle
@@ -116,14 +124,14 @@ export function CoverProgressOverlay({
             />
           </G>
         </Svg>
-        <View style={styles.centerTextWrap}>
+        <View pointerEvents="none" style={styles.centerTextWrap}>
           <Text style={[styles.centerText, { fontSize: isCompact ? 9 : 11 }]} numberOfLines={1}>
             {centerText}
           </Text>
         </View>
-      </View>
+      </Pressable>
 
-      <View style={[styles.tooltipPill, isCompact && styles.tooltipPillCompact]}>
+      <View pointerEvents="none" style={[styles.tooltipPill, isCompact && styles.tooltipPillCompact]}>
         <Text
           style={[styles.tooltipText, isCompact && styles.tooltipTextCompact]}
           numberOfLines={isCompact ? 2 : 3}
@@ -143,12 +151,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 4,
     gap: 4,
-    zIndex: 3,
+    zIndex: 2,
+  },
+  backdrop: {
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+    zIndex: 0,
   },
   chartWrap: {
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 1,
   },
   centerTextWrap: {
     position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
@@ -168,6 +181,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     maxWidth: '96%',
+    zIndex: 1,
   },
   tooltipPillCompact: {
     paddingHorizontal: 3,

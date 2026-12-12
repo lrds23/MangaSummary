@@ -9,12 +9,8 @@ const updateNotificationsBadge = () => {
     notificationsBadge.textContent = '0';
     notificationsBadge.classList.add('hidden');
   }
-  if (markAllNotifsReadBtn) {
-    markAllNotifsReadBtn.disabled = unreadCount === 0;
-  }
-  if (clearAllNotifsBtn) {
-    clearAllNotifsBtn.disabled = notifications.length === 0;
-  }
+  if (markAllNotifsReadBtn) markAllNotifsReadBtn.disabled = unreadCount === 0;
+  if (clearAllNotifsBtn) clearAllNotifsBtn.disabled = notifications.length === 0;
 };
 
 const loadNotifications = async () => {
@@ -27,17 +23,11 @@ const loadNotifications = async () => {
   updateNotificationsBadge();
 };
 
-const saveNotifications = async () => {
-  await chrome.storage.local.set({ [NOTIFICATIONS_KEY]: notifications });
-};
+const saveNotifications = () => chrome.storage.local.set({ [NOTIFICATIONS_KEY]: notifications });
 
 const syncNotificationUpsert = async (notif) => {
   if (!window.SupabaseSync?.upsertNotification) return;
-  await syncCloudAction(
-    () => window.SupabaseSync.upsertNotification(notif),
-    'popup:upsertNotification',
-    'notifications'
-  );
+  await syncCloudAction(() => window.SupabaseSync.upsertNotification(notif), 'popup:upsertNotification', 'notifications');
 };
 
 const addSystemNotification = async ({ type = 'info', title, message = '', url = '' } = {}) => {
@@ -85,6 +75,7 @@ const closeNotificationsModal = () => {
   activeNotifKindFilters.clear();
   updateSelectNotifsBtnUI();
   if (notificationsModal) notificationsModal.classList.add('hidden');
+  if (notificationsBtn) notificationsBtn.setAttribute('aria-expanded', 'false');
 };
 
 const NOTIF_KIND_ORDER = ['chapter', 'warn', 'error'];
@@ -189,6 +180,17 @@ const renderNotifColorFilterBar = (presentKinds) => {
   }
 };
 
+const setNotificationReadState = async (id, isRead) => {
+  const idx = notifications.findIndex((n) => n.id === id);
+  if (idx < 0) return;
+  const updated = { ...notifications[idx], isRead, updatedAt: Date.now() };
+  notifications[idx] = updated;
+  await saveNotifications();
+  updateNotificationsBadge();
+  renderNotifications();
+  syncNotificationUpsert(updated);
+};
+
 const renderNotifications = () => {
   if (!notificationsList) return;
   notificationsList.innerHTML = '';
@@ -210,6 +212,9 @@ const renderNotifications = () => {
 
   if (sorted.length === 0) {
     if (notificationsEmpty) notificationsEmpty.classList.remove('hidden');
+    if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
+      positionNotificationsPopover();
+    }
     return;
   }
   if (notificationsEmpty) notificationsEmpty.classList.add('hidden');
@@ -258,18 +263,7 @@ const renderNotifications = () => {
     toggleReadBtn.textContent = notif.isRead ? 'Marcar não lida' : 'Marcar como lida';
     toggleReadBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const idx = notifications.findIndex((n) => n.id === notif.id);
-      if (idx < 0) return;
-      const updated = {
-        ...notifications[idx],
-        isRead: !notifications[idx].isRead,
-        updatedAt: Date.now()
-      };
-      notifications[idx] = updated;
-      await saveNotifications();
-      updateNotificationsBadge();
-      renderNotifications();
-      syncNotificationUpsert(updated);
+      await setNotificationReadState(notif.id, !notif.isRead);
     });
 
     const deleteBtn = document.createElement('button');
@@ -323,21 +317,7 @@ const renderNotifications = () => {
     } else if (notif.url) {
       card.addEventListener('click', async () => {
         chrome.tabs.create({ url: notif.url });
-        if (!notif.isRead) {
-          const idx = notifications.findIndex((n) => n.id === notif.id);
-          if (idx >= 0) {
-            const updated = {
-              ...notifications[idx],
-              isRead: true,
-              updatedAt: Date.now()
-            };
-            notifications[idx] = updated;
-            await saveNotifications();
-            updateNotificationsBadge();
-            renderNotifications();
-            syncNotificationUpsert(updated);
-          }
-        }
+        if (!notif.isRead) await setNotificationReadState(notif.id, true);
       });
     }
 
@@ -346,6 +326,9 @@ const renderNotifications = () => {
   }
 
   notificationsList.appendChild(frag);
+  if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
+    positionNotificationsPopover();
+  }
 };
 
 if (selectNotifsBtn) {
@@ -357,18 +340,47 @@ if (selectNotifsBtn) {
   });
 }
 
-const openNotificationsModal = () => {
-  if (!notificationsModal) return;
-  renderNotifications();
-  notificationsModal.classList.remove('hidden');
+const positionNotificationsPopover = () => {
+  const popover = $('notificationsPopover');
+  if (!notificationsBtn || !popover) return;
+  const vw = document.documentElement.clientWidth || window.innerWidth;
+  const vh = document.documentElement.clientHeight || window.innerHeight;
+  const margin = 8;
+  const gap = 12;
+  popover.style.maxWidth = '';
+  const btnRect = notificationsBtn.getBoundingClientRect();
+  const availableLeft = btnRect.left - margin - gap;
+  if (availableLeft >= 240) {
+    popover.style.maxWidth = `${Math.min(332, Math.floor(availableLeft))}px`;
+  }
+  const popRect = popover.getBoundingClientRect();
+  const left = Math.max(margin, Math.min(btnRect.left - popRect.width - gap, vw - popRect.width - margin));
+  const btnCenterY = btnRect.top + btnRect.height / 2;
+  const top = Math.max(margin, Math.min(btnCenterY - 26, vh - popRect.height - margin));
+  const tailTop = Math.max(18, Math.min(btnCenterY - top, Math.max(18, popRect.height - 20)));
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+  popover.style.setProperty('--notif-tail-top', `${Math.round(tailTop)}px`);
 };
 
-if (notificationsBtn) {
-  notificationsBtn.addEventListener('click', openNotificationsModal);
-}
-if (closeNotificationsBtn) {
-  closeNotificationsBtn.addEventListener('click', closeNotificationsModal);
-}
+const openNotificationsModal = () => {
+  if (!notificationsModal) return;
+  if (!notificationsModal.classList.contains('hidden')) {
+    closeNotificationsModal();
+    return;
+  }
+  renderNotifications();
+  notificationsModal.classList.remove('hidden');
+  positionNotificationsPopover();
+  if (notificationsBtn) notificationsBtn.setAttribute('aria-expanded', 'true');
+};
+
+window.addEventListener('resize', () => {
+  if (notificationsModal && !notificationsModal.classList.contains('hidden')) positionNotificationsPopover();
+});
+
+if (notificationsBtn) notificationsBtn.addEventListener('click', openNotificationsModal);
+if (closeNotificationsBtn) closeNotificationsBtn.addEventListener('click', closeNotificationsModal);
 if (notificationsModal) {
   notificationsModal.addEventListener('click', (e) => {
     if (e.target === notificationsModal) closeNotificationsModal();
