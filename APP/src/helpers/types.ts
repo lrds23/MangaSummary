@@ -39,6 +39,10 @@ export interface ReadingItem {
   relatedIds?: string[];
   latestChapter?: string;
   latestChapterUrl?: string;
+  notificationsEnabled?: boolean;
+  marinateDays?: number;
+  marinateUntil?: number;
+  marinateMinChapters?: number;
   updatedAt?: number | string;
   createdAt?: number | string;
 }

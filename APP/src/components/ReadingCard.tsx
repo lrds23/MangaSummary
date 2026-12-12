@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Text, TouchableOpacity, View } from 'react-native';
 import {
+  computeChaptersToRead,
   ensureChapterUrl,
   formatReleaseSchedule,
   getDaysSinceUpdate,
@@ -114,6 +115,7 @@ function ReadingCardComponent({
 
     const curChapNum = parseChapterNum(item.chapter);
     const latestChapNum = parseChapterNum(item.latestChapter);
+    const chaptersToRead = computeChaptersToRead(item);
     const hasNewChapter = Boolean(
       item.latestChapter &&
         Number.isFinite(latestChapNum) &&
@@ -148,6 +150,7 @@ function ReadingCardComponent({
       stalledDays,
       relatedReadings,
       itemRelations,
+      chaptersToRead,
       hasNewChapter,
       nextChapterToRead,
       nextAvailableUrl,
@@ -159,6 +162,7 @@ function ReadingCardComponent({
     fallbackChapterUrl, titleUrl, tags, allGenres, visibleGenres, remainingGenres,
     remainingGenresText, scheduleLabel, releaseToday, siteLabel, stalled, stalledDays,
     relatedReadings, itemRelations, hasNewChapter, nextChapterToRead, nextAvailableUrl, authorName,
+    chaptersToRead,
   } = cardDerived;
 
   const findRelatedReadingMatch = useCallback(
@@ -316,7 +320,7 @@ function ReadingCardComponent({
     onJumpToRelated, fallbackChapterUrl, titleUrl, tags, allGenres, visibleGenres,
     remainingGenres, remainingGenresText, scheduleLabel, releaseToday, siteLabel,
     stalled, stalledDays, relatedReadings, itemRelations, findRelatedReadingMatch,
-    hasNewChapter, nextChapterToRead, nextAvailableUrl, authorName, statusColor: effectiveStatusColor,
+    chaptersToRead, hasNewChapter, nextChapterToRead, nextAvailableUrl, authorName, statusColor: effectiveStatusColor,
     statusBorderColor, siteStatusColor, handlePrimaryPress, renderCheckbox, renderCoverImage, renderCoverRecoverButton,
     renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
     renderRelationPills, cardBaseStyle, colMaxWidthStyle, coverHovered, setCoverHovered,

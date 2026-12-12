@@ -129,14 +129,11 @@
         if (query && !getSearchHaystack(item).includes(query)) return false;
         return true;
       })
-      .sort((a, b) => {
-        const favDiff = (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0);
-        if (favDiff !== 0) return favDiff;
-        if (sortMode === 'title') return dirMul * (a.title || '').localeCompare(b.title || '', 'pt-BR');
-        if (sortMode === 'chapter') return dirMul * ((parseFloat(b.chapter) || 0) - (parseFloat(a.chapter) || 0));
-        if (sortMode === 'rating') return dirMul * ((b.rating || 0) - (a.rating || 0));
-        return dirMul * ((b.updatedAt || 0) - (a.updatedAt || 0));
-      });
+      .sort((a, b) =>
+        globalThis.ReadingExtras?.compareReadings
+          ? globalThis.ReadingExtras.compareReadings(a, b, sortMode, dirMul)
+          : dirMul * ((b.updatedAt || 0) - (a.updatedAt || 0))
+      );
 
     listContainer.innerHTML = '';
     if (filtered.length === 0) {
@@ -168,6 +165,9 @@
         : '';
       if (wsCat) card.classList.add('card-work-status-' + wsCat);
       if (item.id) card.dataset.readingId = item.id;
+      card.dataset.chaptersToRead = String(
+        globalThis.ReadingExtras?.computeChaptersToRead ? globalThis.ReadingExtras.computeChaptersToRead(item) : 0
+      );
       card.addEventListener('click', (e) => {
         if (selectMode) {
           if (e.target.closest('a, button')) return;
@@ -338,15 +338,25 @@
                 updatedItems.push(item);
               }
               if (isNewer) {
-                updatedCount++;
-                const notif = addNotification({
-                  id: `chap_${item.id}_${res.latestChapter}`,
-                  type: 'chapter',
-                  title: item.title || 'Novo capítulo',
-                  message: `Capítulo ${res.latestChapter} disponível no MangaDex`,
-                  url: res.latestChapterUrl || item.url || ''
-                });
-                if (notif) syncSingleNotification(notif);
+                const nowTs = Date.now();
+                const canNotify = !globalThis.ReadingExtras?.shouldNotifyReadingChapter ||
+                  globalThis.ReadingExtras.shouldNotifyReadingChapter(item, res.latestChapter, nowTs);
+                if (canNotify) {
+                  if ((Number(item.marinateUntil) || 0) > 0 && Number(item.marinateUntil) <= nowTs) {
+                    item.marinateUntil = 0;
+                    item.marinateDays = 0;
+                    if (!updatedItems.includes(item)) updatedItems.push(item);
+                  }
+                  updatedCount++;
+                  const notif = addNotification({
+                    id: `chap_${item.id}_${res.latestChapter}`,
+                    type: 'chapter',
+                    title: item.title || 'Novo capítulo',
+                    message: `Capítulo ${res.latestChapter} disponível no MangaDex`,
+                    url: res.latestChapterUrl || item.url || ''
+                  });
+                  if (notif) syncSingleNotification(notif);
+                }
               }
             }
           } finally {
@@ -357,36 +367,19 @@
           saveReadings();
           renderList();
           for (const item of updatedItems) {
-            syncCloudAction(
-              () => window.SupabaseSync.upsertReading(item),
-              'pwa:mangadexCheck',
-              'readings',
-              { type: 'upsert', id: item.id, item }
-            );
+            syncCloudAction(() => window.SupabaseSync.upsertReading(item), 'pwa:mangadexCheck', 'readings', { type: 'upsert', id: item.id, item });
           }
         }
         if (updatedCount > 0) {
           showToast(`${updatedCount} obra(s) com novo capítulo no MangaDex!`);
-          addSystemNotification({
-            type: 'info',
-            title: 'Verificação do MangaDex',
-            message: `${updatedCount} obra(s) com novo capítulo encontrado.`
-          });
+          addSystemNotification({ type: 'info', title: 'Verificação do MangaDex', message: `${updatedCount} obra(s) com novo capítulo encontrado.` });
         } else {
           showToast('Nenhum capítulo novo encontrado no MangaDex.');
-          addSystemNotification({
-            type: 'info',
-            title: 'Verificação do MangaDex',
-            message: 'Nenhum capítulo novo encontrado nas obras em leitura.'
-          });
+          addSystemNotification({ type: 'info', title: 'Verificação do MangaDex', message: 'Nenhum capítulo novo encontrado nas obras em leitura.' });
         }
       } catch (err) {
         showToast('Erro ao verificar MangaDex.');
-        addSystemNotification({
-          type: 'error',
-          title: 'Erro no MangaDex',
-          message: err?.message || 'Não foi possível verificar novos capítulos no MangaDex.'
-        });
+        addSystemNotification({ type: 'error', title: 'Erro no MangaDex', message: err?.message || 'Não foi possível verificar novos capítulos no MangaDex.' });
       } finally {
         checkMangaDexBtn.disabled = false;
         checkMangaDexBtn.innerHTML = prevHtml;

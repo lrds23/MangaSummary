@@ -45,6 +45,15 @@ export function useReadingActions(s: any) {
         const nextSiteStatus = normalizeSiteStatus(data.siteStatus ?? editingReading.siteStatus);
         const nextReleaseDay =
           nextSiteStatus.toLowerCase() === 'hiatus' ? 'hiatus' : data.releaseDay;
+        const marinateDays = Math.max(0, Math.floor(Number(data.marinateDays) || 0));
+        const marinateMinChapters = Math.max(0, Math.floor(Number(data.marinateMinChapters) || 0));
+        const notificationsEnabled = data.notificationsEnabled !== false;
+        const marinateUntil =
+          marinateDays <= 0
+            ? 0
+            : data.marinateUntil && data.marinateUntil > 0
+              ? data.marinateUntil
+              : now + marinateDays * 86_400_000;
 
         savedItem = applyAutoCompleteReadingStatus({
           ...editingReading,
@@ -56,6 +65,10 @@ export function useReadingActions(s: any) {
           history: nextHistory,
           latestChapter: nextLatestChapter,
           latestChapterUrl: nextLatestChapterUrl,
+          notificationsEnabled,
+          marinateDays,
+          marinateUntil,
+          marinateMinChapters,
           updatedAt: now,
         });
         nextReadings = readings.map((r: any) => (r.id === editingReading.id ? savedItem : r));
@@ -67,6 +80,15 @@ export function useReadingActions(s: any) {
           '',
           siteRules as Record<string, SiteRuleInput>
         );
+        const marinateDays = Math.max(0, Math.floor(Number(data.marinateDays) || 0));
+        const marinateMinChapters = Math.max(0, Math.floor(Number(data.marinateMinChapters) || 0));
+        const notificationsEnabled = data.notificationsEnabled !== false;
+        const marinateUntil =
+          marinateDays <= 0
+            ? 0
+            : data.marinateUntil && data.marinateUntil > 0
+              ? data.marinateUntil
+              : now + marinateDays * 86_400_000;
         savedItem = applyAutoCompleteReadingStatus(normalizeReading({
           id: generateId('rd'),
           ...data,
@@ -75,6 +97,10 @@ export function useReadingActions(s: any) {
           isFavorite: false,
           history: data.chapter && data.chapter !== '0' ? recordHistory([], data.chapter, nextUrl) : [],
           altUrls: [],
+          notificationsEnabled,
+          marinateDays,
+          marinateUntil,
+          marinateMinChapters,
           createdAt: now,
           updatedAt: now,
         }));

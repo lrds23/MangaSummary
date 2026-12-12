@@ -4,10 +4,15 @@ const LIST_NEXT_CHUNK_SIZE = 20;
 
 const readingSearchIndexCache = new Map();
 
+const parseReadingChapNum = (val) => {
+  const n = parseFloat(String(val ?? '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
 const getReadingSearchMeta = (item, totalCount = 0) => {
   const key = item?.id || item;
   const altLen = Array.isArray(item?.altTitles) ? item.altTitles.length : 0;
-  const sig = `${item?.updatedAt || 0}|${item?.title || ''}|${item?.author || ''}|${item?.tags || ''}|${item?.genres || ''}|${item?.siteStatus || ''}|${altLen}`;
+  const sig = `${item?.updatedAt || 0}|${item?.title || ''}|${item?.chapter || ''}|${item?.latestChapter || ''}|${item?.author || ''}|${item?.tags || ''}|${item?.genres || ''}|${item?.siteStatus || ''}|${altLen}`;
   const cached = readingSearchIndexCache.get(key);
   if (cached && cached.sig === sig) {
     return cached;
@@ -26,13 +31,42 @@ const getReadingSearchMeta = (item, totalCount = 0) => {
     .toUpperCase()
     .charAt(0);
   const normAuthor = normalizeText(item?.author || '');
+  const chaptersToRead = globalThis.ReadingExtras?.computeChaptersToRead
+    ? globalThis.ReadingExtras.computeChaptersToRead(item)
+    : (() => {
+        const total = parseReadingChapNum(item?.latestChapter);
+        return total > 0 ? Math.max(0, Math.round((total - parseReadingChapNum(item?.chapter)) * 100) / 100) : 0;
+      })();
 
-  const entry = { sig, hay, firstLetter, normAuthor };
+  const entry = { sig, hay, firstLetter, normAuthor, chaptersToRead };
   if (totalCount > 0 && readingSearchIndexCache.size > totalCount + 120) {
     readingSearchIndexCache.clear();
   }
   readingSearchIndexCache.set(key, entry);
   return entry;
+};
+
+const compareReadingsForSort = (a, b, sortMode, dirMult, totalCount = 0) => {
+  const favDiff = (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0);
+  if (favDiff !== 0) return favDiff;
+  if (sortMode === 'title') {
+    return (a.title || '').localeCompare(b.title || '', 'pt-BR') * dirMult;
+  }
+  if (sortMode === 'chapter' || sortMode === 'chapters_read') {
+    return (parseReadingChapNum(b.chapter) - parseReadingChapNum(a.chapter)) * dirMult;
+  }
+  if (sortMode === 'chapters_total') {
+    return (parseReadingChapNum(b.latestChapter) - parseReadingChapNum(a.latestChapter)) * dirMult;
+  }
+  if (sortMode === 'chapters_to_read') {
+    const ua = getReadingSearchMeta(a, totalCount).chaptersToRead;
+    const ub = getReadingSearchMeta(b, totalCount).chaptersToRead;
+    return (ub - ua) * dirMult;
+  }
+  if (sortMode === 'rating') {
+    return ((b.rating || 0) - (a.rating || 0)) * dirMult;
+  }
+  return ((b.updatedAt || 0) - (a.updatedAt || 0)) * dirMult;
 };
 
 let chunkedItems = [];

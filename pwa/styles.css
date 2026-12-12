@@ -3709,6 +3709,12 @@ textarea:focus {
   line-height: 1.35;
 }
 
+.marinate-section {
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
 /* Stats Panel Filters */
 .stats-filters-bar {
   display: grid;

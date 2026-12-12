@@ -263,3 +263,42 @@ document.addEventListener('click', (e) => {
   }
 });
 
+const setMarinateFieldsInForm = (item) => {
+  if (notificationsEnabledInput) {
+    notificationsEnabledInput.checked = item ? item.notificationsEnabled !== false : true;
+  }
+  const days = item ? Math.max(0, Math.floor(Number(item.marinateDays) || 0)) : 0;
+  if (marinateDaysInput) {
+    marinateDaysInput.value = String(days);
+  }
+  const minCh = item ? Math.max(0, Math.floor(Number(item.marinateMinChapters) || 0)) : 0;
+  if (marinateMinChaptersInput) {
+    marinateMinChaptersInput.value = String(minCh);
+  }
+  if (marinateStatusHint) {
+    const until = Number(item?.marinateUntil) || 0;
+    if (until > Date.now()) {
+      marinateStatusHint.textContent = `Notificações pausadas até ${new Date(until).toLocaleDateString('pt-BR')}.`;
+      marinateStatusHint.classList.remove('hidden');
+    } else {
+      marinateStatusHint.textContent = '';
+      marinateStatusHint.classList.add('hidden');
+    }
+  }
+};
+
+const getMarinateFieldsFromForm = (matchedExisting, now) => {
+  const notificationsEnabled = notificationsEnabledInput
+    ? Boolean(notificationsEnabledInput.checked)
+    : matchedExisting?.notificationsEnabled !== false;
+  const marinateDays = Math.max(0, Math.floor(Number(marinateDaysInput?.value) || 0));
+  const marinateMinChapters = Math.max(0, Math.floor(Number(marinateMinChaptersInput?.value) || 0));
+  let marinateUntil = 0;
+  if (marinateDays > 0) {
+    const prevDays = Math.max(0, Math.floor(Number(matchedExisting?.marinateDays) || 0));
+    const prevUntil = Number(matchedExisting?.marinateUntil) || 0;
+    marinateUntil = prevDays === marinateDays && prevUntil > now ? prevUntil : now + marinateDays * 86400000;
+  }
+  return { notificationsEnabled, marinateDays, marinateUntil, marinateMinChapters };
+};
+

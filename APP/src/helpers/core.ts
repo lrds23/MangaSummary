@@ -359,3 +359,30 @@ export function applyAutoCompleteReadingStatus<T extends ReadingItem>(item: T): 
   return item;
 }
 
+export function computeChaptersToRead(item: ReadingItem | null | undefined): number {
+  if (!item) return 0;
+  const total = parseChapterNum(item.latestChapter);
+  if (!Number.isFinite(total) || total <= 0) return 0;
+  const read = parseChapterNum(item.chapter);
+  return Math.max(0, total - (Number.isFinite(read) ? read : 0));
+}
+
+export function shouldNotifyReadingChapter(
+  item: ReadingItem | null | undefined,
+  candidateLatest: string | number | null | undefined,
+  now: number = Date.now()
+): boolean {
+  if (!item) return false;
+  if (item.notificationsEnabled === false) return false;
+  const until = Number(item.marinateUntil) || 0;
+  if (until > 0 && now < until) return false;
+  const latestNum = parseChapterNum(candidateLatest);
+  if (!Number.isFinite(latestNum)) return false;
+  const curNum = parseChapterNum(item.chapter);
+  const curSafe = Number.isFinite(curNum) ? curNum : 0;
+  if (latestNum <= curSafe) return false;
+  const minChapters = Math.max(0, Math.floor(Number(item.marinateMinChapters) || 0));
+  if (minChapters > 0 && latestNum - curSafe < minChapters) return false;
+  return true;
+}
+

@@ -11,7 +11,7 @@ export function renderListCard(ctx: ReadingCardViewCtx) {
     item, colors, selectMode, isSelected, onToggleSelect,
     onOpenUrl, onEdit, onDelete, onPlusOne, onToggleFavorite, onOpenHistory, onFilterBy,
     cardBaseStyle, handlePrimaryPress, renderCheckbox, renderCoverImage, renderCoverRecoverButton,
-    titleUrl, fallbackChapterUrl, nextChapterToRead, nextAvailableUrl, hasNewChapter,
+    titleUrl, fallbackChapterUrl, chaptersToRead, nextChapterToRead, nextAvailableUrl, hasNewChapter,
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
     authorName, renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
@@ -27,7 +27,12 @@ export function renderListCard(ctx: ReadingCardViewCtx) {
         } as Record<string, unknown>)
       : undefined;
   return (
-    <View testID="reading-card-root" {...webHoverProps} style={[styles.card, ...cardBaseStyle]}>
+    <View
+      testID="reading-card-root"
+      {...({ dataSet: { chaptersToRead: String(chaptersToRead) } } as Record<string, unknown>)}
+      {...webHoverProps}
+      style={[styles.card, ...cardBaseStyle]}
+    >
       <View style={styles.mainRow}>
         {selectMode ? renderCheckbox() : null}
 

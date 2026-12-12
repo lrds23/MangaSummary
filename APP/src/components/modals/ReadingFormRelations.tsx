@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { Reading, RelationEntry, ThemeColors } from '../../types';
 import { AppIcon } from '../AppIcon';
 import { styles } from './styles';
@@ -10,7 +10,11 @@ export function renderFormRelations(ctx: any) {
     newRelTitle, setNewRelTitle, newRelUrl, setNewRelUrl,
     handleAddRelation, allReadings, relatedIds, toggleRelatedId,
     relatedQuery, setRelatedQuery, availableRelated,
+    notificationsEnabled, setNotificationsEnabled, marinateDays, setMarinateDays,
+    marinateUntil, marinateMinChapters, setMarinateMinChapters,
   } = ctx;
+  const activeHoldDate =
+    marinateUntil > Date.now() ? new Date(marinateUntil).toLocaleDateString('pt-BR') : '';
   return (
     <>
         <Text style={[styles.label, { color: colors.textMuted }]}>
@@ -230,6 +234,57 @@ export function renderFormRelations(ctx: any) {
             </View>
           </>
         ) : null}
+
+        <Text style={[styles.label, { color: colors.textMuted }]}>Deixar marinando</Text>
+        <View style={[styles.altTitlesBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border, gap: 10 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            <Text style={[styles.altTitleText, { color: colors.text, flex: 1 }]}>
+              Receber notificações desta obra
+            </Text>
+            <Switch
+              value={notificationsEnabled !== false}
+              onValueChange={setNotificationsEnabled}
+              trackColor={{ false: colors.border, true: colors.accent + '88' }}
+              thumbColor={notificationsEnabled !== false ? colors.accent : colors.textMuted}
+              accessibilityLabel="Receber notificações desta obra"
+            />
+          </View>
+          <View style={styles.twoCol}>
+            <View style={styles.flex1}>
+              <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0, marginBottom: 4 }]}>
+                Tempo sem notificar (dias)
+              </Text>
+              <TextInput
+                value={marinateDays}
+                onChangeText={(v) => setMarinateDays(v.replace(/[^0-9]/g, ''))}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor={colors.textMuted}
+                accessibilityLabel="Tempo sem notificar (dias)"
+                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text, paddingVertical: 7 }]}
+              />
+            </View>
+            <View style={styles.flex1}>
+              <Text style={[styles.helperText, { color: colors.textMuted, marginTop: 0, marginBottom: 4 }]}>
+                Mínimo de capítulos acumulados para notificar
+              </Text>
+              <TextInput
+                value={marinateMinChapters}
+                onChangeText={(v) => setMarinateMinChapters(v.replace(/[^0-9]/g, ''))}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor={colors.textMuted}
+                accessibilityLabel="Mínimo de capítulos acumulados para notificar"
+                style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text, paddingVertical: 7 }]}
+              />
+            </View>
+          </View>
+          {activeHoldDate ? (
+            <Text style={[styles.helperText, { color: colors.accent, marginTop: 0 }]}>
+              Pausado até {activeHoldDate}
+            </Text>
+          ) : null}
+        </View>
 
     </>
   );

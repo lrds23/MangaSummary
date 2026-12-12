@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { applyAutoCompleteReadingStatus, checkMangaDexChapter, parseChapterNum } from '../helpers';
+import { applyAutoCompleteReadingStatus, checkMangaDexChapter, parseChapterNum, shouldNotifyReadingChapter } from '../helpers';
 import { deleteNotification, upsertBatch, upsertNotification } from '../supabase';
 import type { AppNotification, Reading } from '../types';
 import { generateId, STORAGE_KEYS, type SupabaseNotificationItem, type SupabaseReadingItem } from './constants';
@@ -45,17 +45,22 @@ export function useNotificationsAndUpdates(s: any) {
           shouldSaveLatest &&
           Number.isFinite(foundNum) &&
           (!Number.isFinite(curNum) || foundNum > curNum);
+        const hadExpiredTimeHold =
+          (Number(item.marinateUntil) || 0) > 0 && now >= Number(item.marinateUntil);
+        const canNotify = shouldNotifyReadingChapter(item, res.latestChapter, now);
 
-        if (shouldSaveLatest) {
+        if (shouldSaveLatest || (canNotify && hadExpiredTimeHold)) {
+          const resetHold = canNotify && hadExpiredTimeHold ? { marinateUntil: 0, marinateDays: 0 } : {};
           const updatedItem: Reading = applyAutoCompleteReadingStatus({
             ...item,
-            latestChapter: res.latestChapter,
-            latestChapterUrl: res.latestChapterUrl,
-            updatedAt: now,
+            ...(shouldSaveLatest
+              ? { latestChapter: res.latestChapter, latestChapterUrl: res.latestChapterUrl, updatedAt: now }
+              : {}),
+            ...resetHold,
           });
           updatedMap.set(item.id, updatedItem);
 
-          if (isNewChapterForUser) {
+          if (canNotify && (isNewChapterForUser || hadExpiredTimeHold)) {
             updatedCount++;
             newNotifs.push({
               id: generateId('ntf'),

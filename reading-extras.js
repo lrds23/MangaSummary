@@ -7,6 +7,8 @@
     mergeAltTitles: X.mergeAltTitles,
     getWorkStatusCategory: X.getWorkStatusCategory,
     applyAutoCompleteReadingStatus: X.applyAutoCompleteReadingStatus,
+    computeChaptersToRead: X.computeChaptersToRead,
+    shouldNotifyReadingChapter: X.shouldNotifyReadingChapter,
     normalizeRelations: X.normalizeRelations,
     mergeRelations: X.mergeRelations,
     parseReleaseSchedule: X.parseReleaseSchedule,

@@ -224,7 +224,17 @@ const checkNewChapters = async (forceNotify = false) => {
         anyChanged = true;
         changedItems.push(readings[index]);
         if (!Number.isNaN(curNum) && resNum > curNum) {
-          newlyFound.push(readings[index]);
+          const allowNotify = globalThis.ReadingExtras?.shouldNotifyReadingChapter
+            ? globalThis.ReadingExtras.shouldNotifyReadingChapter(nextItem, res.latestChapter, Date.now())
+            : true;
+          if (allowNotify) {
+            if (Number(nextItem.marinateUntil) > 0) {
+              nextItem.marinateUntil = 0;
+              nextItem.marinateDays = 0;
+              readings[index] = nextItem;
+            }
+            newlyFound.push(nextItem);
+          }
         }
       }
     }

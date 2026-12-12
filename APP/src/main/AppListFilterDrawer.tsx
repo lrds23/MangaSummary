@@ -356,6 +356,9 @@ export function renderFilterDrawerExtra(ctx: any) {
                             ['updatedAt', 'Recentes'],
                             ['title', 'Título'],
                             ['chapter', 'Capítulo'],
+                            ['totalChapters', 'Total de capítulos'],
+                            ['readChapters', 'Capítulos lidos'],
+                            ['chaptersToRead', 'Capítulos para ler'],
                             ['rating', 'Nota'],
                             ['createdAt', 'Criação'],
                           ] as Array<[SortField, string]>

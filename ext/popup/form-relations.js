@@ -243,6 +243,7 @@ const clearForm = () => {
   setReleaseDaysInForm([], '');
   if (releasePeriodicityInput) releasePeriodicityInput.value = '';
   if (siteRatingInput) siteRatingInput.value = '';
+  setMarinateFieldsInForm(null);
   renderAltUrlsEditor([]);
   renderAltTitlesEditor([]);
   renderRelationsEditor([]);
@@ -292,6 +293,7 @@ const populateForm = (item) => {
   if (siteRatingInput) {
     siteRatingInput.value = Number(item.siteRating) > 0 ? String(item.siteRating) : '';
   }
+  setMarinateFieldsInForm(item);
   renderAltUrlsEditor(Array.isArray(item.altUrls) ? item.altUrls : []);
   renderAltTitlesEditor(Array.isArray(item.altTitles) ? item.altTitles : []);
   renderRelationsEditor(Array.isArray(item.relations) ? item.relations : []);

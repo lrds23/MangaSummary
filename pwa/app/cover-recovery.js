@@ -320,6 +320,19 @@
     };
 
     const idx = readings.findIndex((r) => r.id === entry.id);
+    const prevItem = idx >= 0 ? readings[idx] : null;
+    const marinateDays = Math.max(0, Math.floor(Number(editMarinateDaysInput?.value) || 0));
+    const prevMarinateDays = prevItem ? Number(prevItem.marinateDays) || 0 : 0;
+    const prevMarinateUntil = prevItem ? Number(prevItem.marinateUntil) || 0 : 0;
+    entry.notificationsEnabled = editNotificationsEnabledInput ? editNotificationsEnabledInput.checked : true;
+    entry.marinateDays = marinateDays;
+    entry.marinateUntil =
+      marinateDays <= 0
+        ? 0
+        : !prevItem || marinateDays !== prevMarinateDays || prevMarinateUntil <= 0
+          ? now + marinateDays * 86400000
+          : prevMarinateUntil;
+    entry.marinateMinChapters = Math.max(0, Math.floor(Number(editMarinateMinChaptersInput?.value) || 0));
     const existingHistory = idx >= 0 ? readings[idx].history : [];
     entry.isFavorite = idx >= 0 ? Boolean(readings[idx].isFavorite) : false;
     if (idx >= 0 && Array.isArray(readings[idx].relatedIds)) {

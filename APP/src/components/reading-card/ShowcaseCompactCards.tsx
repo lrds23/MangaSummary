@@ -12,7 +12,7 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
     item, colors, layoutPreset, selectMode, isSelected, onToggleSelect,
     onOpenUrl, onEdit, onDelete, onToggleFavorite, onOpenHistory, onFilterBy,
     colMaxWidthStyle, cardBaseStyle, handlePrimaryPress, renderCheckbox, renderCoverImage, renderCoverRecoverButton,
-    titleUrl, fallbackChapterUrl, nextChapterToRead, nextAvailableUrl, hasNewChapter,
+    titleUrl, fallbackChapterUrl, chaptersToRead, nextChapterToRead, nextAvailableUrl, hasNewChapter,
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
     authorName, renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
@@ -26,7 +26,12 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
         } as Record<string, unknown>)
       : undefined;
   return (
-      <View testID="reading-card-root" {...webHoverProps} style={[styles.showcaseCard, colMaxWidthStyle, ...cardBaseStyle]}>
+      <View
+        testID="reading-card-root"
+        {...({ dataSet: { chaptersToRead: String(chaptersToRead) } } as Record<string, unknown>)}
+        {...webHoverProps}
+        style={[styles.showcaseCard, colMaxWidthStyle, ...cardBaseStyle]}
+      >
         <View style={[styles.showcaseCoverBox, { backgroundColor: colors.surfaceAlt }]}>
           <Pressable
             onPress={handlePrimaryPress}
@@ -237,7 +242,7 @@ export function renderCompactCard(ctx: ReadingCardViewCtx) {
     item, colors, selectMode, isSelected, onToggleSelect,
     onOpenUrl, onEdit, onDelete, onToggleFavorite, onOpenHistory, onFilterBy,
     cardBaseStyle, handlePrimaryPress, renderCheckbox, renderCoverImage, renderCoverRecoverButton,
-    titleUrl, fallbackChapterUrl, nextChapterToRead, nextAvailableUrl, hasNewChapter,
+    titleUrl, fallbackChapterUrl, chaptersToRead, nextChapterToRead, nextAvailableUrl, hasNewChapter,
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
     authorName, renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
@@ -251,7 +256,12 @@ export function renderCompactCard(ctx: ReadingCardViewCtx) {
         } as Record<string, unknown>)
       : undefined;
   return (
-      <View testID="reading-card-root" {...webHoverProps} style={[styles.compactCard, ...cardBaseStyle]}>
+      <View
+        testID="reading-card-root"
+        {...({ dataSet: { chaptersToRead: String(chaptersToRead) } } as Record<string, unknown>)}
+        {...webHoverProps}
+        style={[styles.compactCard, ...cardBaseStyle]}
+      >
         <View style={styles.compactRow}>
           {selectMode ? renderCheckbox() : null}
 

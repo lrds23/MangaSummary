@@ -24,6 +24,10 @@ export interface ReadingFormData {
   siteRating: number;
   notes: string;
   relatedIds: string[];
+  notificationsEnabled?: boolean;
+  marinateDays?: number;
+  marinateUntil?: number;
+  marinateMinChapters?: number;
 }
 
 export type ReadingFormValues = ReadingFormData;

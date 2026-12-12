@@ -161,7 +161,15 @@ export const STORAGE_KEYS = {
 } as const;
 
 export type ActiveTab = 'list' | 'search' | 'sites';
-export type SortField = 'updatedAt' | 'title' | 'chapter' | 'rating' | 'createdAt';
+export type SortField =
+  | 'updatedAt'
+  | 'title'
+  | 'chapter'
+  | 'rating'
+  | 'createdAt'
+  | 'totalChapters'
+  | 'readChapters'
+  | 'chaptersToRead';
 export type SortDirection = 'asc' | 'desc';
 export type ToastTone = 'info' | 'success' | 'error';
 
@@ -227,6 +235,10 @@ export function normalizeReading(raw: Partial<Reading> & { id: string; title: st
     relatedIds: Array.isArray(raw.relatedIds) ? raw.relatedIds : [],
     latestChapter: raw.latestChapter || '',
     latestChapterUrl: raw.latestChapterUrl || '',
+    notificationsEnabled: raw.notificationsEnabled !== false,
+    marinateDays: Math.max(0, Math.floor(Number(raw.marinateDays) || 0)),
+    marinateUntil: Math.max(0, Number(raw.marinateUntil) || 0),
+    marinateMinChapters: Math.max(0, Math.floor(Number(raw.marinateMinChapters) || 0)),
     createdAt: Number(raw.createdAt) || now,
     updatedAt: Number(raw.updatedAt) || now,
   };

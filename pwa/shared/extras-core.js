@@ -287,10 +287,55 @@
     return false;
   };
 
+  const parseNum = (val) => {
+    const n = parseFloat(String(val ?? '').replace(',', '.'));
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const computeChaptersToRead = (item) => {
+    if (!item || typeof item !== 'object') return 0;
+    const total = parseNum(item.latestChapter);
+    if (total <= 0) return 0;
+    const current = parseNum(item.chapter);
+    return Math.round(Math.max(0, total - current) * 1000) / 1000;
+  };
+
+  const shouldNotifyReadingChapter = (item, candidateLatest, now = Date.now()) => {
+    if (!item || typeof item !== 'object') return true;
+    if (item.notificationsEnabled === false) return false;
+    const nowTs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+    const marinateUntil = Number(item.marinateUntil) || 0;
+    if (marinateUntil > nowTs) return false;
+    const minChapters = Math.max(0, Math.floor(Number(item.marinateMinChapters) || 0));
+    if (minChapters > 0) {
+      const latestVal =
+        candidateLatest !== undefined && candidateLatest !== null && candidateLatest !== ''
+          ? candidateLatest
+          : item.latestChapter;
+      const latest = parseNum(latestVal);
+      if (latest <= 0) return false;
+      const accumulated = Math.max(0, latest - parseNum(item.chapter));
+      if (accumulated < minChapters) return false;
+    }
+    return true;
+  };
+
+  const compareReadings = (a, b, sortMode, dirMul = 1) => {
+    const favDiff = (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0);
+    if (favDiff !== 0) return favDiff;
+    if (sortMode === 'title') return dirMul * (a.title || '').localeCompare(b.title || '', 'pt-BR');
+    if (sortMode === 'chapter' || sortMode === 'chaptersRead') return dirMul * (parseNum(b.chapter) - parseNum(a.chapter));
+    if (sortMode === 'totalChapters') return dirMul * (parseNum(b.latestChapter) - parseNum(a.latestChapter));
+    if (sortMode === 'chaptersToRead') return dirMul * (computeChaptersToRead(b) - computeChaptersToRead(a));
+    if (sortMode === 'rating') return dirMul * ((b.rating || 0) - (a.rating || 0));
+    return dirMul * ((b.updatedAt || 0) - (a.updatedAt || 0));
+  };
+
   Object.assign(X, {
     normForDup,
     MAX_HISTORY, DAY_MS, normalizeSearchText, normalizeAltTitles,
     mergeAltTitles, normalizeRelations, mergeRelations, clampSiteRating,
-    recordHistory, computeStats, applyAutoCompleteReadingStatus
+    recordHistory, computeStats, applyAutoCompleteReadingStatus,
+    computeChaptersToRead, shouldNotifyReadingChapter, compareReadings
   });
 })();

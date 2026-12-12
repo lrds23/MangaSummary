@@ -67,6 +67,10 @@ export function ReadingFormModal({
   const [notes, setNotes] = useState('');
   const [relatedIds, setRelatedIds] = useState<string[]>([]);
   const [relatedQuery, setRelatedQuery] = useState('');
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [marinateDays, setMarinateDays] = useState('0');
+  const [marinateUntil, setMarinateUntil] = useState(0);
+  const [marinateMinChapters, setMarinateMinChapters] = useState('0');
   const [fetchingMeta, setFetchingMeta] = useState(false);
   const [metaMessage, setMetaMessage] = useState('');
   const [error, setError] = useState('');
@@ -94,6 +98,10 @@ export function ReadingFormModal({
       setSiteRating(editing.siteRating > 0 ? String(editing.siteRating) : '');
       setNotes(editing.notes || '');
       setRelatedIds(Array.isArray(editing.relatedIds) ? editing.relatedIds : []);
+      setNotificationsEnabled(editing.notificationsEnabled !== false);
+      setMarinateDays(String(Math.max(0, Math.floor(Number(editing.marinateDays) || 0))));
+      setMarinateUntil(Math.max(0, Number(editing.marinateUntil) || 0));
+      setMarinateMinChapters(String(Math.max(0, Math.floor(Number(editing.marinateMinChapters) || 0))));
     } else {
       setTitle('');
       setAltTitles([]);
@@ -115,6 +123,10 @@ export function ReadingFormModal({
       setSiteRating('');
       setNotes('');
       setRelatedIds([]);
+      setNotificationsEnabled(true);
+      setMarinateDays('0');
+      setMarinateUntil(0);
+      setMarinateMinChapters('0');
     }
     setNewAltTitle('');
     setTitleDropdownOpen(false);
@@ -254,6 +266,16 @@ export function ReadingFormModal({
       return;
     }
     const parsedSiteRating = parseFloat(siteRating.replace(',', '.'));
+    const parsedMarinateDays = Math.max(0, Math.floor(parseInt(marinateDays, 10) || 0));
+    const parsedMarinateMin = Math.max(0, Math.floor(parseInt(marinateMinChapters, 10) || 0));
+    const prevDays = Math.max(0, Math.floor(Number(editing?.marinateDays) || 0));
+    const prevUntil = Math.max(0, Number(editing?.marinateUntil) || 0);
+    const nextMarinateUntil =
+      parsedMarinateDays <= 0
+        ? 0
+        : editing && parsedMarinateDays === prevDays && prevUntil > Date.now()
+          ? prevUntil
+          : Date.now() + parsedMarinateDays * 86_400_000;
     onSave({
       title: title.trim(),
       altTitles: normalizeAltTitles(altTitles),
@@ -277,6 +299,10 @@ export function ReadingFormModal({
           : 0,
       notes: notes.trim(),
       relatedIds,
+      notificationsEnabled,
+      marinateDays: parsedMarinateDays,
+      marinateUntil: nextMarinateUntil,
+      marinateMinChapters: parsedMarinateMin,
     });
   };
 
@@ -327,6 +353,8 @@ export function ReadingFormModal({
         newRelTitle, setNewRelTitle, newRelUrl, setNewRelUrl,
         handleAddRelation, allReadings, relatedIds, toggleRelatedId,
         relatedQuery, setRelatedQuery, availableRelated,
+        notificationsEnabled, setNotificationsEnabled, marinateDays, setMarinateDays,
+        marinateUntil, marinateMinChapters, setMarinateMinChapters,
       })}
       </ScrollView>
 

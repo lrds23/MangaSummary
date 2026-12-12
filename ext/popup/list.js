@@ -33,6 +33,7 @@ const buildReadingCard = (item) => {
   const card = document.createElement('article');
   card.className = 'card';
   card.dataset.readingId = item.id || '';
+  card.dataset.chaptersToRead = String(getReadingSearchMeta(item, readings.length).chaptersToRead);
   const wsCat = globalThis.ReadingExtras?.getWorkStatusCategory
     ? globalThis.ReadingExtras.getWorkStatusCategory(item.siteStatus)
     : getWorkStatusCategoryFallback(item.siteStatus);
@@ -243,22 +244,7 @@ const renderList = (options = {}) => {
   });
 
   const dirMult = sortDirection === 'asc' ? -1 : 1;
-  filtered.sort((a, b) => {
-    const favDiff = (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0);
-    if (favDiff !== 0) return favDiff;
-    if (sortMode === 'title') {
-      return (a.title || '').localeCompare(b.title || '', 'pt-BR') * dirMult;
-    }
-    if (sortMode === 'chapter') {
-      const ca = parseFloat(a.chapter) || 0;
-      const cb = parseFloat(b.chapter) || 0;
-      return (cb - ca) * dirMult;
-    }
-    if (sortMode === 'rating') {
-      return ((b.rating || 0) - (a.rating || 0)) * dirMult;
-    }
-    return ((b.updatedAt || 0) - (a.updatedAt || 0)) * dirMult;
-  });
+  filtered.sort((a, b) => compareReadingsForSort(a, b, sortMode, dirMult, totalCount));
 
   updateBulkBar();
 

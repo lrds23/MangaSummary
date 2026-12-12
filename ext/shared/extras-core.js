@@ -302,9 +302,39 @@
     return false;
   };
 
+  const parseChapterFloat = (val) => {
+    const n = parseFloat(String(val ?? '').replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+
+  const computeChaptersToRead = (item) => {
+    if (!item || typeof item !== 'object') return 0;
+    const total = parseChapterFloat(item.latestChapter ?? item.total_chapters);
+    if (total <= 0) return 0;
+    const cur = parseChapterFloat(item.chapter ?? item.current_chapter);
+    return Math.max(0, Math.round((total - cur) * 100) / 100);
+  };
+
+  const shouldNotifyReadingChapter = (item, candidateLatest, now = Date.now()) => {
+    if (!item || typeof item !== 'object') return false;
+    if (item.notificationsEnabled === false) return false;
+    const marinateUntil = Number(item.marinateUntil) || 0;
+    if (marinateUntil > 0 && now < marinateUntil) return false;
+    const minChapters = Math.max(0, Math.floor(Number(item.marinateMinChapters) || 0));
+    if (minChapters > 1) {
+      const latestNum = parseChapterFloat(candidateLatest ?? item.latestChapter ?? item.total_chapters);
+      const curNum = parseChapterFloat(item.chapter ?? item.current_chapter);
+      const unreadChapters = latestNum > 0 ? Math.max(0, Math.round((latestNum - curNum) * 100) / 100) : 0;
+      if (unreadChapters < minChapters) return false;
+    }
+    return true;
+  };
+
   Object.assign(X, {
     normForDup,
     applyAutoCompleteReadingStatus,
+    computeChaptersToRead,
+    shouldNotifyReadingChapter,
     MAX_HISTORY, DAY_MS, normalizeSearchText, normalizeAltTitles,
     normalizeRelations, mergeRelations, mergeAltTitles, recordHistory, computeStats
   });

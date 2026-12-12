@@ -308,6 +308,7 @@ form.addEventListener('submit', async (e) => {
     releaseDays,
     releasePeriodicity,
     siteRating,
+    ...getMarinateFieldsFromForm(matchedExisting, now),
     altUrls: getAltUrlsFromEditor(),
     altTitles: normalizeAltTitles(currentAltTitles),
     relations: normalizeRelations(currentRelations),

@@ -123,12 +123,25 @@
       }
     }
 
+    const pickMarinateVal = (key, fallback = 0) =>
+      winnerItem[key] !== undefined ? Number(winnerItem[key]) || 0 : Number(otherItem[key]) || fallback;
+    const notificationsEnabled =
+      winnerItem.notificationsEnabled !== undefined
+        ? winnerItem.notificationsEnabled !== false
+        : otherItem.notificationsEnabled !== undefined
+          ? otherItem.notificationsEnabled !== false
+          : true;
+
     const merged = {
       ...winnerItem,
       siteStatus: winnerItem.siteStatus || otherItem.siteStatus || '',
       siteRating: Number(winnerItem.siteRating) || Number(otherItem.siteRating) || 0,
       latestChapter,
       latestChapterUrl,
+      notificationsEnabled,
+      marinateDays: Math.max(0, pickMarinateVal('marinateDays')),
+      marinateUntil: Math.max(0, pickMarinateVal('marinateUntil')),
+      marinateMinChapters: Math.max(0, pickMarinateVal('marinateMinChapters')),
       altTitles: mergeAltTitles(winnerItem.altTitles, otherItem.altTitles),
       relations: mergeRelations(winnerItem.relations, otherItem.relations)
     };

@@ -3,7 +3,7 @@ import { Alert, Animated, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { FilterKind } from '../components/ReadingCard';
 import {
-  getDaysSinceUpdate, isCompletedAndFullyRead, isReleaseToday, isStalledReading,
+  computeChaptersToRead, getDaysSinceUpdate, isCompletedAndFullyRead, isReleaseToday, isStalledReading,
   normalizeSearchText, normalizeText, parseChapterNum, parseTags,
 } from '../helpers';
 import type { Reading } from '../types';
@@ -25,6 +25,8 @@ export function useFilteredList(s: any) {
           genresList: parseTags(item.genres),
           normAuthor: (item.author || '').trim().toLowerCase(),
           chapterNum: parseChapterNum(item.chapter),
+          totalChaptersNum: parseChapterNum(item.latestChapter),
+          chaptersToRead: computeChaptersToRead(item),
         };
       }),
     [readings]
@@ -152,6 +154,18 @@ export function useFilteredList(s: any) {
             const vb = Number.isFinite(b.chapterNum) ? b.chapterNum : -1;
             return (va - vb) * dir;
           }
+          case 'totalChapters': {
+            const va = Number.isFinite(a.totalChaptersNum) && a.totalChaptersNum > 0 ? a.totalChaptersNum : 0;
+            const vb = Number.isFinite(b.totalChaptersNum) && b.totalChaptersNum > 0 ? b.totalChaptersNum : 0;
+            return (va - vb) * dir;
+          }
+          case 'readChapters': {
+            const va = Number.isFinite(a.chapterNum) && a.chapterNum > 0 ? a.chapterNum : 0;
+            const vb = Number.isFinite(b.chapterNum) && b.chapterNum > 0 ? b.chapterNum : 0;
+            return (va - vb) * dir;
+          }
+          case 'chaptersToRead':
+            return (a.chaptersToRead - b.chaptersToRead) * dir;
           case 'rating':
             return ((ra.rating || 0) - (rb.rating || 0)) * dir;
           case 'createdAt':

@@ -194,6 +194,27 @@
         editSiteRatingInput.value = Number(item.siteRating) > 0 ? String(item.siteRating) : '';
       }
       notesInput.value = item.notes || '';
+      if (editNotificationsEnabledInput) {
+        editNotificationsEnabledInput.checked = item.notificationsEnabled !== false;
+      }
+      if (editMarinateDaysInput) {
+        editMarinateDaysInput.value = String(Math.max(0, Number(item.marinateDays) || 0));
+      }
+      if (editMarinateHoldInfo) {
+        const mUntil = Number(item.marinateUntil) || 0;
+        if (mUntil > Date.now()) {
+          const remDays = Math.ceil((mUntil - Date.now()) / 86400000);
+          const dateStr = new Date(mUntil).toLocaleDateString('pt-BR');
+          editMarinateHoldInfo.textContent = `Pausa ativa até ${dateStr} (${remDays} dia(s) restante(s)).`;
+          editMarinateHoldInfo.classList.remove('hidden');
+        } else {
+          editMarinateHoldInfo.textContent = '';
+          editMarinateHoldInfo.classList.add('hidden');
+        }
+      }
+      if (editMarinateMinChaptersInput) {
+        editMarinateMinChaptersInput.value = String(Math.max(0, Number(item.marinateMinChapters) || 0));
+      }
       renderRelatedModalSection(item.id);
     } else {
       editModalTitle.textContent = 'Nova Leitura';
@@ -211,6 +232,13 @@
       updateEditCoverPreview('');
       setRatingPicker(0);
       if (editSiteRatingInput) editSiteRatingInput.value = '';
+      if (editNotificationsEnabledInput) editNotificationsEnabledInput.checked = true;
+      if (editMarinateDaysInput) editMarinateDaysInput.value = '0';
+      if (editMarinateHoldInfo) {
+        editMarinateHoldInfo.textContent = '';
+        editMarinateHoldInfo.classList.add('hidden');
+      }
+      if (editMarinateMinChaptersInput) editMarinateMinChaptersInput.value = '0';
       if (relatedSection) relatedSection.classList.add('hidden');
     }
     renderEditAltTitles();

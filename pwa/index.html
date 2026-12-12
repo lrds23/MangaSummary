@@ -148,6 +148,9 @@
                   <option value="title">Nome A–Z</option>
                   <option value="chapter">Maior Cap.</option>
                   <option value="rating">Maior Nota ★</option>
+                  <option value="totalChapters">Total de capítulos</option>
+                  <option value="chaptersRead">Capítulos lidos</option>
+                  <option value="chaptersToRead">Capítulos para ler</option>
                 </select>
                 <button type="button" id="sortDirBtn" class="sort-dir-btn" title="Inverter direção da ordenação" aria-label="Direção da ordenação">↓</button>
               </div>
@@ -737,6 +740,25 @@
         <div class="field">
           <label for="notesInput">Notas</label>
           <textarea id="notesInput" rows="2" placeholder="Anotações pessoais..."></textarea>
+        </div>
+        <div class="field marinate-section" id="marinateSection">
+          <label>Deixar marinando</label>
+          <span class="field-sublabel">Controle quando esta obra deve gerar notificações de novos capítulos.</span>
+          <label class="checkbox-row" for="editNotificationsEnabled">
+            <input id="editNotificationsEnabled" type="checkbox" checked />
+            <span>Receber notificações desta obra</span>
+          </label>
+          <div class="row-2">
+            <div class="field">
+              <label for="editMarinateDays">Tempo sem notificar (dias)</label>
+              <input id="editMarinateDays" type="number" min="0" step="1" inputmode="numeric" value="0" />
+              <span id="editMarinateHoldInfo" class="field-sublabel hidden"></span>
+            </div>
+            <div class="field">
+              <label for="editMarinateMinChapters">Mínimo de capítulos acumulados para notificar</label>
+              <input id="editMarinateMinChapters" type="number" min="0" step="1" inputmode="numeric" value="0" />
+            </div>
+          </div>
         </div>
         </div>
         <div class="form-actions edit-modal-footer">

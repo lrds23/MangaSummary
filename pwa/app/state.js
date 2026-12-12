@@ -249,6 +249,10 @@
   const ratingPicker = $('ratingPicker');
   const editSiteRatingInput = $('editSiteRating');
   const notesInput = $('notesInput');
+  const editNotificationsEnabledInput = $('editNotificationsEnabled');
+  const editMarinateDaysInput = $('editMarinateDays');
+  const editMarinateHoldInfo = $('editMarinateHoldInfo');
+  const editMarinateMinChaptersInput = $('editMarinateMinChapters');
   let currentEditRating = 0;
   let currentEditAltTitles = [];
   let currentEditRelations = [];
