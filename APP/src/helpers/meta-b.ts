@@ -138,6 +138,19 @@ interface MangaUpdatesSeries {
   image?: { url?: { original?: string; thumb?: string } };
 }
 
+function mapMangaUpdatesStatus(raw?: string | null): string {
+  const direct = normalizeSiteStatus(raw);
+  if (direct) return direct;
+  const firstLine = String(raw || '').split(/\r?\n/)[0]?.trim() || '';
+  if (!firstLine) return '';
+  const parens = Array.from(firstLine.matchAll(/\(([^)]+)\)/g));
+  for (let i = parens.length - 1; i >= 0; i--) {
+    const mapped = normalizeSiteStatus(parens[i][1]);
+    if (mapped) return mapped;
+  }
+  return '';
+}
+
 async function fetchMangaUpdatesMetadata(cleanTitle: string): Promise<MetadataResult | null> {
   try {
     const res = await fetch('https://api.mangaupdates.com/v1/series/search', {
@@ -231,7 +244,7 @@ async function fetchMangaUpdatesMetadata(cleanTitle: string): Promise<MetadataRe
       coverUrl: src.image?.url?.original || src.image?.url?.thumb || '',
       publisher: 'MangaUpdates',
       sourceUrl: src.url || '',
-      siteStatus: normalizeSiteStatus(src.status),
+      siteStatus: mapMangaUpdatesStatus(src.status),
       siteRating:
         src.bayesian_rating && Number(src.bayesian_rating) > 0
           ? Number(Number(src.bayesian_rating).toFixed(1))

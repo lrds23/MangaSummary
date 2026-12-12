@@ -6,6 +6,7 @@
     normalizeAltTitles: X.normalizeAltTitles,
     mergeAltTitles: X.mergeAltTitles,
     getWorkStatusCategory: X.getWorkStatusCategory,
+    applyAutoCompleteReadingStatus: X.applyAutoCompleteReadingStatus,
     normalizeRelations: X.normalizeRelations,
     mergeRelations: X.mergeRelations,
     parseReleaseSchedule: X.parseReleaseSchedule,

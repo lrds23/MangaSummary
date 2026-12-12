@@ -170,8 +170,6 @@ const refreshCoverBtn = $('refreshCoverBtn');
 
 const decChapterBtn = $('decChapterBtn');
 const incChapterBtn = $('incChapterBtn');
-const openSeriesUrlBtn = $('openSeriesUrlBtn');
-const openChapterUrlBtn = $('openChapterUrlBtn');
 const copyUrlBtn = $('copyUrlBtn');
 const resetBtn = $('resetBtn');
 const saveBtn = $('saveBtn');

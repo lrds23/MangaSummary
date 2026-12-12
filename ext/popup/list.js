@@ -128,15 +128,45 @@ const buildReadingCard = (item) => {
   } else {
     coverDiv.innerHTML = heroIcon('book', 24);
   }
-  coverDiv.appendChild(buildExtCoverProgressOverlay(item));
-  card.appendChild(coverDiv);
-
   const itemHost = getUrlHost(item.url);
   const itemRule = itemHost ? siteRulesCache[itemHost] : null;
   const cardHref =
     globalThis.SiteRules && item.chapter
       ? globalThis.SiteRules.ensureChapterUrl(item.url, item.chapter, itemRule)
       : item.url;
+  const seriesHref = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(item.url) : item.url;
+
+  coverDiv.appendChild(buildExtCoverProgressOverlay(item));
+
+  if (item.url) {
+    const coverLinks = document.createElement('div');
+    coverLinks.className = 'card-cover-links';
+
+    const seriesLink = document.createElement('a');
+    seriesLink.className = 'card-cover-link-btn';
+    seriesLink.href = seriesHref || item.url;
+    seriesLink.target = '_blank';
+    seriesLink.rel = 'noopener noreferrer';
+    seriesLink.title = 'Abrir página inicial da obra';
+    seriesLink.setAttribute('aria-label', `Abrir página inicial de ${item.title || 'obra'}`);
+    setAppIconContent(seriesLink, 'series', 'home', 12);
+    seriesLink.addEventListener('click', (e) => e.stopPropagation());
+
+    const chapterLink = document.createElement('a');
+    chapterLink.className = 'card-cover-link-btn';
+    chapterLink.href = cardHref || item.url;
+    chapterLink.target = '_blank';
+    chapterLink.rel = 'noopener noreferrer';
+    chapterLink.title = item.chapter ? `Abrir capítulo salvo (Cap. ${item.chapter})` : 'Abrir link salvo';
+    chapterLink.setAttribute('aria-label', `Abrir capítulo salvo de ${item.title || 'obra'}`);
+    setAppIconContent(chapterLink, 'chapter', 'book', 12);
+    chapterLink.addEventListener('click', (e) => e.stopPropagation());
+
+    coverLinks.append(seriesLink, chapterLink);
+    coverDiv.appendChild(coverLinks);
+  }
+
+  card.appendChild(coverDiv);
   card.appendChild(createReadingCardBody(item, itemRule, cardHref));
   card.appendChild(createReadingCardActions(item, itemRule, cardHref));
   return card;

@@ -863,9 +863,42 @@ textarea {
 }
 
 .card-cover-status,
-.card-cover-fav,
-.card-cover-links {
+.card-cover-fav {
   z-index: 4;
+}
+
+.card-cover-links {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.card-cover-link-btn {
+  pointer-events: auto;
+  width: 24px;
+  height: 22px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.card-cover-link-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  transform: translateY(-1px);
 }
 
 .cover-pie-wrap {
@@ -1166,6 +1199,12 @@ textarea {
 
 .plus-one-btn:hover {
   background: var(--accent-hover);
+}
+
+.chap-step-btn {
+  padding: 2px 6px;
+  font-size: 10px;
+  line-height: 1.25;
 }
 
 .card-btns {
@@ -4590,13 +4629,21 @@ textarea {
 }
 
 /* Sticky Save Footer */
+#tab-save {
+  padding-bottom: 0;
+}
+
+#tab-save .form {
+  flex: 1;
+}
+
 .sticky-save-footer {
   position: sticky;
-  bottom: -1px;
+  bottom: 0;
   z-index: 25;
   background: var(--bg);
   border-top: 1px solid var(--border);
-  margin: 4px -14px -14px;
+  margin: auto -14px 0;
   padding: 10px 14px;
   align-items: center;
 }

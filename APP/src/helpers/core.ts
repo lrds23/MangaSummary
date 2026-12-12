@@ -133,51 +133,26 @@ export function normalizeText(str?: string | null): string {
     .trim();
 }
 
+const SITE_STATUS_MAP: Record<string, string> = {
+  ongoing: 'On Going', 'on going': 'On Going', releasing: 'On Going', publishing: 'On Going',
+  'em lancamento': 'On Going', 'em andamento': 'On Going', publicando: 'On Going',
+  ativo: 'On Going', current: 'On Going', serializing: 'On Going',
+  hiatus: 'Hiatus', 'on hiatus': 'Hiatus', 'em hiato': 'Hiatus',
+  'indefinite hiatus': 'Hiatus', 'short hiatus': 'Hiatus',
+  completed: 'Completa', complete: 'Completa', completa: 'Completa', completo: 'Completa',
+  finished: 'Completa', finalizado: 'Completa', finalizada: 'Completa',
+  concluido: 'Completa', concluida: 'Completa', ended: 'Completa',
+  dropped: 'Dropped', abandonado: 'Dropped', abandonada: 'Dropped',
+  parada: 'Parada', stalled: 'Parada', pausado: 'Parada', pausada: 'Parada',
+  cancelled: 'Cancelada', canceled: 'Cancelada', cancelada: 'Cancelada', cancelado: 'Cancelada',
+  discontinued: 'Cancelada', descontinuado: 'Cancelada', descontinuada: 'Cancelada',
+  axed: 'Axed', axe: 'Axed', machadado: 'Axed',
+};
+
 export function normalizeSiteStatus(raw?: string | null): string {
-  const trimmed = String(raw ?? '').trim();
-  if (!trimmed) return '';
-  const norm = normalizeText(trimmed);
-  if (
-    norm === 'ongoing' ||
-    norm === 'on going' ||
-    norm === 'releasing' ||
-    norm === 'publishing' ||
-    norm === 'em lancamento' ||
-    norm === 'ativo'
-  ) {
-    return 'On Going';
-  }
-  if (norm === 'hiatus' || norm === 'on hiatus' || norm === 'em hiato') {
-    return 'Hiatus';
-  }
-  if (
-    norm === 'completed' ||
-    norm === 'complete' ||
-    norm === 'completa' ||
-    norm === 'finished' ||
-    norm === 'finalizado' ||
-    norm === 'concluido'
-  ) {
-    return 'Completa';
-  }
-  if (norm === 'dropped' || norm === 'abandonado') {
-    return 'Dropped';
-  }
-  if (norm === 'parada' || norm === 'stalled' || norm === 'pausado') {
-    return 'Parada';
-  }
-  if (
-    norm === 'cancelled' ||
-    norm === 'canceled' ||
-    norm === 'cancelada' ||
-    norm === 'cancelado'
-  ) {
-    return 'Cancelada';
-  }
-  if (norm === 'axed' || norm === 'axe' || norm === 'machadado') {
-    return 'Axed';
-  }
-  return trimmed;
+  const norm = normalizeText(raw);
+  if (!norm) return '';
+  return SITE_STATUS_MAP[norm] || '';
 }
 
 export function getWorkStatusCategory(siteStatus?: string | null): WorkStatusCategory {
@@ -361,5 +336,26 @@ export function isCompletedAndFullyRead(item: ReadingItem | null | undefined): b
   if (!Number.isFinite(totalChapters) || totalChapters <= 0) return false;
   const currentChapter = parseChapterNum(item.chapter);
   return Number.isFinite(currentChapter) && currentChapter >= totalChapters;
+}
+
+export function applyAutoCompleteReadingStatus<T extends ReadingItem>(item: T): T {
+  if (!item) return item;
+  const total = parseChapterNum(item.latestChapter);
+  const current = parseChapterNum(item.chapter);
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(current)) {
+    return item;
+  }
+  if (getWorkStatusCategory(item.siteStatus) === 'completed' && current >= total) {
+    if (item.status !== 'Completo') {
+      return { ...item, previousStatus: item.status || 'Lendo', status: 'Completo' };
+    }
+    return item;
+  }
+  if (current < total && item.status === 'Completo') {
+    const next = { ...item, status: item.previousStatus || 'Lendo' };
+    delete next.previousStatus;
+    return next;
+  }
+  return item;
 }
 

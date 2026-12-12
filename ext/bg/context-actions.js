@@ -130,6 +130,7 @@ const upsertReadingFromData = async (d, tabId) => {
       savedItem.latestChapter = d.latestChapter;
       savedItem.latestChapterUrl = d.latestChapterUrl || '';
     }
+    globalThis.ReadingExtras?.applyAutoCompleteReadingStatus?.(savedItem, matched.previousStatus || matched.status);
     const i = readings.findIndex((r) => r.id === matched.id);
     readings[i] = savedItem;
   } else {
@@ -173,6 +174,7 @@ const upsertReadingFromData = async (d, tabId) => {
     if (savedItem.siteStatus === 'Hiatus' && savedItem.releaseDay !== 'hiatus') {
       savedItem.releaseDay = 'hiatus';
     }
+    globalThis.ReadingExtras?.applyAutoCompleteReadingStatus?.(savedItem);
     readings.unshift(savedItem);
   }
 

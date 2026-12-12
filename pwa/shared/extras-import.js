@@ -250,20 +250,27 @@
   const normalizeSiteStatus = (raw) => {
     const clean = String(raw || '').replace(/\s+/g, ' ').trim();
     if (!clean) return '';
-    if (/^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?|not_yet_released)$/i.test(clean)) return '';
     const norm = clean
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
-
-    if (/\b(?:ongoing|on[- ]?going|releasing|publishing|current|em andamento|em lancamento|publicando|ativo)\b/.test(norm)) {
-      return 'On Going';
+    if (
+      /^(?:updating|n\/a|none|unknown|desconhecido|tba|tbd|upcoming|unreleased|-|—|_|\?|not[_ ]yet[_ ](?:released|published))$/.test(
+        norm
+      ) ||
+      /\b(?:not yet published|not yet released)\b/.test(norm)
+    ) {
+      return '';
     }
+
     if (/\b(?:hiatus|em hiato|on hiatus)\b/.test(norm)) {
       return 'Hiatus';
     }
-    if (/\b(?:completed?|finished|finalizado|finalizada|concluido|concluida|completo|completa)\b/.test(norm)) {
-      return 'Completa';
+    if (/\b(?:axed)\b/.test(norm)) {
+      return 'Axed';
+    }
+    if (/\b(?:cancell?ed|discontinued|cancelado|cancelada)\b/.test(norm)) {
+      return 'Cancelada';
     }
     if (/\b(?:dropped|abandonado|abandonada)\b/.test(norm)) {
       return 'Dropped';
@@ -271,13 +278,13 @@
     if (/\b(?:stalled|parado|parada|pausado|pausada)\b/.test(norm)) {
       return 'Parada';
     }
-    if (/\b(?:axed)\b/i.test(norm)) {
-      return 'Axed';
+    if (/\b(?:completed?|finished|finalizado|finalizada|concluido|concluida|completo|completa)\b/.test(norm)) {
+      return 'Completa';
     }
-    if (/\b(?:cancell?ed|discontinued|cancelado|cancelada)\b/.test(norm)) {
-      return 'Cancelada';
+    if (/\b(?:ongoing|on[- ]?going|releasing|publishing|current|em andamento|em lancamento|publicando|ativo)\b/.test(norm)) {
+      return 'On Going';
     }
-    return clean.length <= 32 ? clean : '';
+    return '';
   };
 
   const getWorkStatusCategory = (siteStatus) => {

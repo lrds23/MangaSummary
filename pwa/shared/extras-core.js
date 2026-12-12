@@ -264,10 +264,33 @@
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
 
+  const applyAutoCompleteReadingStatus = (item) => {
+    if (!item || typeof item !== 'object') return false;
+    const cur = parseFloat(String(item.chapter ?? '').replace(',', '.'));
+    const total = parseFloat(String(item.latestChapter ?? '').replace(',', '.'));
+    if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(cur)) return false;
+
+    const cat = X.getWorkStatusCategory ? X.getWorkStatusCategory(item.siteStatus) : '';
+    if (cat === 'completed' && cur >= total) {
+      if (item.status !== 'Completo') {
+        item.previousStatus = item.status || 'Lendo';
+        item.status = 'Completo';
+        return true;
+      }
+      return false;
+    }
+    if (cur < total && item.status === 'Completo') {
+      item.status = item.previousStatus || 'Lendo';
+      delete item.previousStatus;
+      return true;
+    }
+    return false;
+  };
+
   Object.assign(X, {
     normForDup,
     MAX_HISTORY, DAY_MS, normalizeSearchText, normalizeAltTitles,
     mergeAltTitles, normalizeRelations, mergeRelations, clampSiteRating,
-    recordHistory, computeStats
+    recordHistory, computeStats, applyAutoCompleteReadingStatus
   });
 })();

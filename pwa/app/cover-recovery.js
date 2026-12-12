@@ -325,6 +325,9 @@
     if (idx >= 0 && Array.isArray(readings[idx].relatedIds)) {
       entry.relatedIds = readings[idx].relatedIds;
     }
+    if (idx >= 0 && readings[idx].previousStatus) {
+      entry.previousStatus = readings[idx].previousStatus;
+    }
     entry.history = globalThis.ReadingExtras
       ? globalThis.ReadingExtras.recordHistory(existingHistory, entry.chapter, entry.url)
       : existingHistory || [];
@@ -338,6 +341,10 @@
       } else {
         entry.latestChapter = rawLatest;
       }
+    }
+
+    if (globalThis.ReadingExtras?.applyAutoCompleteReadingStatus) {
+      globalThis.ReadingExtras.applyAutoCompleteReadingStatus(entry);
     }
 
     if (idx >= 0) {

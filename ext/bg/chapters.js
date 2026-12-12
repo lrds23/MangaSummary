@@ -213,12 +213,14 @@ const checkNewChapters = async (forceNotify = false) => {
         (item.latestChapter !== res.latestChapter ||
           item.latestChapterUrl !== res.latestChapterUrl)
       ) {
-        readings[index] = {
+        const nextItem = {
           ...item,
           latestChapter: res.latestChapter,
           latestChapterUrl: res.latestChapterUrl,
           updatedAt: Date.now()
         };
+        globalThis.ReadingExtras?.applyAutoCompleteReadingStatus?.(nextItem);
+        readings[index] = nextItem;
         anyChanged = true;
         changedItems.push(readings[index]);
         if (!Number.isNaN(curNum) && resNum > curNum) {

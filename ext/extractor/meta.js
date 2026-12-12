@@ -146,52 +146,118 @@
   const author = extractAuthor();
 
   // 6. Extract Genres
+  const normGenreCmp = (s) =>
+    cleanText(s)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const isValidGenreCandidate = (raw, seriesTitle = '') => {
+    const txt = cleanText(raw);
+    if (!txt || txt.length < 2 || txt.length > 40) return false;
+    if (txt.split(/\s+/).filter(Boolean).length > 4) return false;
+    if (
+      /^(?:more|ver mais|see all|show all|\+|genres?|g[êe]neros?|tags?|all|todos|status|type|author|artist|read|ler|home|in[ií]cio|n\/a|none|unknown|-|—|\?)$/i.test(
+        txt
+      )
+    ) {
+      return false;
+    }
+    if (
+      /\b(?:chapter|cap[ií]tulo|cap\.?|ch\.?|chap\.?|epis[oó]dio|episode|ep\.?|vol(?:ume)?\.?)\s*#?\d+/i.test(
+        txt
+      ) ||
+      /^\d+(?:[.,]\d+)?$/.test(txt) ||
+      /^#\d+$/.test(txt) ||
+      /\s+\d+(?:[.,]\d+)?$/.test(txt) ||
+      /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b/.test(txt)
+    ) {
+      return false;
+    }
+    const normTitle = normGenreCmp(seriesTitle).replace(/\s+\d+(?:[.,]\d+)?$/, '').trim();
+    const normTxt = normGenreCmp(txt);
+    if (normTitle && normTitle.length >= 3) {
+      if (
+        normTxt === normTitle ||
+        normTxt.startsWith(normTitle + ' ') ||
+        (normTxt.length >= 6 && normTitle.includes(normTxt))
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const isGenreNoiseEl = (el) => {
+    if (!el) return true;
+    if (
+      el.closest &&
+      el.closest(
+        'nav, header, footer, aside, select, [role="navigation"], [aria-label*="breadcrumb" i], [class*="breadcrumb" i], [class*="chapter" i], [id*="chapter" i], [class*="author" i], [class*="artist" i], [class*="related" i], [class*="recommend" i], [class*="similar" i], [class*="popular" i], [class*="trending" i], [class*="sidebar" i], [class*="menu" i], [class*="nav" i], [class*="carousel" i], [class*="slider" i]'
+      )
+    ) {
+      return true;
+    }
+    if (el.tagName === 'A') {
+      const href = el.getAttribute('href') || '';
+      if (/(?:^|[\/\-_])(?:chapter|cap[ií]tulo|cap|chap|ch|epis[oó]dio|episode|ep)[-_/]?\d+/i.test(href)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const extractGenres = () => {
     for (const ld of jsonLdItems) {
       const rawGenre = ld?.genre || ld?.keywords;
       if (!rawGenre) continue;
-      if (Array.isArray(rawGenre)) {
-        const list = rawGenre.map((g) => cleanText(typeof g === 'string' ? g : g?.name)).filter(Boolean);
-        if (list.length > 0) return list.slice(0, 8).join(', ');
-      }
-      if (typeof rawGenre === 'string' && cleanText(rawGenre)) {
-        return rawGenre
-          .split(/[,;|]/)
-          .map((g) => cleanText(g))
-          .filter(Boolean)
-          .slice(0, 8)
-          .join(', ');
-      }
+      const rawList = Array.isArray(rawGenre)
+        ? rawGenre.map((g) => cleanText(typeof g === 'string' ? g : g?.name))
+        : typeof rawGenre === 'string'
+          ? rawGenre.split(/[,;|]/).map((g) => cleanText(g))
+          : [];
+      const list = rawList.filter((g) => isValidGenreCandidate(g, title));
+      if (list.length > 0) return Array.from(new Set(list)).slice(0, 8).join(', ');
     }
 
     const set = new Set();
     const addGenreCandidate = (raw) => {
       const txt = cleanText(raw);
-      if (
-        txt &&
-        txt.length >= 2 &&
-        txt.length < 32 &&
-        !/^(more|ver mais|\+|genres?|g[êe]neros?|tags?|all|todos)$/i.test(txt)
-      ) {
+      if (isValidGenreCandidate(txt, title)) {
         set.add(txt);
       }
     };
 
     const genreEls = document.querySelectorAll(
-      '.genres-content a, .mgen a, [class*="genre"] a, [class*="genre"] button, [class*="genre"] span, [class*="tag"] a, [rel="tag"], a[href*="/genre/"], a[href*="/genres/"], a[href*="genre="], a[href*="genres="], a[href*="/tag/"]'
+      '.genres-content a, .mgen a, [class*="genre" i] a, [class*="genre" i] button, [class*="genre" i] span, [class*="tag" i] a, [rel="tag"], a[href*="/genre/"], a[href*="/genres/"], a[href*="genre="], a[href*="genres="], a[href*="/tag/"]'
     );
-    genreEls.forEach((el) => addGenreCandidate(el.textContent));
+    genreEls.forEach((el) => {
+      if (!isGenreNoiseEl(el)) addGenreCandidate(el.textContent);
+    });
 
-    // Look for a heading/label "Genres" / "Gêneros" and read chips from its sibling or parent container
+    // Look for a heading/label "Genres" / "Gêneros" and read chips from its sibling or tight parent container
     if (set.size === 0) {
-      const labelNodes = document.querySelectorAll('h2, h3, h4, h5, span, p, strong, b, label');
+      const labelNodes = document.querySelectorAll('h2, h3, h4, h5, span, p, strong, b, label, dt, th');
       for (const node of labelNodes) {
+        if (isGenreNoiseEl(node)) continue;
         const txt = cleanText(node.textContent).replace(/[:：]$/, '');
         if (/^(?:genres?|g[êe]neros?|tags?)$/i.test(txt)) {
-          const container = node.nextElementSibling || node.parentElement;
+          const sibling = node.nextElementSibling;
+          const parent = node.parentElement;
+          const container =
+            sibling && !isGenreNoiseEl(sibling)
+              ? sibling
+              : parent &&
+                  !isGenreNoiseEl(parent) &&
+                  (parent.textContent || '').length <= 350 &&
+                  !parent.querySelector('[class*="chapter" i], [id*="chapter" i]')
+                ? parent
+                : null;
           if (container) {
             container.querySelectorAll('a, button, span').forEach((chip) => {
-              if (chip !== node && chip.children.length === 0) {
+              if (chip !== node && chip.children.length === 0 && !isGenreNoiseEl(chip)) {
                 addGenreCandidate(chip.textContent);
               }
             });
@@ -206,7 +272,13 @@
     }
 
     const infoGenres = getFromInfoMap(['genre', 'genres', 'gênero', 'gêneros', 'genero', 'generos', 'tags']);
-    if (infoGenres) return infoGenres;
+    if (infoGenres) {
+      const filtered = infoGenres
+        .split(/[,;|]/)
+        .map((g) => cleanText(g))
+        .filter((g) => isValidGenreCandidate(g, title));
+      if (filtered.length > 0) return Array.from(new Set(filtered)).slice(0, 8).join(', ');
+    }
 
     return '';
   };

@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cacheImageInBackground, invalidateCoverCache } from '../imageCache';
 import { deleteReading, syncReadings, upsertReading, type SiteRuleSnapshotEntry } from '../supabase';
 import {
-  ensureChapterUrl, getFallbackChapterUrl, incrementChapterString, isSiteRuleLocked, learnSiteRuleFromUrl, mergeAltTitles, mergeRelations,
+  applyAutoCompleteReadingStatus, ensureChapterUrl, getFallbackChapterUrl, incrementChapterString, isSiteRuleLocked, learnSiteRuleFromUrl, mergeAltTitles, mergeRelations,
   normalizeAltTitles, normalizeCoverUrl, normalizeRelations, normalizeSiteStatus, parseChapterNum, recordHistory, type SiteRuleInput,
 } from '../helpers';
 import type { ReadingFormData } from '../components/Modals';
@@ -46,7 +46,7 @@ export function useReadingActions(s: any) {
         const nextReleaseDay =
           nextSiteStatus.toLowerCase() === 'hiatus' ? 'hiatus' : data.releaseDay;
 
-        savedItem = {
+        savedItem = applyAutoCompleteReadingStatus({
           ...editingReading,
           ...data,
           altTitles: normalizeAltTitles(data.altTitles),
@@ -57,7 +57,7 @@ export function useReadingActions(s: any) {
           latestChapter: nextLatestChapter,
           latestChapterUrl: nextLatestChapterUrl,
           updatedAt: now,
-        };
+        });
         nextReadings = readings.map((r: any) => (r.id === editingReading.id ? savedItem : r));
       } else {
         const nextUrl = ensureChapterUrl(
@@ -67,7 +67,7 @@ export function useReadingActions(s: any) {
           '',
           siteRules as Record<string, SiteRuleInput>
         );
-        savedItem = normalizeReading({
+        savedItem = applyAutoCompleteReadingStatus(normalizeReading({
           id: generateId('rd'),
           ...data,
           altTitles: normalizeAltTitles(data.altTitles),
@@ -77,7 +77,7 @@ export function useReadingActions(s: any) {
           altUrls: [],
           createdAt: now,
           updatedAt: now,
-        });
+        }));
         nextReadings = [savedItem, ...readings];
       }
 
@@ -271,14 +271,14 @@ export function useReadingActions(s: any) {
         }
       }
 
-      const updated: Reading = {
+      const updated: Reading = applyAutoCompleteReadingStatus({
         ...item,
         chapter: nextChap,
         history: nextHistory,
         latestChapter: nextLatestChapter,
         latestChapterUrl: nextLatestChapterUrl,
         updatedAt: Date.now(),
-      };
+      });
 
       const nextReadings = readings.map((r: any) => (r.id === item.id ? updated : r));
       await persistReadings(nextReadings);

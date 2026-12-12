@@ -120,10 +120,59 @@ const createReadingCardActions = (item, itemRule, cardHref) => {
     const chapGroup = document.createElement('div');
     chapGroup.className = 'chap-group';
 
+    const stepCardChapter = async (delta) => {
+      const raw = String(item.chapter || '0').trim().replace(',', '.');
+      const cur = parseFloat(raw);
+      const base = Number.isFinite(cur) ? cur : 0;
+      const next = Math.max(0, Math.round((base + delta) * 100) / 100);
+      const nextStr = String(next);
+      item.chapter = nextStr;
+      if (delta > 0 && globalThis.ReadingExtras?.recordHistory) {
+        item.history = globalThis.ReadingExtras.recordHistory(item.history, nextStr, item.url);
+      }
+      if (item.latestChapter) {
+        const latNum = parseFloat(String(item.latestChapter).replace(',', '.'));
+        if (!Number.isNaN(latNum) && next > latNum) {
+          item.latestChapter = nextStr;
+        }
+      }
+      globalThis.ReadingExtras?.applyAutoCompleteReadingStatus?.(item, item.previousStatus || item.status);
+      item.updatedAt = Date.now();
+      await saveReadings();
+      syncCloudAction(
+        () => window.SupabaseSync.upsertReading(item),
+        'popup:chapStepSync',
+        'readings',
+        { type: 'upsert', id: item.id, item }
+      );
+      renderList();
+    };
+
+    const decBtn = document.createElement('button');
+    decBtn.type = 'button';
+    decBtn.className = 'plus-one-btn chap-step-btn';
+    decBtn.textContent = '−1';
+    decBtn.title = 'Capítulo -1';
+    decBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void stepCardChapter(-1);
+    });
+
     const chapBadge = document.createElement('span');
     chapBadge.className = 'chap-badge';
     chapBadge.textContent = `Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`;
-    chapGroup.appendChild(chapBadge);
+
+    const incBtn = document.createElement('button');
+    incBtn.type = 'button';
+    incBtn.className = 'plus-one-btn chap-step-btn';
+    incBtn.textContent = '+1';
+    incBtn.title = 'Capítulo +1';
+    incBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void stepCardChapter(1);
+    });
+
+    chapGroup.append(decBtn, chapBadge, incBtn);
     actionsDiv.appendChild(chapGroup);
 
     if (item.latestChapter) {

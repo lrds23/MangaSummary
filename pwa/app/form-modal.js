@@ -171,7 +171,13 @@
       urlInput.value = item.url || '';
       publisherInput.value = item.publisher || '';
       statusInput.value = item.status || 'Lendo';
-      if (editSiteStatusInput) editSiteStatusInput.value = item.siteStatus || '';
+      if (editSiteStatusInput) {
+        const rawSiteStatus = item.siteStatus || '';
+        const normSiteStatus = globalThis.ReadingExtras?.normalizeSiteStatus
+          ? globalThis.ReadingExtras.normalizeSiteStatus(rawSiteStatus)
+          : rawSiteStatus;
+        editSiteStatusInput.value = normSiteStatus || '';
+      }
       authorInput.value = item.author || '';
       genresInput.value = item.genres || '';
       if (tagsInput) tagsInput.value = item.tags || '';

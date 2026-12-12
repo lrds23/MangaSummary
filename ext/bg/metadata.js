@@ -238,6 +238,10 @@ const enrichReadingFromSeriesPage = async (readingId, options = {}) => {
         didChange = true;
       }
 
+      if (globalThis.ReadingExtras?.applyAutoCompleteReadingStatus?.(next, targetItem.previousStatus || targetItem.status)) {
+        didChange = true;
+      }
+
       return { mergedItem: next, didChange };
     };
 

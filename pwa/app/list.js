@@ -330,6 +330,9 @@
               if (isNewer || isSame) {
                 item.latestChapter = res.latestChapter;
                 if (res.latestChapterUrl) item.latestChapterUrl = res.latestChapterUrl;
+                if (globalThis.ReadingExtras?.applyAutoCompleteReadingStatus) {
+                  globalThis.ReadingExtras.applyAutoCompleteReadingStatus(item);
+                }
                 item.updatedAt = Date.now();
                 updatedItems.push(item);
               }

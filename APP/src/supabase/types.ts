@@ -49,6 +49,7 @@ export interface ReadingItem {
   url: string;
   publisher?: string;
   status?: string;
+  previousStatus?: string;
   siteStatus?: string;
   author?: string;
   genres?: string;

@@ -269,6 +269,20 @@ function startStaticServer() {
 
       let relPath = decodeURIComponent(reqUrl.pathname);
       if (relPath === '/') relPath = '/index.html';
+
+      if (relPath === '/pc-icon-256.png' || relPath === '/pc-icon-1024.png') {
+        const assetName = relPath === '/pc-icon-1024.png' ? 'icon.png' : 'favicon.png';
+        const assetPath = path.join(APP_DIR, 'assets', assetName);
+        if (fs.existsSync(assetPath)) {
+          res.writeHead(200, {
+            'Content-Type': 'image/png',
+            'Cache-Control': 'no-store, no-cache, must-revalidate'
+          });
+          fs.createReadStream(assetPath).pipe(res);
+          return;
+        }
+      }
+
       const filePath = path.join(DIST_DIR, relPath);
       const safePath = filePath.startsWith(DIST_DIR) ? filePath : path.join(DIST_DIR, 'index.html');
       const target =
@@ -280,6 +294,22 @@ function startStaticServer() {
       const headers = { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' };
       if (ext === '.html' || ext === '.ico' || ext === '.png') {
         headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+      }
+      if (ext === '.html' && path.basename(target) === 'index.html') {
+        try {
+          let html = fs.readFileSync(target, 'utf8');
+          if (!html.includes('/pc-icon-256.png')) {
+            const iconTags =
+              '<link rel="icon" type="image/png" sizes="256x256" href="/pc-icon-256.png?v=3" />' +
+              '<link rel="icon" type="image/png" sizes="1024x1024" href="/pc-icon-1024.png?v=3" />';
+            html = html.replace('</head>', `${iconTags}</head>`);
+          }
+          res.writeHead(200, headers);
+          res.end(html);
+          return;
+        } catch {
+          // Fall through to stream
+        }
       }
       res.writeHead(200, headers);
       fs.createReadStream(target).pipe(res);

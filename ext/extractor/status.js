@@ -3,26 +3,37 @@
   const { cleanText, getMeta, jsonLdItems, url, hostname, getFromInfoMap, chapter, title } = E;
   const normalizeSiteStatus = (raw) => {
     const clean = cleanText(raw);
-    if (!clean) return '';
-    if (/^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?)$/i.test(clean)) return '';
+    if (!clean || clean.length > 48) return '';
+    if (/^(?:updating|n\/a|none|unknown|desconhecido|tba|soon|not_yet_released|-|—|_|\?)$/i.test(clean)) return '';
+    if (
+      /\b(?:chapter|cap[ií]tulo|cap\.?|ch\.?|ep\.?|episode|vol(?:ume)?\.?)\s*#?\d+/i.test(clean) ||
+      /^\d+(?:[.,]\d+)?$/.test(clean) ||
+      /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/.test(clean) ||
+      /\b\d+\s*(?:min|minute|hour|hr|day|week|month|year|hora|dia|semana|m[eê]s|ano)s?\s*(?:ago|atr[aá]s)\b/i.test(clean) ||
+      /\d+(?:[.,]\d+)?\s*\/\s*\d+|[★⭐]/.test(clean) ||
+      /\b\d+(?:[.,]\d+)?\s*[kmb]?\s*(?:views?|visualiza[çc][oõ]es|leituras?|reads?|followers?|bookmarks?)\b/i.test(clean) ||
+      /^(?:read(?:\s+now|\s+first|\s+latest)?|ler(?:\s+agora)?|bookmark|follow|subscribe|login|sign\s*in|share|report)$/i.test(clean)
+    ) {
+      return '';
+    }
     const norm = clean
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
 
-    if (/\b(?:ongoing|on[- ]?going|releasing|publishing|em andamento|em lancamento|publicando)\b/.test(norm)) {
+    if (/\b(?:ongoing|on[- ]?going|in progress|releasing|publishing|serializing|em andamento|em lancamento|publicando|lancando)\b/.test(norm)) {
       return 'On Going';
     }
-    if (/\b(?:hiatus|em hiato|on hiatus)\b/.test(norm)) {
+    if (/\b(?:hiatus|em hiato|on hiatus|indefinite hiatus)\b/.test(norm)) {
       return 'Hiatus';
     }
-    if (/\b(?:completed?|finished|finalizado|finalizada|concluido|concluida|completo|completa)\b/.test(norm)) {
+    if (/\b(?:completed?|complete|finished|finalizado|finalizada|concluido|concluida|completo|completa|ended|encerrado|encerrada)\b/.test(norm)) {
       return 'Completa';
     }
-    if (/\b(?:dropped|abandonado|abandonada)\b/.test(norm)) {
+    if (/\b(?:dropped|abandonado|abandonada|descontinuado|descontinuada|discontinued)\b/.test(norm)) {
       return 'Dropped';
     }
-    if (/\b(?:stalled|parado|parada|pausado|pausada)\b/.test(norm)) {
+    if (/\b(?:stalled|parado|parada|pausado|pausada|paused|on hold)\b/.test(norm)) {
       return 'Parada';
     }
     if (/\b(?:axed)\b/.test(norm)) {
@@ -31,7 +42,21 @@
     if (/\b(?:cancell?ed|cancelado|cancelada)\b/.test(norm)) {
       return 'Cancelada';
     }
-    return clean.length <= 32 ? clean : '';
+    return '';
+  };
+
+  const isStatusNoiseEl = (el) => {
+    if (!el) return true;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'BUTTON' || tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'OPTION') {
+      return true;
+    }
+    return Boolean(
+      el.closest &&
+        el.closest(
+          'nav, header, footer, aside, button, select, [class*="sidebar" i], [class*="related" i], [class*="recommend" i], [class*="comment" i], [class*="chapter" i], [class*="user" i], [class*="login" i], [class*="reading-list" i]'
+        )
+    );
   };
 
   const extractSiteStatus = () => {
@@ -68,27 +93,18 @@
     ];
     for (const sel of badgeSelectors) {
       const el = document.querySelector(sel);
-      if (el) {
+      if (el && !isStatusNoiseEl(el)) {
         const raw = el.getAttribute('data-status') || el.getAttribute('content') || el.textContent;
         const normalized = normalizeSiteStatus(raw);
         if (normalized) return normalized;
       }
     }
 
-    const CANONICAL_STATUSES = new Set([
-      'On Going',
-      'Hiatus',
-      'Completa',
-      'Dropped',
-      'Parada',
-      'Cancelada',
-      'Axed'
-    ]);
     const statusNodes = document.querySelectorAll('[class*="status" i]');
     for (const el of statusNodes) {
-      if (el.children.length > 0) continue;
+      if (el.children.length > 0 || isStatusNoiseEl(el)) continue;
       const normalized = normalizeSiteStatus(el.textContent);
-      if (CANONICAL_STATUSES.has(normalized)) return normalized;
+      if (normalized) return normalized;
     }
 
     return '';

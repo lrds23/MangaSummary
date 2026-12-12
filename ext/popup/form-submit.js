@@ -107,25 +107,6 @@ if (enrichFormBtn) {
   });
 }
 
-openSeriesUrlBtn.addEventListener('click', () => {
-  const raw = urlInput.value.trim();
-  if (!raw) return showToast('Nenhuma URL informada.');
-  const target = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(raw) : raw;
-  chrome.tabs.create({ url: target });
-});
-
-openChapterUrlBtn.addEventListener('click', async () => {
-  const raw = urlInput.value.trim();
-  if (!raw) return showToast('Nenhuma URL informada.');
-  const chap = chapterInput.value.trim();
-  let target = raw;
-  if (chap && globalThis.SiteRules) {
-    const rule = await globalThis.SiteRules.getRuleForUrl(raw);
-    target = globalThis.SiteRules.ensureChapterUrl(raw, chap, rule);
-  }
-  chrome.tabs.create({ url: target });
-});
-
 coverUrlInput.addEventListener('input', () => {
   updateCoverPreview(coverUrlInput.value.trim());
 });
@@ -348,6 +329,19 @@ form.addEventListener('submit', async (e) => {
     if (!Number.isNaN(savedNum) && !Number.isNaN(latestNum) && savedNum > latestNum) {
       entryData.latestChapter = chapterVal;
       entryData.latestChapterUrl = finalUrl || matchedExisting?.latestChapterUrl || '';
+    }
+  }
+
+  if (matchedExisting?.previousStatus && entryData.status === 'Completo') {
+    entryData.previousStatus = matchedExisting.previousStatus;
+  }
+  if (globalThis.ReadingExtras?.applyAutoCompleteReadingStatus) {
+    globalThis.ReadingExtras.applyAutoCompleteReadingStatus(
+      entryData,
+      matchedExisting?.previousStatus || matchedExisting?.status
+    );
+    if (statusInput && statusInput.value !== entryData.status) {
+      statusInput.value = entryData.status;
     }
   }
 

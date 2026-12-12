@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Alert, Animated, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { checkMangaDexChapter, incrementChapterString, parseChapterNum } from '../helpers';
+import { applyAutoCompleteReadingStatus, checkMangaDexChapter, incrementChapterString, parseChapterNum } from '../helpers';
 import { deleteNotification, upsertBatch, upsertNotification } from '../supabase';
 import type { AppNotification, Reading } from '../types';
 import { generateId, STORAGE_KEYS, type SupabaseNotificationItem, type SupabaseReadingItem } from './constants';
@@ -48,12 +48,12 @@ export function useNotificationsAndUpdates(s: any) {
           (!Number.isFinite(curNum) || foundNum > curNum);
 
         if (shouldSaveLatest) {
-          const updatedItem: Reading = {
+          const updatedItem: Reading = applyAutoCompleteReadingStatus({
             ...item,
             latestChapter: res.latestChapter,
             latestChapterUrl: res.latestChapterUrl,
             updatedAt: now,
-          };
+          });
           updatedMap.set(item.id, updatedItem);
 
           if (isNewChapterForUser) {

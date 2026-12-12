@@ -23,6 +23,7 @@ export interface ReadingItem {
   chapter?: string | number;
   type?: string;
   status?: string;
+  previousStatus?: string;
   siteStatus?: string;
   publisher?: string;
   author?: string;

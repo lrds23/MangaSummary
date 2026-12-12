@@ -72,26 +72,36 @@ const cleanSeriesTitle = (raw, rawUrl = '', siteName = '') => {
 
 const normalizeSiteStatus = (raw) => {
   const clean = String(raw || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return '';
-  if (/^(?:updating|n\/a|none|unknown|desconhecido|-|—|_|\?|not_yet_released)$/i.test(clean)) return '';
+  if (!clean || clean.length > 48) return '';
+  if (/^(?:updating|n\/a|none|unknown|desconhecido|tba|soon|-|—|_|\?|not_yet_released)$/i.test(clean)) return '';
+  if (
+    /\b(?:chapter|cap[ií]tulo|cap\.?|ch\.?|ep\.?|episode|vol(?:ume)?\.?)\s*#?\d+/i.test(clean) ||
+    /^\d+(?:[.,]\d+)?$/.test(clean) ||
+    /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/.test(clean) ||
+    /\b\d+\s*(?:min|minute|hour|hr|day|week|month|year|hora|dia|semana|m[eê]s|ano)s?\s*(?:ago|atr[aá]s)\b/i.test(clean) ||
+    /\d+(?:[.,]\d+)?\s*\/\s*\d+|[★⭐]/.test(clean) ||
+    /\b\d+(?:[.,]\d+)?\s*[kmb]?\s*(?:views?|visualiza[çc][oõ]es|leituras?|reads?|followers?|bookmarks?)\b/i.test(clean)
+  ) {
+    return '';
+  }
   const norm = clean
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
 
-  if (/\b(?:ongoing|on[- ]?going|releasing|publishing|em andamento|em lancamento|publicando)\b/.test(norm)) {
+  if (/\b(?:ongoing|on[- ]?going|in progress|releasing|publishing|serializing|em andamento|em lancamento|publicando|lancando)\b/.test(norm)) {
     return 'On Going';
   }
-  if (/\b(?:hiatus|em hiato|on hiatus)\b/.test(norm)) {
+  if (/\b(?:hiatus|em hiato|on hiatus|indefinite hiatus)\b/.test(norm)) {
     return 'Hiatus';
   }
-  if (/\b(?:completed?|finished|finalizado|finalizada|concluido|concluida|completo|completa)\b/.test(norm)) {
+  if (/\b(?:completed?|complete|finished|finalizado|finalizada|concluido|concluida|completo|completa|ended|encerrado|encerrada)\b/.test(norm)) {
     return 'Completa';
   }
-  if (/\b(?:dropped|abandonado|abandonada)\b/.test(norm)) {
+  if (/\b(?:dropped|abandonado|abandonada|descontinuado|descontinuada|discontinued)\b/.test(norm)) {
     return 'Dropped';
   }
-  if (/\b(?:stalled|parado|parada|pausado|pausada)\b/.test(norm)) {
+  if (/\b(?:stalled|parado|parada|pausado|pausada|paused|on hold)\b/.test(norm)) {
     return 'Parada';
   }
   if (/\b(?:axed)\b/.test(norm)) {
@@ -100,7 +110,7 @@ const normalizeSiteStatus = (raw) => {
   if (/\b(?:cancell?ed|cancelado|cancelada)\b/.test(norm)) {
     return 'Cancelada';
   }
-  return clean.length <= 32 ? clean : '';
+  return '';
 };
 
 const isSiteOrGenericTitle = (txt, rawUrl = '', siteName = '') => {
@@ -345,5 +355,32 @@ const extractMaxChapterFromHtml = (html, baseUrl, options = {}) => {
   }
 
   return { maxNum, maxChapStr, maxUrl };
+};
+
+const isValidScrapedGenre = (raw, seriesTitle = '') => {
+  const txt = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!txt || txt.length < 2 || txt.length > 40 || txt.split(/\s+/).filter(Boolean).length > 4) return false;
+  if (/^(?:more|ver mais|see all|show all|\+|genres?|g[êe]neros?|tags?|all|todos|status|type|author|artist|read|ler|home|in[ií]cio|n\/a|none|unknown|-|—|\?)$/i.test(txt)) {
+    return false;
+  }
+  if (
+    /\b(?:chapter|cap[ií]tulo|cap\.?|ch\.?|chap\.?|epis[oó]dio|episode|ep\.?|vol(?:ume)?\.?)\s*#?\d+/i.test(txt) ||
+    /^\d+(?:[.,]\d+)?$/.test(txt) ||
+    /^#\d+$/.test(txt) ||
+    /\s+\d+(?:[.,]\d+)?$/.test(txt) ||
+    /\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b/.test(txt)
+  ) {
+    return false;
+  }
+  const normCmp = (s) =>
+    String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  const normTitle = normCmp(seriesTitle).replace(/\s+\d+(?:[.,]\d+)?$/, '').trim();
+  const normTxt = normCmp(txt);
+  if (normTitle && normTitle.length >= 3) {
+    if (normTxt === normTitle || normTxt.startsWith(normTitle + ' ') || (normTxt.length >= 6 && normTitle.includes(normTxt))) {
+      return false;
+    }
+  }
+  return true;
 };
 

@@ -123,7 +123,7 @@
       }
     }
 
-    return {
+    const merged = {
       ...winnerItem,
       siteStatus: winnerItem.siteStatus || otherItem.siteStatus || '',
       siteRating: Number(winnerItem.siteRating) || Number(otherItem.siteRating) || 0,
@@ -132,6 +132,13 @@
       altTitles: mergeAltTitles(winnerItem.altTitles, otherItem.altTitles),
       relations: mergeRelations(winnerItem.relations, otherItem.relations)
     };
+    if (merged.status === 'Completo') {
+      const prev = winnerItem.previousStatus || otherItem.previousStatus;
+      if (prev && prev !== 'Completo') merged.previousStatus = prev;
+    } else if ('previousStatus' in merged) {
+      delete merged.previousStatus;
+    }
+    return merged;
   };
 
   const deepEqualJson = (a, b) => {

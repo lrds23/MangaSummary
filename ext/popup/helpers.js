@@ -1,7 +1,4 @@
-const applyIconsToStaticUI = () => {
-  setAppIconContent(openSeriesUrlBtn, 'series', 'home', 15);
-  setAppIconContent(openChapterUrlBtn, 'chapter', 'book', 15);
-};
+const applyIconsToStaticUI = () => {};
 
 const applyModeIcon = (mode) => {
   if (!themeToggleBtn) return;

@@ -262,8 +262,49 @@
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
 
+  const applyAutoCompleteReadingStatus = (item, prevStatusHint) => {
+    if (!item || typeof item !== 'object') return false;
+    const rawSiteStatus = item.siteStatus || item.work_status || '';
+    const wsCat = typeof X.getWorkStatusCategory === 'function' ? X.getWorkStatusCategory(rawSiteStatus) : '';
+    const cur = parseFloat(String(item.chapter ?? item.current_chapter ?? '').replace(',', '.'));
+    const total = parseFloat(String(item.latestChapter ?? item.total_chapters ?? '').replace(',', '.'));
+
+    if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(cur)) return false;
+
+    if (wsCat === 'completed' && cur >= total) {
+      if (item.status !== 'Completo') {
+        const prev =
+          prevStatusHint && prevStatusHint !== 'Completo'
+            ? prevStatusHint
+            : item.status && item.status !== 'Completo'
+              ? item.status
+              : item.previousStatus && item.previousStatus !== 'Completo'
+                ? item.previousStatus
+                : 'Lendo';
+        item.previousStatus = prev || 'Lendo';
+        item.status = 'Completo';
+        return true;
+      }
+      return false;
+    }
+
+    if (cur < total && item.status === 'Completo') {
+      item.status =
+        item.previousStatus && item.previousStatus !== 'Completo'
+          ? item.previousStatus
+          : prevStatusHint && prevStatusHint !== 'Completo'
+            ? prevStatusHint
+            : 'Lendo';
+      delete item.previousStatus;
+      return true;
+    }
+
+    return false;
+  };
+
   Object.assign(X, {
     normForDup,
+    applyAutoCompleteReadingStatus,
     MAX_HISTORY, DAY_MS, normalizeSearchText, normalizeAltTitles,
     normalizeRelations, mergeRelations, mergeAltTitles, recordHistory, computeStats
   });

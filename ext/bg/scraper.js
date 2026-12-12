@@ -117,9 +117,11 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
     }
     if (!result.genres && (item.genre || item.keywords)) {
       const rawGenre = item.genre || item.keywords;
-      result.genres = Array.isArray(rawGenre)
-        ? rawGenre.map((g) => (typeof g === 'string' ? g : g?.name || '')).filter(Boolean).slice(0, 8).join(', ')
-        : String(rawGenre).split(/[,;|]/).map((s) => s.trim()).filter(Boolean).slice(0, 8).join(', ');
+      const list = Array.isArray(rawGenre)
+        ? rawGenre.map((g) => (typeof g === 'string' ? g : g?.name || '').trim())
+        : String(rawGenre).split(/[,;|]/).map((s) => s.trim());
+      const valid = Array.from(new Set(list.filter((g) => isValidScrapedGenre(g, result.title))));
+      if (valid.length > 0) result.genres = valid.slice(0, 8).join(', ');
     }
     if (!result.publisher && item.publisher) {
       const pub = resolveLdRef(item.publisher);
@@ -194,25 +196,31 @@ const extractSeriesMetadataFromHtml = (html, baseUrl) => {
   if (!result.genres) {
     const genreSet = new Set();
     const linkMatches = html.matchAll(
-      /<a[^>]*href=["'][^"']*(?:\/genres?\/|genres?=|\/tag\/)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi
+      /<a[^>]*href=["']([^"']*(?:\/genres?\/|genres?=|\/tag\/)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi
     );
     for (const m of linkMatches) {
-      const txt = decodeHtmlEntities(stripTags(m[1]));
-      if (txt && txt.length >= 2 && txt.length < 32 && !/^(more|ver mais|\+|all|todos)$/i.test(txt)) {
+      const href = m[1] || '';
+      if (/(?:^|[\/\-_])(?:chapter|cap[ií]tulo|cap|chap|ch|epis[oó]dio|episode|ep)[-_/]?\d+/i.test(href)) {
+        continue;
+      }
+      const txt = decodeHtmlEntities(stripTags(m[2]));
+      if (isValidScrapedGenre(txt, result.title)) {
         genreSet.add(txt);
       }
     }
 
-    // Fallback: chips right after a "Genres" / "Gêneros" heading
+    // Fallback: chips right after a "Genres" / "Gêneros" heading (bounded to current container)
     if (genreSet.size === 0) {
       const blockMatch = html.match(
-        /<(?:h[1-6]|span|p|strong|b|div)[^>]*>\s*(?:Genres?|G[êe]neros?|Tags?)\s*:?\s*<\/(?:h[1-6]|span|p|strong|b|div)>([\s\S]{0,1500})/i
+        /<(?:h[1-6]|span|p|strong|b|dt|th|div)[^>]*>\s*(?:Genres?|G[êe]neros?|Tags?)\s*:?\s*<\/(?:h[1-6]|span|p|strong|b|dt|th|div)>([\s\S]{0,800})/i
       );
       if (blockMatch) {
-        const chipMatches = blockMatch[1].matchAll(/<(?:a|button|span)[^>]*>([^<]{2,30})<\/(?:a|button|span)>/gi);
+        const bounded = blockMatch[1].split(/<\/(?:dl|tr|ul|section)>|<h[1-6]\b|class=["'][^"']*(?:chapter|related|recommend)/i)[0];
+        const chipMatches = bounded.matchAll(/<(?:a|button|span)([^>]*)>([^<]{2,40})<\/(?:a|button|span)>/gi);
         for (const cm of chipMatches) {
-          const txt = decodeHtmlEntities(stripTags(cm[1]));
-          if (txt && !/^(more|ver mais|\+|all|todos|status|type|author|artist)$/i.test(txt)) {
+          if (/chapter|cap[ií]tulo/i.test(cm[1] || '')) continue;
+          const txt = decodeHtmlEntities(stripTags(cm[2]));
+          if (isValidScrapedGenre(txt, result.title)) {
             genreSet.add(txt);
             if (genreSet.size >= 8) break;
           }

@@ -199,6 +199,7 @@ export function normalizeReading(raw: Partial<Reading> & { id: string; title: st
     url: raw.url || '',
     publisher: raw.publisher || '',
     status: raw.status || 'Lendo',
+    ...(raw.previousStatus ? { previousStatus: raw.previousStatus } : {}),
     siteStatus: normalizedSiteStatus,
     author: raw.author || '',
     genres: raw.genres || '',

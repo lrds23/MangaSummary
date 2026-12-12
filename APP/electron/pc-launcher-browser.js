@@ -56,6 +56,9 @@ function refreshBrowserFaviconCache(profileDir) {
 
     const iconCandidates = [
       path.join(APP_DIR, 'public', 'favicon.ico'),
+      path.join(APP_DIR, 'assets', 'icon.png'),
+      path.join(APP_DIR, 'assets', 'favicon.png'),
+      path.join(__dirname, 'pc-launcher.js'),
       path.join(DIST_DIR, 'favicon.ico')
     ];
     const newestIconMtime = iconCandidates.reduce((latest, iconPath) => {

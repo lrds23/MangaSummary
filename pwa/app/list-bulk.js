@@ -207,6 +207,9 @@
                 changed = true;
               }
             }
+            if (globalThis.ReadingExtras?.applyAutoCompleteReadingStatus?.(item)) {
+              changed = true;
+            }
             if (changed) {
               item.updatedAt = Date.now();
               updatedItems.push(item);

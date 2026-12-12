@@ -233,6 +233,7 @@ const handleAutoTrackTab = async (tabId, tabUrl) => {
           savedItem.latestChapterUrl = tabUrl || savedItem.latestChapterUrl || '';
         }
       }
+      globalThis.ReadingExtras?.applyAutoCompleteReadingStatus?.(savedItem, existing.previousStatus || existing.status);
       readings[idx] = savedItem;
     } else {
       // New manga on an auto-track domain: ask user via floating card if enabled
