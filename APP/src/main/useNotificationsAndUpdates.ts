@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Alert, Animated, Linking, Platform } from 'react-native';
+import { useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { applyAutoCompleteReadingStatus, checkMangaDexChapter, incrementChapterString, parseChapterNum } from '../helpers';
+import { applyAutoCompleteReadingStatus, checkMangaDexChapter, parseChapterNum } from '../helpers';
 import { deleteNotification, upsertBatch, upsertNotification } from '../supabase';
 import type { AppNotification, Reading } from '../types';
 import { generateId, STORAGE_KEYS, type SupabaseNotificationItem, type SupabaseReadingItem } from './constants';

@@ -15,6 +15,10 @@
 
   const isValidRegex = (pattern) => {
     if (!pattern) return true;
+    if (globalThis.SiteRules?.isSafeRegex) {
+      return globalThis.SiteRules.isSafeRegex(pattern);
+    }
+    if (typeof pattern !== 'string' || pattern.length > 300) return false;
     try {
       new RegExp(pattern);
       return true;
@@ -23,15 +27,7 @@
     }
   };
 
-  const isValidOptionalUrl = (raw) => {
-    if (!raw) return true;
-    try {
-      const u = new URL(raw);
-      return u.protocol === 'http:' || u.protocol === 'https:';
-    } catch {
-      return false;
-    }
-  };
+  const isValidOptionalUrl = (raw) => !raw || Boolean(getSafeHttpUrl(raw));
 
   const closeSiteRuleForm = () => {
     editingRuleHost = null;

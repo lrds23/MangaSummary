@@ -147,7 +147,7 @@
 
     const frag = document.createDocumentFragment();
     for (const eng of active) {
-      const targetUrl = globalThis.SearchEngines.buildSearchUrl(eng.template, cleanTerm);
+      const targetUrl = getSafeHttpUrl(globalThis.SearchEngines.buildSearchUrl(eng.template, cleanTerm));
       if (!targetUrl) continue;
       lastGeneratedUrls.push(targetUrl);
 
@@ -155,7 +155,7 @@
       card.className = 'g-card';
       card.addEventListener('click', (e) => {
         if (e.target.closest('a, button')) return;
-        window.open(targetUrl, '_blank', 'noopener');
+        safeOpenUrl(targetUrl);
       });
 
       const siteLine = document.createElement('div');
@@ -198,7 +198,7 @@
   openAllResultsBtn.addEventListener('click', () => {
     let blocked = false;
     for (const u of lastGeneratedUrls) {
-      const win = window.open(u, '_blank', 'noopener');
+      const win = safeOpenUrl(u);
       if (!win) blocked = true;
     }
     if (blocked) {

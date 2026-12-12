@@ -1,18 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Alert, Animated, Easing, Linking, Platform } from 'react-native';
-import { PROVIDER_LABELS, type CloudDestination } from '../cloudSync';
+import { useCallback, useEffect, useRef } from 'react';
+import { Animated, Easing } from 'react-native';
+import { PROVIDER_LABELS } from '../cloudSync';
 import type { AppNotification, Reading, SearchEngine } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  ensureValidSession, pullReadingsOnly, pushReadingsOnly,
-  pushRulesMetadata, syncNotifications, syncReadings, syncRulesMetadata, syncSearchEngines,
+  pullReadingsOnly, pushReadingsOnly,
+  syncNotifications, syncReadings, syncRulesMetadata, syncSearchEngines,
 } from '../supabase';
 import { runCloudFileSync } from '../cloudSync';
-import { mergeAltTitles, mergeRelations, maybeDailyBackup, getAutoBackups } from '../helpers';
-import { addAppLog } from '../logger';
+import { mergeAltTitles, mergeRelations } from '../helpers';
 import { normalizeEngine, normalizeNotification, normalizeReading, STORAGE_KEYS, type SupabaseNotificationItem, type SupabaseReadingItem, type SupabaseSearchEngineItem } from './constants';
 export function useSyncEngine(s: any) {
-  const { readings, notifications, searchEngines, searchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, cloudConfig, cloudPin, setSyncing, setLastSyncedAt, setLastCloudSyncError, filterDrawerOpen, cloudRulesRef, filterAnim, showToast, persistReadings, persistNotifications, persistEngines, persistSearchHistory, latestStateRef, parseRulesSnapshot, buildLocalCloudData, applyMergedCloudData, addSystemNotification } = s;
+  const { readings, setAutoDomains, setSiteRules, setSyncing, setLastSyncedAt, setLastCloudSyncError, filterDrawerOpen, cloudRulesRef, filterAnim, showToast, persistReadings, persistNotifications, persistEngines, persistSearchHistory, latestStateRef, parseRulesSnapshot, buildLocalCloudData, applyMergedCloudData, addSystemNotification } = s;
 
   const syncInProgressRef = useRef(false);
 

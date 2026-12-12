@@ -286,6 +286,31 @@
     );
   };
 
+  const escapeHtml = (str) =>
+    String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const getSafeHttpUrl = (rawUrl) => {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+    } catch {
+      return '';
+    }
+  };
+
+  const safeOpenUrl = (rawUrl) => {
+    const safeUrl = getSafeHttpUrl(rawUrl);
+    if (!safeUrl) return null;
+    return window.open(safeUrl, '_blank', 'noopener,noreferrer');
+  };
+
   const generateId = () =>
     typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()

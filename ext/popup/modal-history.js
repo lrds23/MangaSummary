@@ -76,7 +76,7 @@ const renderGlobalHistory = (query = '') => {
         ? globalThis.SiteRules.ensureChapterUrl(h.seriesUrl, h.chapter, rule)
         : h.seriesUrl);
 
-    if (targetUrl) {
+    if (isSafeHttpUrl(targetUrl)) {
       const link = document.createElement('a');
       link.className = 'history-item-link';
       link.href = targetUrl;

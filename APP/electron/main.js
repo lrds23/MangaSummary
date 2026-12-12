@@ -2,6 +2,13 @@ const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const {
+  ALLOWED_PROXY_METHODS,
+  isSafeHttpUrl,
+  isSafeProxyUrl,
+  resolveSafeStaticPath,
+  readRequestBody
+} = require('./security');
 
 const DIST_DIR = path.join(__dirname, '..', 'dist');
 const PREFERRED_PORT = 48723;
@@ -63,36 +70,38 @@ function createLocalServer() {
       }
 
       if (reqUrl.pathname === '/auth/token' && req.method === 'POST') {
-        let body = '';
-        req.on('data', (chunk) => { body += chunk; });
-        req.on('end', () => {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end('{"ok":true}');
-          try {
-            const parsed = JSON.parse(body || '{}');
-            if (pendingOAuthResolve) {
-              const fn = pendingOAuthResolve;
-              pendingOAuthResolve = null;
-              pendingOAuthReject = null;
-              fn(parsed.hash || parsed.query || '');
+        readRequestBody(req, 64 * 1024)
+          .then((body) => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end('{"ok":true}');
+            try {
+              const parsed = JSON.parse(body || '{}');
+              if (pendingOAuthResolve) {
+                const fn = pendingOAuthResolve;
+                pendingOAuthResolve = null;
+                pendingOAuthReject = null;
+                fn(parsed.hash || parsed.query || '');
+              }
+            } catch (e) {
+              if (pendingOAuthReject) {
+                const fn = pendingOAuthReject;
+                pendingOAuthResolve = null;
+                pendingOAuthReject = null;
+                fn(e);
+              }
             }
-          } catch (e) {
-            if (pendingOAuthReject) {
-              const fn = pendingOAuthReject;
-              pendingOAuthResolve = null;
-              pendingOAuthReject = null;
-              fn(e);
-            }
-          }
-        });
+          })
+          .catch(() => {
+            res.writeHead(413, { 'Content-Type': 'application/json' });
+            res.end('{"error":"Payload too large"}');
+          });
         return;
       }
 
       // Serve exported Expo Web build from APP/dist
       let relPath = decodeURIComponent(reqUrl.pathname);
       if (relPath === '/') relPath = '/index.html';
-      const filePath = path.join(DIST_DIR, relPath);
-      const safePath = filePath.startsWith(DIST_DIR) ? filePath : path.join(DIST_DIR, 'index.html');
+      const safePath = resolveSafeStaticPath(DIST_DIR, relPath);
 
       const target = fs.existsSync(safePath) && fs.statSync(safePath).isFile()
         ? safePath
@@ -110,13 +119,13 @@ function createLocalServer() {
     });
 
     srv.on('error', () => {
-      srv.listen(0, () => {
+      srv.listen(0, '127.0.0.1', () => {
         serverPort = srv.address().port;
         resolve(srv);
       });
     });
 
-    srv.listen(PREFERRED_PORT, () => {
+    srv.listen(PREFERRED_PORT, '127.0.0.1', () => {
       serverPort = srv.address().port;
       resolve(srv);
     });
@@ -139,28 +148,39 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      sandbox: true
     }
   });
 
   win.setMenuBarVisibility(false);
   win.loadURL(`http://127.0.0.1:${serverPort}/`);
 
+  win.webContents.on('will-navigate', (event, navUrl) => {
+    const allowedOrigin = `http://127.0.0.1:${serverPort}`;
+    if (!String(navUrl || '').startsWith(allowedOrigin)) {
+      event.preventDefault();
+    }
+  });
+
   win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    if (isSafeHttpUrl(url)) {
+      shell.openExternal(url);
+    }
     return { action: 'deny' };
   });
 }
 
 ipcMain.handle('open-external', async (_event, url) => {
-  if (url && /^https?:\/\//i.test(url)) {
-    await shell.openExternal(url);
+  const cleanUrl = String(url || '').trim();
+  if (isSafeHttpUrl(cleanUrl)) {
+    await shell.openExternal(cleanUrl);
   }
 });
 
 ipcMain.handle('google-oauth', async (_event, supabaseUrlOrAuthUrl) => {
   const raw = String(supabaseUrlOrAuthUrl || '').trim().replace(/\/+$/, '');
-  if (!raw) throw new Error('URL do Supabase não configurada.');
+  if (!isSafeHttpUrl(raw)) throw new Error('URL do Supabase não configurada ou inválida.');
   const redirectTo = `http://127.0.0.1:${serverPort}/auth/callback`;
   let authUrl;
   if (/\/auth\/v1\/authorize\b/i.test(raw)) {
@@ -169,6 +189,9 @@ ipcMain.handle('google-oauth', async (_event, supabaseUrlOrAuthUrl) => {
     authUrl = parsed.toString();
   } else {
     authUrl = `${raw}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+  }
+  if (!isSafeHttpUrl(authUrl)) {
+    throw new Error('URL de autenticação Google inválida.');
   }
 
   return new Promise((resolve, reject) => {
@@ -197,7 +220,7 @@ ipcMain.handle('google-oauth', async (_event, supabaseUrlOrAuthUrl) => {
 
 ipcMain.handle('cloud-oauth', async (_event, authUrl) => {
   const cleanAuthUrl = String(authUrl || '').trim();
-  if (!/^https?:\/\//i.test(cleanAuthUrl)) {
+  if (!isSafeHttpUrl(cleanAuthUrl)) {
     throw new Error('URL de autenticação OAuth inválida.');
   }
 
@@ -227,11 +250,14 @@ ipcMain.handle('cloud-oauth', async (_event, authUrl) => {
 
 ipcMain.handle('cloud-fetch', async (_event, payload) => {
   const url = String(payload?.url || '').trim();
-  if (!/^https?:\/\//i.test(url)) {
-    throw new Error('URL inválida para cloud-fetch.');
+  if (!isSafeProxyUrl(url)) {
+    throw new Error('URL inválida ou não permitida para cloud-fetch.');
   }
   const options = payload?.options || {};
   const method = String(options.method || 'GET').toUpperCase();
+  if (!ALLOWED_PROXY_METHODS.has(method)) {
+    throw new Error('Método HTTP não permitido para cloud-fetch.');
+  }
   const headers = options.headers && typeof options.headers === 'object' ? { ...options.headers } : {};
   const init = { method, headers };
 

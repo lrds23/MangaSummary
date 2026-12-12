@@ -34,6 +34,11 @@
     }
   };
 
+  const redactSecrets = (text) =>
+    String(text || '')
+      .replace(/((?:access_token|refresh_token|client_secret|password)=)[^&\s"']+/gi, '$1[REDACTED]')
+      .replace(/(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]');
+
   const logError = async (source, err, extra = '') => {
     const message =
       err instanceof Error
@@ -46,8 +51,8 @@
     const entry = {
       time: new Date().toISOString(),
       source: String(source || 'app'),
-      message: String(message),
-      detail: [extra, stack].filter(Boolean).join('\n').slice(0, 600)
+      message: redactSecrets(message),
+      detail: redactSecrets([extra, stack].filter(Boolean).join('\n')).slice(0, 600)
     };
 
     try {

@@ -155,10 +155,11 @@
           return '';
         }
       })();
-      const cardHref =
+      const rawCardHref =
         globalThis.SiteRules && item.chapter
           ? globalThis.SiteRules.ensureChapterUrl(item.url, item.chapter, null)
           : item.url;
+      const cardHref = getSafeHttpUrl(rawCardHref);
 
       const card = document.createElement('article');
       card.className = `card${selectMode ? ' is-select-mode' : ''}${selectMode && selectedIds.has(item.id) ? ' selected' : ''}`;
@@ -182,7 +183,7 @@
           return;
         }
         if (e.target.closest('a, button, input, .card-actions')) return;
-        if (cardHref) window.open(cardHref, '_blank', 'noopener');
+        if (cardHref) safeOpenUrl(cardHref);
       });
 
       const { coverDiv, makeFilterPill } = buildPwaCardCover(item, { card, cardHref, itemHost, index: cardIndex });

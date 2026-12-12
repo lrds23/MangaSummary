@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, FlatList, Platform, ScrollView, useWindowDimensions } from 'react-native';
 import { DEFAULT_SEARCH_ENGINES, DEFAULT_SUPABASE_CONFIG, PALETTES } from '../config';
 import type { SiteRuleSnapshotEntry, SupabaseConfig, SupabaseSession } from '../supabase';
@@ -130,6 +130,12 @@ export function useAppState() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flatListRef = useRef<FlatList<Reading>>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const showToast = useCallback((message: string, tone: ToastTone = 'info') => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);

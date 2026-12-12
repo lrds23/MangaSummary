@@ -1,13 +1,17 @@
 const createReadingCardBody = (item, itemRule, cardHref) => {
   const bodyDiv = document.createElement('div');
   bodyDiv.className = 'card-body';
-    const titleLink = document.createElement('a');
+    const titleLink = document.createElement(isSafeHttpUrl(cardHref) ? 'a' : 'span');
     titleLink.className = 'card-title';
-    titleLink.href = cardHref;
-    titleLink.target = '_blank';
-    titleLink.rel = 'noopener noreferrer';
+    if (isSafeHttpUrl(cardHref)) {
+      titleLink.href = cardHref;
+      titleLink.target = '_blank';
+      titleLink.rel = 'noopener noreferrer';
+      titleLink.title = `${item.title} (${cardHref})`;
+    } else {
+      titleLink.title = item.title;
+    }
     titleLink.textContent = item.title;
-    titleLink.title = `${item.title} (${cardHref})`;
     bodyDiv.appendChild(titleLink);
 
     const metaDiv = document.createElement('div');
@@ -147,7 +151,7 @@ const createReadingCardBody = (item, itemRule, cardHref) => {
 
     if (Array.isArray(item.altUrls) && item.altUrls.length > 0) {
       for (const alt of item.altUrls) {
-        if (!alt?.url) continue;
+        if (!isSafeHttpUrl(alt?.url)) continue;
         const altLink = document.createElement('a');
         altLink.className = 'pill pill-alt-link';
         altLink.href = alt.url;
@@ -230,7 +234,7 @@ const createReadingCardBody = (item, itemRule, cardHref) => {
           focusReadingCard(match.id);
           return;
         }
-        if (rel.url && /^https?:\/\//i.test(rel.url)) {
+        if (isSafeHttpUrl(rel.url)) {
           chrome.tabs.create({ url: rel.url });
           return;
         }

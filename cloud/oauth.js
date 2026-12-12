@@ -237,7 +237,14 @@
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
-      throw new Error(`Falha ao trocar token OAuth (HTTP ${res.status})${txt ? ': ' + txt.slice(0, 180) : ''}`);
+      let reason = '';
+      try {
+        const parsedErr = txt ? JSON.parse(txt) : null;
+        reason = parsedErr?.error_description || parsedErr?.error || '';
+      } catch {
+        reason = '';
+      }
+      throw new Error(`Falha ao trocar token OAuth (HTTP ${res.status})${reason ? ': ' + String(reason).slice(0, 140) : ''}`);
     }
     const json = await res.json();
     const expiresIn = Number(json.expires_in) || 3600;
@@ -280,7 +287,14 @@
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
-      const err = new Error(`Falha ao renovar token (HTTP ${res.status})${txt ? ': ' + txt.slice(0, 140) : ''}`);
+      let reason = '';
+      try {
+        const parsedErr = txt ? JSON.parse(txt) : null;
+        reason = parsedErr?.error_description || parsedErr?.error || '';
+      } catch {
+        reason = '';
+      }
+      const err = new Error(`Falha ao renovar token (HTTP ${res.status})${reason ? ': ' + String(reason).slice(0, 140) : ''}`);
       err.status = res.status;
       throw err;
     }

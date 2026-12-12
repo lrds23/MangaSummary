@@ -269,6 +269,15 @@ const generateId = () =>
     ? crypto.randomUUID()
     : 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
 
+const isSafeHttpUrl = (raw) => {
+  try {
+    const u = new URL(String(raw || '').trim());
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 
 const setBanner = (type, text, showSaveAsNew = false) => {
   if (!text) {

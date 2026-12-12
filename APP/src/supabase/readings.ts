@@ -1,4 +1,3 @@
-import { addAppLog } from '../logger';
 import { mergeAltTitles, mergeRelations, normalizeAltTitles, normalizeRelations } from '../helpers';
 import {
   STORAGE_KEYS,

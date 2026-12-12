@@ -181,7 +181,11 @@
     let bestStr = '';
     let bestUrl = '';
     let learnedRe = null;
-    if (globalThis.__MANGA_SITE_RULE__) {
+    if (
+      typeof globalThis.__MANGA_SITE_RULE__ === 'string' &&
+      globalThis.__MANGA_SITE_RULE__.length <= 300 &&
+      !/\([^)]*(?:[+*]|\{\d+,?\d*\})[^)]*\)[+*{]/.test(globalThis.__MANGA_SITE_RULE__)
+    ) {
       try {
         learnedRe = new RegExp(globalThis.__MANGA_SITE_RULE__, 'i');
       } catch {

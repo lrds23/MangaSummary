@@ -59,11 +59,12 @@ const showFeedbackOnTab = async (tabId, message, isError = false) => {
 const extractChapterFromLinkUrl = (rawUrl, rule) => {
   if (!rawUrl) return '';
   if (rule?.regex) {
-    try {
-      const m = rawUrl.match(new RegExp(rule.regex, 'i'));
+    const re = globalThis.SiteRules?.compileSafeRegex
+      ? globalThis.SiteRules.compileSafeRegex(rule.regex, 'i')
+      : null;
+    if (re) {
+      const m = rawUrl.match(re);
       if (m && m[1]) return m[1];
-    } catch {
-      // Ignore malformed stored regex
     }
   }
   const match =

@@ -276,18 +276,22 @@
     return entry;
   };
 
+  const isSafeRegexPattern = (pattern) => {
+    if (typeof pattern !== 'string' || !pattern || pattern.length > 300) return false;
+    return !/\([^)]*(?:[+*]|\{\d+,?\d*\})[^)]*\)[+*{]/.test(pattern);
+  };
+
+  const compileSafeRegex = (pattern, flags = 'i') => {
+    if (!isSafeRegexPattern(pattern)) return null;
+    try { return new RegExp(pattern, flags); } catch { return null; }
+  };
+
   const applyRegexPattern = (rawUrl, cleanNew, pattern) => {
-    if (!pattern || !pattern.regex) return null;
-    try {
-      const re = new RegExp(pattern.regex, 'i');
-      const m = rawUrl.match(re);
-      if (m && m[1]) {
-        const fullMatch = m[0];
-        const replaced = fullMatch.replace(m[1], cleanNew);
-        return rawUrl.replace(fullMatch, replaced);
-      }
-    } catch {
-      // Ignore invalid regex
+    const re = pattern?.regex ? compileSafeRegex(pattern.regex, 'i') : null;
+    const m = re ? rawUrl.match(re) : null;
+    if (m && m[1]) {
+      const fullMatch = m[0];
+      return rawUrl.replace(fullMatch, fullMatch.replace(m[1], cleanNew));
     }
     return null;
   };
@@ -391,6 +395,8 @@
     ensureChapterUrl,
     getSeriesUrl,
     getSeriesKey,
-    findMatchingReading
+    findMatchingReading,
+    isSafeRegexPattern,
+    compileSafeRegex
   };
 })();

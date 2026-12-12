@@ -197,7 +197,8 @@
       const { kind, label, icon } = resolveNotifKind(notif);
       const isSelected = notifSelectMode && selectedNotifIds.has(notif.id);
       const card = document.createElement('div');
-      card.className = `notif-card notif-kind-${kind}${notif.isRead ? '' : ' unread'}${isSelected ? ' selected' : ''}${notif.url || notifSelectMode ? ' clickable' : ''}`;
+      const safeNotifUrl = getSafeHttpUrl(notif.url);
+      card.className = `notif-card notif-kind-${kind}${notif.isRead ? '' : ' unread'}${isSelected ? ' selected' : ''}${safeNotifUrl || notifSelectMode ? ' clickable' : ''}`;
 
       const topRow = document.createElement('div');
       topRow.className = 'notif-card-top';
@@ -223,7 +224,10 @@
 
       const badge = document.createElement('span');
       badge.className = `notif-type-badge kind-${kind}`;
-      badge.innerHTML = `${heroIcon(icon, 11)}<span>${label}</span>`;
+      badge.innerHTML = heroIcon(icon, 11);
+      const badgeLabel = document.createElement('span');
+      badgeLabel.textContent = label;
+      badge.appendChild(badgeLabel);
       topLeft.appendChild(badge);
 
       const meta = document.createElement('div');
@@ -291,9 +295,9 @@
           card.classList.toggle('selected', nextChecked);
           updateNotifActionTooltips();
         });
-      } else if (notif.url) {
+      } else if (safeNotifUrl) {
         card.addEventListener('click', () => {
-          window.open(notif.url, '_blank', 'noopener');
+          safeOpenUrl(safeNotifUrl);
           if (!notif.isRead) {
             notif.isRead = true;
             notif.updatedAt = Date.now();

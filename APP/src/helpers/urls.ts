@@ -2,6 +2,46 @@ import { RELEASE_DAYS, RELEASE_SPECIAL_SCHEDULES } from '../config';
 import { SEARCH_PLACEHOLDER, type SiteRuleInput, type SiteRulePattern, type LearnedSiteRule, type HistoryEntry } from './types';
 import { parseChapterNum } from './core';
 
+export function isSafeHttpUrl(rawUrl?: string | null): boolean {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return false;
+  try {
+    const parsed = new URL(clean);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeExternalUrl(rawUrl?: string | null): string {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return '';
+  if (isSafeHttpUrl(clean)) return clean;
+  // Reject explicit non-http(s) schemes such as javascript:, data:, file:, vbscript:
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean)) return '';
+  const withHttps = `https://${clean}`;
+  return isSafeHttpUrl(withHttps) ? withHttps : '';
+}
+
+const MAX_USER_REGEX_LENGTH = 300;
+const NESTED_QUANTIFIER_GROUP_RE = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)[+*{]/;
+const ADJACENT_QUANTIFIER_RE = /[+*]\s*[+*{]/;
+
+export function isSafeRegexPattern(pattern?: string | null): boolean {
+  const clean = String(pattern || '').trim();
+  if (!clean) return true;
+  if (clean.length > MAX_USER_REGEX_LENGTH) return false;
+  if (NESTED_QUANTIFIER_GROUP_RE.test(clean) || ADJACENT_QUANTIFIER_RE.test(clean)) {
+    return false;
+  }
+  try {
+    new RegExp(clean, 'i');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getSeriesUrl(rawUrl: string): string {
   try {
     const u = new URL(rawUrl);
@@ -44,7 +84,7 @@ function normalizeHostPatterns(entry: SiteRuleInput): SiteRulePattern[] {
 }
 
 function applyRegexPattern(rawUrl: string, cleanNew: string, pattern: SiteRulePattern): string | null {
-  if (!pattern || !pattern.regex) return null;
+  if (!pattern || !pattern.regex || !isSafeRegexPattern(pattern.regex)) return null;
   try {
     const re = new RegExp(pattern.regex, 'i');
     const m = rawUrl.match(re);

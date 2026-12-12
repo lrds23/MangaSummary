@@ -241,8 +241,23 @@
     return true;
   };
 
+  const isSafeRegex = (pattern) => {
+    if (typeof pattern !== 'string' || pattern.length > 300) return false;
+    if (!pattern) return true;
+    // Reject nested or adjacent quantifiers that can trigger catastrophic backtracking (ReDoS)
+    if (/([+*]|\{\d+,?\d*\})\s*([+*]|\{\d+,?\d*\})/.test(pattern)) return false;
+    if (/\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d+,?\d*\})/.test(pattern)) return false;
+    try {
+      new RegExp(pattern, 'i');
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const applyRegexPattern = (rawUrl, cleanNew, pattern) => {
-    if (!pattern || !pattern.regex) return null;
+    if (!pattern || !pattern.regex || String(rawUrl || '').length > 2048) return null;
+    if (!isSafeRegex(pattern.regex)) return null;
     try {
       const re = new RegExp(pattern.regex, 'i');
       const m = rawUrl.match(re);
@@ -355,6 +370,7 @@
     buildChapterUrl,
     hasChapterInUrl,
     ensureChapterUrl,
-    getSeriesUrl
+    getSeriesUrl,
+    isSafeRegex
   };
 })();

@@ -16,7 +16,11 @@
     notificationsModal.style.setProperty('--tail-top', `${Math.round(tailTop)}px`);
   };
 
+  let popoverDismissBound = false;
+
   const bindNotificationsPopoverDismiss = (onClose) => {
+    if (popoverDismissBound) return;
+    popoverDismissBound = true;
     document.addEventListener('click', (e) => {
       if (!notificationsModal || notificationsModal.classList.contains('hidden')) return;
       if (!e.target?.isConnected) return;

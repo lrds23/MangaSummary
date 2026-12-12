@@ -22,7 +22,7 @@ const renderRelationsEditor = (relations = []) => {
 
     row.append(typeBadge, titleEl);
 
-    if (rel.url && /^https?:\/\//i.test(rel.url)) {
+    if (isSafeHttpUrl(rel.url)) {
       const linkEl = document.createElement('a');
       linkEl.className = 'relation-url-link';
       linkEl.href = rel.url;

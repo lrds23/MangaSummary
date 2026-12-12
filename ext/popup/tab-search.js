@@ -157,7 +157,9 @@ const drawSearchCards = (items, cleanTerm, notFoundNames = []) => {
       statusBadge.innerHTML = `${heroIcon('clock', 12)} Verificando...`;
     } else if (item.status === 'found') {
       statusBadge.classList.add('g-badge-found');
-      statusBadge.innerHTML = `${heroIcon('check', 12)} ${item.count ? `Encontrado (${item.count})` : 'Encontrado'}`;
+      statusBadge.innerHTML = heroIcon('check', 12);
+      const countText = item.count ? ` Encontrado (${Number(item.count) || item.count})` : ' Encontrado';
+      statusBadge.appendChild(document.createTextNode(countText));
     } else {
       statusBadge.classList.add('g-badge-unknown');
       statusBadge.textContent = item.reason ? `? ${item.reason}` : '? Verificar no site';
@@ -165,11 +167,14 @@ const drawSearchCards = (items, cleanTerm, notFoundNames = []) => {
     siteLine.appendChild(statusBadge);
     card.appendChild(siteLine);
 
-    const link = document.createElement('a');
+    const hasSafeTarget = isSafeHttpUrl(item.targetUrl);
+    const link = document.createElement(hasSafeTarget ? 'a' : 'span');
     link.className = 'g-card-title';
-    link.href = item.targetUrl;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
+    if (hasSafeTarget) {
+      link.href = item.targetUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
     link.textContent = `Buscar "${cleanTerm}" em ${item.eng.name || item.eng.host}`;
     card.appendChild(link);
 
@@ -284,7 +289,9 @@ const renderSearchResults = async (term) => {
 
 openAllResultsBtn.addEventListener('click', () => {
   for (const u of lastGeneratedUrls) {
-    chrome.tabs.create({ url: u, active: false });
+    if (isSafeHttpUrl(u)) {
+      chrome.tabs.create({ url: u, active: false });
+    }
   }
 });
 

@@ -326,7 +326,7 @@
     }
     const relationType = editRelationType?.value === 'prequel' ? 'prequel' : 'sequel';
     const rawUrl = editRelationUrl ? editRelationUrl.value.trim() : '';
-    const cleanUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+    const cleanUrl = getSafeHttpUrl(rawUrl);
     if (rawUrl && !cleanUrl) {
       showToast('URL da relação deve começar com http:// ou https://');
       editRelationUrl.focus();

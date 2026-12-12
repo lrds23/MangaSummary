@@ -5,6 +5,7 @@ import * as AuthSession from 'expo-auth-session';
 import Constants from 'expo-constants';
 import * as ExpoLinking from 'expo-linking';
 import { addAppLog } from '../logger';
+import { isSafeHttpUrl } from '../helpers';
 import { DEFAULT_SUPABASE_CONFIG } from '../config';
 import { STORAGE_KEYS, type SupabaseConfig, type SupabaseUser, type SupabaseSession, type SessionContext, type ParsedTokens } from './types';
 
@@ -325,8 +326,11 @@ async function signInWithGoogleInternal(): Promise<SupabaseSession | null> {
   const authUrl = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(bridgeUrl)}`;
   await addAppLog('AUTH', `Mobile redirectUri=${redirectUri}`);
   await addAppLog('AUTH', `Mobile bridgeUrl=${bridgeUrl}`);
-  await addAppLog('AUTH', `Abrindo navegador externo: ${authUrl}`);
+  await addAppLog('AUTH', `Abrindo navegador externo para OAuth`);
 
+  if (!isSafeHttpUrl(authUrl)) {
+    throw new Error('URL de autenticação inválida.');
+  }
   await Linking.openURL(authUrl);
   return null;
 }
@@ -353,7 +357,8 @@ export async function handleDeepLinkOAuthCallback(url?: string | null): Promise<
   const targetUrl = url ?? (await Linking.getInitialURL());
   if (!targetUrl) return null;
 
-  await addAppLog('AUTH', `DeepLink recebido: ${targetUrl.slice(0, 120)}`);
+  const safeTargetLabel = targetUrl.split(/[?#]/)[0].slice(0, 120);
+  await addAppLog('AUTH', `DeepLink recebido: ${safeTargetLabel}`);
   const parsed = parseHashParams(targetUrl);
   if (!parsed) return null;
 

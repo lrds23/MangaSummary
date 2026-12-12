@@ -138,31 +138,39 @@ const buildReadingCard = (item) => {
 
   coverDiv.appendChild(buildExtCoverProgressOverlay(item));
 
-  if (item.url) {
+  const safeSeriesUrl = isSafeHttpUrl(seriesHref || item.url) ? (seriesHref || item.url) : '';
+  const safeChapterUrl = isSafeHttpUrl(cardHref || item.url) ? (cardHref || item.url) : '';
+
+  if (safeSeriesUrl || safeChapterUrl) {
     const coverLinks = document.createElement('div');
     coverLinks.className = 'card-cover-links';
 
-    const seriesLink = document.createElement('a');
-    seriesLink.className = 'card-cover-link-btn';
-    seriesLink.href = seriesHref || item.url;
-    seriesLink.target = '_blank';
-    seriesLink.rel = 'noopener noreferrer';
-    seriesLink.title = 'Abrir página inicial da obra';
-    seriesLink.setAttribute('aria-label', `Abrir página inicial de ${item.title || 'obra'}`);
-    setAppIconContent(seriesLink, 'series', 'home', 12);
-    seriesLink.addEventListener('click', (e) => e.stopPropagation());
+    if (safeSeriesUrl) {
+      const seriesLink = document.createElement('a');
+      seriesLink.className = 'card-cover-link-btn';
+      seriesLink.href = safeSeriesUrl;
+      seriesLink.target = '_blank';
+      seriesLink.rel = 'noopener noreferrer';
+      seriesLink.title = 'Abrir página inicial da obra';
+      seriesLink.setAttribute('aria-label', `Abrir página inicial de ${item.title || 'obra'}`);
+      setAppIconContent(seriesLink, 'series', 'home', 12);
+      seriesLink.addEventListener('click', (e) => e.stopPropagation());
+      coverLinks.appendChild(seriesLink);
+    }
 
-    const chapterLink = document.createElement('a');
-    chapterLink.className = 'card-cover-link-btn';
-    chapterLink.href = cardHref || item.url;
-    chapterLink.target = '_blank';
-    chapterLink.rel = 'noopener noreferrer';
-    chapterLink.title = item.chapter ? `Abrir capítulo salvo (Cap. ${item.chapter})` : 'Abrir link salvo';
-    chapterLink.setAttribute('aria-label', `Abrir capítulo salvo de ${item.title || 'obra'}`);
-    setAppIconContent(chapterLink, 'chapter', 'book', 12);
-    chapterLink.addEventListener('click', (e) => e.stopPropagation());
+    if (safeChapterUrl) {
+      const chapterLink = document.createElement('a');
+      chapterLink.className = 'card-cover-link-btn';
+      chapterLink.href = safeChapterUrl;
+      chapterLink.target = '_blank';
+      chapterLink.rel = 'noopener noreferrer';
+      chapterLink.title = item.chapter ? `Abrir capítulo salvo (Cap. ${item.chapter})` : 'Abrir link salvo';
+      chapterLink.setAttribute('aria-label', `Abrir capítulo salvo de ${item.title || 'obra'}`);
+      setAppIconContent(chapterLink, 'chapter', 'book', 12);
+      chapterLink.addEventListener('click', (e) => e.stopPropagation());
+      coverLinks.appendChild(chapterLink);
+    }
 
-    coverLinks.append(seriesLink, chapterLink);
     coverDiv.appendChild(coverLinks);
   }
 

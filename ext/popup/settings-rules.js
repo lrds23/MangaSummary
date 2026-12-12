@@ -86,6 +86,13 @@
 
   const validateRegex = (pattern, label) => {
     if (!pattern) return true;
+    const safeCheck = globalThis.SiteRules?.isSafeRegexPattern
+      ? globalThis.SiteRules.isSafeRegexPattern(pattern)
+      : pattern.length <= 300 && !/\([^)]*(?:[+*]|\{\d+,?\d*\})[^)]*\)[+*{]/.test(pattern);
+    if (!safeCheck) {
+      showFormError(`${label} inválido: padrão muito longo ou com quantificador aninhado.`);
+      return false;
+    }
     try {
       new RegExp(pattern, 'i');
       return true;

@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Alert, Animated, Linking, Platform } from 'react-native';
+import { useCallback } from 'react';
+import { Alert, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { cacheImageInBackground, invalidateCoverCache } from '../imageCache';
-import { deleteReading, syncReadings, upsertReading, type SiteRuleSnapshotEntry } from '../supabase';
+import { invalidateCoverCache } from '../imageCache';
+import { deleteReading, upsertReading, type SiteRuleSnapshotEntry } from '../supabase';
 import {
-  applyAutoCompleteReadingStatus, ensureChapterUrl, getFallbackChapterUrl, incrementChapterString, isSiteRuleLocked, learnSiteRuleFromUrl, mergeAltTitles, mergeRelations,
+  applyAutoCompleteReadingStatus, ensureChapterUrl, getFallbackChapterUrl, incrementChapterString, isSiteRuleLocked, learnSiteRuleFromUrl,
   normalizeAltTitles, normalizeCoverUrl, normalizeRelations, normalizeSiteStatus, parseChapterNum, recordHistory, type SiteRuleInput,
 } from '../helpers';
 import type { ReadingFormData } from '../components/Modals';

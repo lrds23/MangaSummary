@@ -3,10 +3,7 @@
   const COVER_STRATEGIES = ['direct', 'wsrv', 'wsrv_min', 'alt_proxy'];
   const coverRetryNonces = new Map();
 
-  const normalizeCoverUrl = (rawUrl) => {
-    const trimmed = String(rawUrl || '').trim();
-    return /^https?:\/\//i.test(trimmed) ? trimmed : '';
-  };
+  const normalizeCoverUrl = (rawUrl) => getSafeHttpUrl(rawUrl);
 
   const buildWsrvCoverUrl = (rawUrl) =>
     `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&output=webp`;

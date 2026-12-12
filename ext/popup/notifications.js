@@ -251,7 +251,10 @@ const renderNotifications = () => {
 
     const badgeEl = document.createElement('span');
     badgeEl.className = `notif-type-badge kind-${kind}`;
-    badgeEl.innerHTML = `${heroIcon(icon, 11)}<span>${label}</span>`;
+    badgeEl.innerHTML = heroIcon(icon, 11);
+    const badgeLabelEl = document.createElement('span');
+    badgeLabelEl.textContent = label;
+    badgeEl.appendChild(badgeLabelEl);
     topLeft.appendChild(badgeEl);
 
     const actions = document.createElement('div');
@@ -305,7 +308,8 @@ const renderNotifications = () => {
     const dateStr = notif.createdAt
       ? new Date(notif.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
       : '';
-    metaEl.textContent = notif.url ? `${dateStr ? `${dateStr} • ` : ''}Clique para abrir` : dateStr;
+    const hasSafeUrl = isSafeHttpUrl(notif.url);
+    metaEl.textContent = hasSafeUrl ? `${dateStr ? `${dateStr} • ` : ''}Clique para abrir` : dateStr;
     main.appendChild(metaEl);
 
     if (notifSelectMode) {
@@ -314,7 +318,7 @@ const renderNotifications = () => {
         else selectedNotifIds.add(notif.id);
         renderNotifications();
       });
-    } else if (notif.url) {
+    } else if (hasSafeUrl) {
       card.addEventListener('click', async () => {
         chrome.tabs.create({ url: notif.url });
         if (!notif.isRead) await setNotificationReadState(notif.id, true);

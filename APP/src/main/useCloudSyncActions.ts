@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Alert, Animated, Linking, Platform } from 'react-native';
+import { useCallback, useEffect, useRef } from 'react';
+import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { scheduleCloudAutoSync, type CloudDestination, type CloudEnvelope, type CloudLocalData } from '../cloudSync';
 import { pushRulesMetadata, upsertNotification, type RulesSnapshot, type SiteRuleSnapshotEntry } from '../supabase';
-import { mergeAltTitles, mergeRelations, normalizeAltTitles, normalizeRelations } from '../helpers';
+import { mergeAltTitles, mergeRelations, normalizeAltTitles, normalizeRelations, sanitizeExternalUrl } from '../helpers';
 import type { AppNotification, Reading, SearchEngine } from '../types';
 import { generateId, normalizeEngine, normalizeNotification, normalizeReading, STORAGE_KEYS, type SupabaseNotificationItem } from './constants';
 export function useCloudSyncActions(s: any) {
@@ -11,9 +11,8 @@ export function useCloudSyncActions(s: any) {
 
   const openUrl = useCallback(
     (rawUrl: string) => {
-      const url = String(rawUrl || '').trim();
-      if (!url) return;
-      const safeUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+      const safeUrl = sanitizeExternalUrl(rawUrl);
+      if (!safeUrl) return;
 
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         const win = window as unknown as {

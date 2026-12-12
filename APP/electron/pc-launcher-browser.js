@@ -1,8 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { isSafeHttpUrl } = require('./security');
 
 const APP_DIR = path.join(__dirname, '..');
+const DIST_DIR = path.join(APP_DIR, 'dist');
 
 function tryLaunchElectron() {
   try {
@@ -36,15 +38,17 @@ function findDesktopBrowserApp() {
 }
 
 function openInDefaultBrowser(targetUrl) {
+  const cleanUrl = String(targetUrl || '').trim();
+  if (!isSafeHttpUrl(cleanUrl)) return;
   if (process.platform === 'win32') {
-    spawn('rundll32.exe', ['url.dll,FileProtocolHandler', targetUrl], {
+    spawn('rundll32.exe', ['url.dll,FileProtocolHandler', cleanUrl], {
       detached: true,
       stdio: 'ignore'
     }).unref();
   } else if (process.platform === 'darwin') {
-    spawn('open', [targetUrl], { detached: true, stdio: 'ignore' }).unref();
+    spawn('open', [cleanUrl], { detached: true, stdio: 'ignore' }).unref();
   } else {
-    spawn('xdg-open', [targetUrl], { detached: true, stdio: 'ignore' }).unref();
+    spawn('xdg-open', [cleanUrl], { detached: true, stdio: 'ignore' }).unref();
   }
 }
 

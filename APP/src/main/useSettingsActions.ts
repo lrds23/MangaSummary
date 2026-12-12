@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Alert, Animated, Linking, Platform } from 'react-native';
+import { useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   PROVIDER_LABELS,
@@ -10,7 +9,7 @@ import { getConfig, saveConfig, signInWithGoogle, signOut } from '../supabase';
 import type { LayoutPreset, PaletteKey, ThemeMode } from '../types';
 import { STORAGE_KEYS } from './constants';
 export function useSettingsActions(s: any) {
-  const { paletteKey, setPaletteKey, themeMode, setThemeMode, layoutPreset, setLayoutPreset, readings, notifications, searchEngines, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, cloudConnected, setCloudConnected, cloudConnecting, setCloudConnecting, cloudPin, setCloudPin, authLoading, setAuthLoading, setLastSyncedAt, setLastCloudSyncError, setCloudLoginVisible, appearanceUpdatedAtRef, showToast, latestStateRef, addSystemNotification, runSync, runSyncRef } = s;
+  const { setPaletteKey, themeMode, setThemeMode, setLayoutPreset, readings, notifications, searchEngines, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, setCloudConnected, cloudConnecting, setCloudConnecting, cloudPin, setCloudPin, authLoading, setAuthLoading, setLastSyncedAt, setLastCloudSyncError, setCloudLoginVisible, appearanceUpdatedAtRef, showToast, latestStateRef, addSystemNotification, runSync, runSyncRef } = s;
 
   const handleToggleThemeMode = useCallback(async () => {
     const next: ThemeMode = themeMode === 'dark' ? 'light' : 'dark';

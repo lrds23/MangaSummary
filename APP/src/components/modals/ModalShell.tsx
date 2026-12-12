@@ -1,17 +1,18 @@
-import React from 'react';
-import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { sanitizeExternalUrl } from '../../helpers';
 import type { ThemeColors } from '../../types';
 import { AppIcon } from '../AppIcon';
 import { styles } from './styles';
 
 export function openExternalUrl(url?: string, onOpenUrl?: (url: string) => void) {
-  const clean = String(url || '').trim();
-  if (!clean) return;
+  const safeUrl = sanitizeExternalUrl(url);
+  if (!safeUrl) return;
   if (onOpenUrl) {
-    onOpenUrl(clean);
+    onOpenUrl(safeUrl);
     return;
   }
-  Linking.openURL(clean).catch(() => {});
+  Linking.openURL(safeUrl).catch(() => {});
 }
 
 export function formatDateTime(ts?: number): string {
@@ -30,9 +31,9 @@ export interface ModalShellProps {
   onClose: () => void;
   title: string;
   colors: ThemeColors;
-  headerRight?: React.ReactNode;
+  headerRight?: ReactNode;
   inline?: boolean;
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 function ModalShell({

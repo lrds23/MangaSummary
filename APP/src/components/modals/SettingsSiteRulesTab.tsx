@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { isSiteRuleLocked } from '../../helpers';
+import { isSafeRegexPattern, isSiteRuleLocked } from '../../helpers';
 import type { SiteRuleSnapshotEntry } from '../../supabase';
 import type { ThemeColors } from '../../types';
 import { AppIcon } from '../AppIcon';
@@ -29,16 +29,6 @@ function normalizeHostInput(raw: string): string {
 
 function isValidHost(host: string): boolean {
   return Boolean(host) && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host) && !host.includes('..');
-}
-
-function validateRegex(pattern: string): boolean {
-  if (!pattern.trim()) return true;
-  try {
-    new RegExp(pattern, 'i');
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function SettingsSiteRulesTab({
@@ -121,12 +111,12 @@ export function SettingsSiteRulesTab({
       setFormError('Informe ao menos o template ou a regex do capítulo.');
       return;
     }
-    if (!validateRegex(cleanRegex)) {
-      setFormError('Regex do capítulo inválida.');
+    if (!isSafeRegexPattern(cleanRegex)) {
+      setFormError('Regex do capítulo inválida ou insegura.');
       return;
     }
-    if (!validateRegex(cleanSeriesPattern)) {
-      setFormError('Regex da série inválida.');
+    if (!isSafeRegexPattern(cleanSeriesPattern)) {
+      setFormError('Regex da série inválida ou insegura.');
       return;
     }
 

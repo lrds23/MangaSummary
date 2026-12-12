@@ -49,11 +49,12 @@
       right.textContent = h.readAt ? new Date(h.readAt).toLocaleString('pt-BR') : '';
       row.append(left, right);
 
-      const targetUrl =
+      const rawTargetUrl =
         h.url ||
         (globalThis.SiteRules && h.seriesUrl
           ? globalThis.SiteRules.ensureChapterUrl(h.seriesUrl, h.chapter, null)
           : h.seriesUrl);
+      const targetUrl = getSafeHttpUrl(rawTargetUrl);
       if (targetUrl) {
         const link = document.createElement('a');
         link.className = 'history-item-link';

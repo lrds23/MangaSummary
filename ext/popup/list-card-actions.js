@@ -144,15 +144,17 @@ const createReadingCardActions = (item, itemRule, cardHref) => {
                   item.latestChapterUrl || item.history?.[0]?.url || ''
                 )
               : cardHref;
-        const newChapLink = document.createElement('a');
-        newChapLink.className = 'pill pill-new-chap';
-        newChapLink.href = nextHref;
-        newChapLink.target = '_blank';
-        newChapLink.rel = 'noopener noreferrer';
-        newChapLink.innerHTML = heroIcon('sparkles', 11);
-        newChapLink.appendChild(document.createTextNode(` Cap. ${nextChap}`));
-        newChapLink.title = `Abrir novo capítulo (${nextChap})`;
-        actionsDiv.appendChild(newChapLink);
+        if (isSafeHttpUrl(nextHref)) {
+          const newChapLink = document.createElement('a');
+          newChapLink.className = 'pill pill-new-chap';
+          newChapLink.href = nextHref;
+          newChapLink.target = '_blank';
+          newChapLink.rel = 'noopener noreferrer';
+          newChapLink.innerHTML = heroIcon('sparkles', 11);
+          newChapLink.appendChild(document.createTextNode(` Cap. ${nextChap}`));
+          newChapLink.title = `Abrir novo capítulo (${nextChap})`;
+          actionsDiv.appendChild(newChapLink);
+        }
       }
     }
 

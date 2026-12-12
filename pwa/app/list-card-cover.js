@@ -66,14 +66,14 @@ const buildCoverProgressOverlay = (item, hostEl) => {
   pieWrap.innerHTML = `
     <svg class="cover-pie-svg" viewBox="0 0 44 44" aria-hidden="true">
       <circle cx="22" cy="22" r="${radius}" fill="none" stroke="rgba(255, 255, 255, 0.16)" stroke-width="5"></circle>
-      <circle cx="22" cy="22" r="${radius}" fill="none" stroke="${progress.color}" stroke-width="5"
+      <circle cx="22" cy="22" r="${radius}" fill="none" stroke="${escapeHtml(progress.color)}" stroke-width="5"
         stroke-linecap="${lineCap}"
         stroke-dasharray="${circumference.toFixed(2)}"
         stroke-dashoffset="${dashOffset.toFixed(2)}"
         stroke-opacity="${showStroke ? '1' : '0'}"
         transform="rotate(-90 22 22)"></circle>
     </svg>
-    <span class="cover-pie-label">${progress.centerText}</span>
+    <span class="cover-pie-label">${escapeHtml(progress.centerText)}</span>
   `;
 
   const tooltipEl = document.createElement('span');
@@ -220,26 +220,30 @@ const buildPwaCardCover = (item, { card, cardHref, itemHost, index = 0 }) => {
       const quickLinks = document.createElement('div');
       quickLinks.className = 'card-quick-links card-cover-links';
 
-      const seriesHref = globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(item.url) : item.url;
-      const seriesBtn = document.createElement('a');
-      seriesBtn.className = 'card-link-btn';
-      seriesBtn.href = seriesHref;
-      seriesBtn.target = '_blank';
-      seriesBtn.rel = 'noopener noreferrer';
-      setCustomOrHeroIcon(seriesBtn, appIcons.series, '🏠', 'home', 13);
-      seriesBtn.title = 'Abrir página inicial do mangá';
-      seriesBtn.setAttribute('aria-label', 'Abrir página inicial do mangá');
-      quickLinks.appendChild(seriesBtn);
+      const seriesHref = getSafeHttpUrl(globalThis.SiteRules ? globalThis.SiteRules.getSeriesUrl(item.url) : item.url);
+      if (seriesHref) {
+        const seriesBtn = document.createElement('a');
+        seriesBtn.className = 'card-link-btn';
+        seriesBtn.href = seriesHref;
+        seriesBtn.target = '_blank';
+        seriesBtn.rel = 'noopener noreferrer';
+        setCustomOrHeroIcon(seriesBtn, appIcons.series, '🏠', 'home', 13);
+        seriesBtn.title = 'Abrir página inicial do mangá';
+        seriesBtn.setAttribute('aria-label', 'Abrir página inicial do mangá');
+        quickLinks.appendChild(seriesBtn);
+      }
 
-      const chapLinkBtn = document.createElement('a');
-      chapLinkBtn.className = 'card-link-btn';
-      chapLinkBtn.href = cardHref;
-      chapLinkBtn.target = '_blank';
-      chapLinkBtn.rel = 'noopener noreferrer';
-      setCustomOrHeroIcon(chapLinkBtn, appIcons.chapter, '📖', 'book', 13);
-      chapLinkBtn.title = item.chapter ? `Abrir capítulo ${item.chapter}` : 'Abrir capítulo salvo';
-      chapLinkBtn.setAttribute('aria-label', chapLinkBtn.title);
-      quickLinks.appendChild(chapLinkBtn);
+      if (cardHref) {
+        const chapLinkBtn = document.createElement('a');
+        chapLinkBtn.className = 'card-link-btn';
+        chapLinkBtn.href = cardHref;
+        chapLinkBtn.target = '_blank';
+        chapLinkBtn.rel = 'noopener noreferrer';
+        setCustomOrHeroIcon(chapLinkBtn, appIcons.chapter, '📖', 'book', 13);
+        chapLinkBtn.title = item.chapter ? `Abrir capítulo ${item.chapter}` : 'Abrir capítulo salvo';
+        chapLinkBtn.setAttribute('aria-label', chapLinkBtn.title);
+        quickLinks.appendChild(chapLinkBtn);
+      }
 
       coverDiv.appendChild(quickLinks);
 
@@ -249,9 +253,7 @@ const buildPwaCardCover = (item, { card, cardHref, itemHost, index = 0 }) => {
         if (!Number.isNaN(latestNum) && latestNum > (Number.isNaN(curNum) ? 0 : curNum)) {
           const nextNum = Number.isNaN(curNum) ? 1 : Math.floor(curNum) + 1;
           const nextChap = nextNum <= latestNum ? String(nextNum) : String(item.latestChapter);
-          const newPill = document.createElement('a');
-          newPill.className = 'new-chap-btn card-cover-new';
-          newPill.href =
+          const newPillHref = getSafeHttpUrl(
             nextChap === String(item.latestChapter) && item.latestChapterUrl
               ? item.latestChapterUrl
               : globalThis.SiteRules
@@ -261,13 +263,19 @@ const buildPwaCardCover = (item, { card, cardHref, itemHost, index = 0 }) => {
                     null,
                     item.latestChapterUrl || item.history?.[0]?.url || ''
                   )
-                : item.url;
-          newPill.target = '_blank';
-          newPill.rel = 'noopener noreferrer';
-          newPill.innerHTML = `${heroIcon('sparkles', 11)} Cap. `;
-          newPill.appendChild(document.createTextNode(nextChap));
-          newPill.title = `Abrir próximo capítulo (${nextChap})`;
-          coverDiv.appendChild(newPill);
+                : item.url
+          );
+          if (newPillHref) {
+            const newPill = document.createElement('a');
+            newPill.className = 'new-chap-btn card-cover-new';
+            newPill.href = newPillHref;
+            newPill.target = '_blank';
+            newPill.rel = 'noopener noreferrer';
+            newPill.innerHTML = `${heroIcon('sparkles', 11)} Cap. `;
+            newPill.appendChild(document.createTextNode(nextChap));
+            newPill.title = `Abrir próximo capítulo (${nextChap})`;
+            coverDiv.appendChild(newPill);
+          }
         }
       }
 

@@ -1,4 +1,3 @@
-import { addAppLog } from '../logger';
 import {
   STORAGE_KEYS,
   type NotificationDbRow,
@@ -9,7 +8,7 @@ import {
   type SyncSearchEnginesResult,
   type SupabaseUser,
 } from './types';
-import { ensureValidSession, getPendingIds, savePendingIds, addPendingId, storageGet, storageSet, saveSession, fetchUser } from './auth';
+import { ensureValidSession, getPendingIds, addPendingId, saveSession, fetchUser } from './auth';
 import { readApiError, flushPendingDeletes } from './readings';
 
 export function toNotifRow(notif: NotificationItem, userId: string): NotificationDbRow {

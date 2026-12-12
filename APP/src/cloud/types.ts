@@ -122,14 +122,3 @@ export const PROVIDER_LABELS: Record<CloudDestination, string> = {
   webdav: 'WebDAV',
 };
 
-const CLOUD_PIN_STORAGE_KEY = 'chaptrack_cloud_pin_v1';
-
-interface ElectronBridge {
-  isDesktop?: boolean;
-  cloudFetch?: (
-    url: string,
-    options: { method?: string; headers?: Record<string, string>; bodyBase64?: string | null }
-  ) => Promise<{ status: number; headers?: Record<string, string>; bodyBase64?: string }>;
-  cloudOAuth?: (authUrl: string) => Promise<string>;
-}
-

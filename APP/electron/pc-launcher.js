@@ -3,6 +3,13 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, execSync } = require('child_process');
+const {
+  ALLOWED_PROXY_METHODS,
+  isSafeHttpUrl,
+  isSafeProxyUrl,
+  resolveSafeStaticPath,
+  readRequestBody
+} = require('./security');
 
 const APP_DIR = path.join(__dirname, '..');
 const DIST_DIR = path.join(APP_DIR, 'dist');
@@ -46,45 +53,41 @@ function startStaticServer() {
       const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${port}`);
 
       if (reqUrl.pathname === '/debug-log' && req.method === 'POST') {
-        let body = '';
-        req.on('data', (chunk) => { body += chunk; });
-        req.on('end', () => {
-          try {
-            const { line } = JSON.parse(body || '{}');
-            if (line) {
-              const logsDir = path.join(APP_DIR, 'logs');
-              if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
-              fs.appendFileSync(path.join(logsDir, 'app-debug.log'), String(line) + '\n', 'utf8');
-            }
-          } catch {
-            // ignore
+        try {
+          const body = await readRequestBody(req, 16 * 1024);
+          const { line } = JSON.parse(body || '{}');
+          if (line) {
+            const cleanLine = String(line).replace(/[\r\n\x00-\x1f\x7f]/g, ' ').slice(0, 2000);
+            const logsDir = path.join(APP_DIR, 'logs');
+            if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
+            fs.appendFileSync(path.join(logsDir, 'app-debug.log'), cleanLine + '\n', 'utf8');
           }
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end('{"ok":true}');
-        });
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end('{"ok":false}');
+        }
         return;
       }
 
       if (reqUrl.pathname === '/auth/open' && req.method === 'POST') {
-        let body = '';
-        req.on('data', (chunk) => { body += chunk; });
-        req.on('end', () => {
-          try {
-            const { authUrl } = JSON.parse(body || '{}');
-            if (authUrl && /^https?:\/\//i.test(authUrl)) {
-              pendingAuthTokens = null;
-              openInDefaultBrowser(authUrl);
-              res.writeHead(200, { 'Content-Type': 'application/json' });
-              res.end('{"ok":true}');
-            } else {
-              res.writeHead(400);
-              res.end('{"error":"Invalid authUrl"}');
-            }
-          } catch {
-            res.writeHead(400);
-            res.end('{"error":"Bad request"}');
+        try {
+          const body = await readRequestBody(req, 16 * 1024);
+          const { authUrl } = JSON.parse(body || '{}');
+          if (isSafeHttpUrl(authUrl)) {
+            pendingAuthTokens = null;
+            openInDefaultBrowser(authUrl);
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end('{"ok":true}');
+          } else {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end('{"error":"Invalid authUrl"}');
           }
-        });
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end('{"error":"Bad request"}');
+        }
         return;
       }
 
@@ -121,18 +124,15 @@ function startStaticServer() {
       }
 
       if (reqUrl.pathname === '/auth/token' && req.method === 'POST') {
-        let body = '';
-        req.on('data', (chunk) => { body += chunk; });
-        req.on('end', () => {
-          try {
-            const parsed = JSON.parse(body || '{}');
-            pendingAuthTokens = parsed.hash || parsed.query || '';
-          } catch {
-            pendingAuthTokens = '';
-          }
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end('{"ok":true}');
-        });
+        try {
+          const body = await readRequestBody(req, 64 * 1024);
+          const parsed = JSON.parse(body || '{}');
+          pendingAuthTokens = parsed.hash || parsed.query || '';
+        } catch {
+          pendingAuthTokens = '';
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end('{"ok":true}');
         return;
       }
 
@@ -149,42 +149,44 @@ function startStaticServer() {
       }
 
       if (reqUrl.pathname === '/cloud-proxy' && req.method === 'POST') {
-        let body = '';
-        req.on('data', (chunk) => { body += chunk; });
-        req.on('end', async () => {
-          try {
-            const parsed = JSON.parse(body || '{}');
-            const targetUrl = String(parsed.url || '').trim();
-            if (!/^https?:\/\//i.test(targetUrl)) {
-              res.writeHead(400, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ error: 'Invalid URL' }));
-              return;
-            }
-            const method = String(parsed.method || 'GET').toUpperCase();
-            const headers = parsed.headers && typeof parsed.headers === 'object' ? { ...parsed.headers } : {};
-            const init = { method, headers };
-            if (parsed.bodyBase64 && method !== 'GET' && method !== 'HEAD') {
-              init.body = Buffer.from(String(parsed.bodyBase64), 'base64');
-            }
-            const proxyRes = await fetch(targetUrl, init);
-            const resHeaders = {};
-            proxyRes.headers.forEach((value, key) => {
-              resHeaders[key] = value;
-            });
-            let bodyBase64 = '';
-            if (method !== 'HEAD') {
-              const ab = await proxyRes.arrayBuffer();
-              if (ab && ab.byteLength > 0) {
-                bodyBase64 = Buffer.from(ab).toString('base64');
-              }
-            }
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: proxyRes.status, headers: resHeaders, bodyBase64 }));
-          } catch (err) {
-            res.writeHead(502, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: err?.message || 'Cloud proxy error' }));
+        try {
+          const body = await readRequestBody(req, 50 * 1024 * 1024);
+          const parsed = JSON.parse(body || '{}');
+          const targetUrl = String(parsed.url || '').trim();
+          if (!isSafeProxyUrl(targetUrl)) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Invalid or disallowed URL' }));
+            return;
           }
-        });
+          const method = String(parsed.method || 'GET').toUpperCase();
+          if (!ALLOWED_PROXY_METHODS.has(method)) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Method not allowed' }));
+            return;
+          }
+          const headers = parsed.headers && typeof parsed.headers === 'object' ? { ...parsed.headers } : {};
+          const init = { method, headers };
+          if (parsed.bodyBase64 && method !== 'GET' && method !== 'HEAD') {
+            init.body = Buffer.from(String(parsed.bodyBase64), 'base64');
+          }
+          const proxyRes = await fetch(targetUrl, init);
+          const resHeaders = {};
+          proxyRes.headers.forEach((value, key) => {
+            resHeaders[key] = value;
+          });
+          let bodyBase64 = '';
+          if (method !== 'HEAD') {
+            const ab = await proxyRes.arrayBuffer();
+            if (ab && ab.byteLength > 0) {
+              bodyBase64 = Buffer.from(ab).toString('base64');
+            }
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: proxyRes.status, headers: resHeaders, bodyBase64 }));
+        } catch (err) {
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: err?.message || 'Cloud proxy error' }));
+        }
         return;
       }
 
@@ -192,7 +194,7 @@ function startStaticServer() {
         const targetUrl = reqUrl.searchParams.get('url') || '';
         const refUrl = reqUrl.searchParams.get('ref') || '';
         const forceRefresh = reqUrl.searchParams.get('refresh') === '1';
-        if (!/^https?:\/\//i.test(targetUrl)) {
+        if (!isSafeProxyUrl(targetUrl)) {
           res.writeHead(400);
           res.end('Invalid URL');
           return;
@@ -225,7 +227,7 @@ function startStaticServer() {
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
             Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
           };
-          if (refUrl && /^https?:\/\//i.test(refUrl)) {
+          if (isSafeHttpUrl(refUrl)) {
             headers.Referer = new URL(refUrl).origin + '/';
           }
           let imgRes = null;
@@ -283,8 +285,7 @@ function startStaticServer() {
         }
       }
 
-      const filePath = path.join(DIST_DIR, relPath);
-      const safePath = filePath.startsWith(DIST_DIR) ? filePath : path.join(DIST_DIR, 'index.html');
+      const safePath = resolveSafeStaticPath(DIST_DIR, relPath);
       const target =
         fs.existsSync(safePath) && fs.statSync(safePath).isFile()
           ? safePath
@@ -316,13 +317,13 @@ function startStaticServer() {
     });
 
     srv.on('error', () => {
-      srv.listen(0, () => {
+      srv.listen(0, '127.0.0.1', () => {
         port = srv.address().port;
         resolve({ srv, port });
       });
     });
 
-    srv.listen(PREFERRED_PORT, () => {
+    srv.listen(PREFERRED_PORT, '127.0.0.1', () => {
       port = srv.address().port;
       resolve({ srv, port });
     });

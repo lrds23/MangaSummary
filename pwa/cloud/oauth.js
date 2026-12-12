@@ -210,7 +210,7 @@
       throw new Error(parsed.searchParams.get('error_description') || `Erro OAuth: ${errParam}`);
     }
     const returnedState = parsed.searchParams.get('state');
-    if (returnedState && returnedState !== state) {
+    if (!returnedState || returnedState !== state) {
       throw new Error('Estado OAuth inválido (possível CSRF). Tente novamente.');
     }
     const code = parsed.searchParams.get('code');
@@ -237,7 +237,14 @@
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
-      throw new Error(`Falha ao trocar token OAuth (HTTP ${res.status})${txt ? ': ' + txt.slice(0, 180) : ''}`);
+      let detail = '';
+      try {
+        const errJson = txt ? JSON.parse(txt) : null;
+        detail = errJson?.error_description || errJson?.error || '';
+      } catch {
+        detail = '';
+      }
+      throw new Error(`Falha ao trocar token OAuth (HTTP ${res.status})${detail ? ': ' + String(detail).slice(0, 140) : ''}`);
     }
     const json = await res.json();
     const expiresIn = Number(json.expires_in) || 3600;
@@ -280,7 +287,14 @@
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
-      const err = new Error(`Falha ao renovar token (HTTP ${res.status})${txt ? ': ' + txt.slice(0, 140) : ''}`);
+      let detail = '';
+      try {
+        const errJson = txt ? JSON.parse(txt) : null;
+        detail = errJson?.error_description || errJson?.error || '';
+      } catch {
+        detail = '';
+      }
+      const err = new Error(`Falha ao renovar token (HTTP ${res.status})${detail ? ': ' + String(detail).slice(0, 140) : ''}`);
       err.status = res.status;
       throw err;
     }

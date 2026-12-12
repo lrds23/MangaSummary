@@ -1,9 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import {
   CLOUD_DESTINATIONS,
   PROVIDER_LABELS,
-  type CloudAppearanceData,
   type CloudConfig,
   type CloudConfigPatch,
   type CloudConnectOptions,
@@ -16,8 +14,6 @@ import {
   type CloudWebDavConfig,
 } from './types';
 import {
-  cloudPack,
-  cloudMerge,
   cloudSyncMod,
   cloudDefaults,
   cloudOAuth,

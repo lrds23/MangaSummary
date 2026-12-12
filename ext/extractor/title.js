@@ -3,7 +3,11 @@
   const { cleanText, getMeta, jsonLdItems, resolveLdRef, getLdTypes, jsonLdSiteName, url, hostname } = E;
   const extractChapter = () => {
     // 0. Check learned per-site URL rule first, if injected
-    if (globalThis.__MANGA_SITE_RULE__) {
+    if (
+      typeof globalThis.__MANGA_SITE_RULE__ === 'string' &&
+      globalThis.__MANGA_SITE_RULE__.length <= 300 &&
+      !/\([^)]*(?:[+*]|\{\d+,?\d*\})[^)]*\)[+*{]/.test(globalThis.__MANGA_SITE_RULE__)
+    ) {
       try {
         const learnedRe = new RegExp(globalThis.__MANGA_SITE_RULE__, 'i');
         const m = url.match(learnedRe);

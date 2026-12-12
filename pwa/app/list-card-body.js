@@ -2,11 +2,13 @@ const buildPwaCardBody = (item, { cardHref, makeFilterPill }) => {
       const bodyDiv = document.createElement('div');
       bodyDiv.className = 'card-body';
 
-      const titleLink = document.createElement('a');
+      const titleLink = document.createElement(cardHref ? 'a' : 'span');
       titleLink.className = 'card-title';
-      titleLink.href = cardHref;
-      titleLink.target = '_blank';
-      titleLink.rel = 'noopener noreferrer';
+      if (cardHref) {
+        titleLink.href = cardHref;
+        titleLink.target = '_blank';
+        titleLink.rel = 'noopener noreferrer';
+      }
       titleLink.textContent = item.title;
       bodyDiv.appendChild(titleLink);
 
@@ -80,7 +82,8 @@ const buildPwaCardBody = (item, { cardHref, makeFilterPill }) => {
       if (item.rating > 0) {
         const ratingPill = document.createElement('span');
         ratingPill.className = 'pill pill-rating';
-        ratingPill.innerHTML = `${heroIcon('star', 12)} ${item.rating}`;
+        ratingPill.innerHTML = heroIcon('star', 12);
+        ratingPill.appendChild(document.createTextNode(` ${Number(item.rating) || 0}`));
         metaDiv.appendChild(ratingPill);
       }
 
@@ -116,10 +119,11 @@ const buildPwaCardBody = (item, { cardHref, makeFilterPill }) => {
 
       if (Array.isArray(item.altUrls) && item.altUrls.length > 0) {
         for (const alt of item.altUrls) {
-          if (!alt?.url) continue;
+          const safeAltUrl = getSafeHttpUrl(alt?.url);
+          if (!safeAltUrl) continue;
           const altLink = document.createElement('a');
           altLink.className = 'pill pill-alt-link';
-          altLink.href = alt.url;
+          altLink.href = safeAltUrl;
           altLink.target = '_blank';
           altLink.rel = 'noopener noreferrer';
           altLink.innerHTML = `${heroIcon('link', 12)} `;
@@ -251,8 +255,7 @@ const buildPwaCardBody = (item, { cardHref, makeFilterPill }) => {
               jumpToReading(localMatch.id, localMatch.title);
               return;
             }
-            if (rel.url && /^https?:\/\//i.test(rel.url)) {
-              window.open(rel.url, '_blank', 'noopener');
+            if (safeOpenUrl(rel.url)) {
               return;
             }
             if (multiSearchInput) {

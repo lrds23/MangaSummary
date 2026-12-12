@@ -34,20 +34,25 @@
     }
   };
 
+  const redactSecrets = (text) =>
+    String(text || '')
+      .replace(/((?:access_token|refresh_token|client_secret|password|apikey)\s*[=:]\s*)([^\s&"']+)/gi, '$1[REDACTED]')
+      .replace(/(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*/gi, '$1 [REDACTED]');
+
   const logError = async (source, err, extra = '') => {
-    const message =
+    const rawMessage =
       err instanceof Error
         ? err.message
         : typeof err === 'string'
         ? err
         : JSON.stringify(err || 'Erro desconhecido');
 
-    const stack = err instanceof Error && err.stack ? err.stack : '';
+    const stack = err instanceof Error && err.stack ? redactSecrets(err.stack) : '';
     const entry = {
       time: new Date().toISOString(),
       source: String(source || 'app'),
-      message: String(message),
-      detail: [extra, stack].filter(Boolean).join('\n').slice(0, 600)
+      message: redactSecrets(rawMessage),
+      detail: [redactSecrets(extra), stack].filter(Boolean).join('\n').slice(0, 600)
     };
 
     try {
