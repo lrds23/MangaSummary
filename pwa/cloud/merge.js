@@ -132,6 +132,16 @@
           ? otherItem.notificationsEnabled !== false
           : true;
 
+    const marinateDays = Math.max(0, pickMarinateVal('marinateDays'));
+    const marinateUntil = Math.max(0, pickMarinateVal('marinateUntil'));
+    const marinateMinChapters = Math.max(0, pickMarinateVal('marinateMinChapters'));
+    const hasCustomMarinate =
+      winnerItem.hasCustomMarinate !== undefined
+        ? Boolean(winnerItem.hasCustomMarinate)
+        : otherItem.hasCustomMarinate !== undefined
+          ? Boolean(otherItem.hasCustomMarinate)
+          : notificationsEnabled === false || marinateDays > 0 || marinateUntil > 0 || marinateMinChapters > 0;
+
     const merged = {
       ...winnerItem,
       siteStatus: winnerItem.siteStatus || otherItem.siteStatus || '',
@@ -139,9 +149,10 @@
       latestChapter,
       latestChapterUrl,
       notificationsEnabled,
-      marinateDays: Math.max(0, pickMarinateVal('marinateDays')),
-      marinateUntil: Math.max(0, pickMarinateVal('marinateUntil')),
-      marinateMinChapters: Math.max(0, pickMarinateVal('marinateMinChapters')),
+      marinateDays,
+      marinateUntil,
+      marinateMinChapters,
+      hasCustomMarinate,
       altTitles: mergeAltTitles(winnerItem.altTitles, otherItem.altTitles),
       relations: mergeRelations(winnerItem.relations, otherItem.relations)
     };

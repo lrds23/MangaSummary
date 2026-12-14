@@ -55,8 +55,17 @@ export interface Reading {
   marinateDays?: number;
   marinateUntil?: number;
   marinateMinChapters?: number;
+  hasCustomMarinate?: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface GlobalMarinateRule {
+  notificationsEnabled: boolean;
+  marinateDays: number;
+  marinateUntil: number;
+  marinateMinChapters: number;
+  updatedAt?: number;
 }
 
 export interface AppNotification {

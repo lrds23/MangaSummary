@@ -3,8 +3,8 @@ import { Animated, FlatList, Platform, ScrollView, useWindowDimensions } from 'r
 import { DEFAULT_SEARCH_ENGINES, DEFAULT_SUPABASE_CONFIG, PALETTES } from '../config';
 import type { SiteRuleSnapshotEntry, SupabaseConfig, SupabaseSession } from '../supabase';
 import type { CloudConfig } from '../cloudSync';
-import type { AutoBackupEntry } from '../helpers';
-import type { AppNotification, LayoutPreset, PaletteKey, Reading, SearchEngine, ThemeMode } from '../types';
+import { DEFAULT_GLOBAL_MARINATE_RULE, type AutoBackupEntry } from '../helpers';
+import type { AppNotification, GlobalMarinateRule, LayoutPreset, PaletteKey, Reading, SearchEngine, ThemeMode } from '../types';
 import type { ActiveTab, SortDirection, SortField, ToastState, ToastTone } from './constants';
 
 export function useAppState() {
@@ -50,6 +50,7 @@ export function useAppState() {
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
   const [autoDomains, setAutoDomains] = useState<string[]>([]);
   const [siteRules, setSiteRules] = useState<Record<string, SiteRuleSnapshotEntry>>({});
+  const [globalMarinateRule, setGlobalMarinateRule] = useState<GlobalMarinateRule>(DEFAULT_GLOBAL_MARINATE_RULE);
   const [autoBackups, setAutoBackups] = useState<AutoBackupEntry[]>([]);
 
   // Auth & Sync
@@ -171,6 +172,8 @@ export function useAppState() {
     setAutoDomains,
     siteRules,
     setSiteRules,
+    globalMarinateRule,
+    setGlobalMarinateRule,
     autoBackups,
     setAutoBackups,
     supabaseConfig,

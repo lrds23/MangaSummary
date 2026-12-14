@@ -299,6 +299,11 @@ const getMarinateFieldsFromForm = (matchedExisting, now) => {
     const prevUntil = Number(matchedExisting?.marinateUntil) || 0;
     marinateUntil = prevDays === marinateDays && prevUntil > now ? prevUntil : now + marinateDays * 86400000;
   }
-  return { notificationsEnabled, marinateDays, marinateUntil, marinateMinChapters };
+  const hasCustomMarinate =
+    notificationsEnabled === false ||
+    marinateDays > 0 ||
+    marinateUntil > 0 ||
+    marinateMinChapters > 0;
+  return { notificationsEnabled, marinateDays, marinateUntil, marinateMinChapters, hasCustomMarinate };
 };
 

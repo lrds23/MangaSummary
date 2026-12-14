@@ -1,6 +1,6 @@
-import type { AltTitle, RelationEntry, WorkStatusCategory } from '../types';
+import type { AltTitle, GlobalMarinateRule, RelationEntry, WorkStatusCategory } from '../types';
 
-export type { AltTitle, RelationEntry, WorkStatusCategory };
+export type { AltTitle, GlobalMarinateRule, RelationEntry, WorkStatusCategory };
 
 export interface HistoryEntry {
   chapter: string;
@@ -43,6 +43,7 @@ export interface ReadingItem {
   marinateDays?: number;
   marinateUntil?: number;
   marinateMinChapters?: number;
+  hasCustomMarinate?: boolean;
   updatedAt?: number | string;
   createdAt?: number | string;
 }

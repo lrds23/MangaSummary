@@ -43,6 +43,37 @@ if (notifyChaptersToggle) {
     );
   });
 }
+
+const saveGlobalMarinateFromUI = async () => {
+  const stored = await chrome.storage.local.get(GLOBAL_MARINATE_KEY);
+  const prev =
+    stored[GLOBAL_MARINATE_KEY] && typeof stored[GLOBAL_MARINATE_KEY] === 'object'
+      ? stored[GLOBAL_MARINATE_KEY]
+      : {};
+  const now = Date.now();
+  const notificationsEnabled = globalNotificationsEnabledInput
+    ? Boolean(globalNotificationsEnabledInput.checked)
+    : prev.notificationsEnabled !== false;
+  const marinateDays = Math.max(0, Math.floor(Number(globalMarinateDaysInput?.value) || 0));
+  const marinateMinChapters = Math.max(0, Math.floor(Number(globalMarinateMinChaptersInput?.value) || 0));
+  if (globalMarinateDaysInput) globalMarinateDaysInput.value = String(marinateDays);
+  if (globalMarinateMinChaptersInput) globalMarinateMinChaptersInput.value = String(marinateMinChapters);
+  let marinateUntil = 0;
+  if (marinateDays > 0) {
+    const prevDays = Math.max(0, Math.floor(Number(prev.marinateDays) || 0));
+    const prevUntil = Number(prev.marinateUntil) || 0;
+    marinateUntil = prevDays === marinateDays && prevUntil > now ? prevUntil : now + marinateDays * 86400000;
+  }
+  const nextRule = { notificationsEnabled, marinateDays, marinateUntil, marinateMinChapters };
+  await chrome.storage.local.set({ [GLOBAL_MARINATE_KEY]: nextRule });
+  if (typeof updateGlobalMarinateHint === 'function') updateGlobalMarinateHint(marinateUntil);
+  await pushRulesIfEnabled();
+  showToast('Regra global de notificação salva.');
+};
+
+[globalNotificationsEnabledInput, globalMarinateDaysInput, globalMarinateMinChaptersInput].forEach((el) => {
+  if (el) el.addEventListener('change', saveGlobalMarinateFromUI);
+});
 closeSettingsBtn.addEventListener('click', closeSettingsModal);
 
 if (resetIconsBtn) {

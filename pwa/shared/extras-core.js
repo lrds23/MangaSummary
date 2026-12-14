@@ -300,13 +300,26 @@
     return Math.round(Math.max(0, total - current) * 1000) / 1000;
   };
 
-  const shouldNotifyReadingChapter = (item, candidateLatest, now = Date.now()) => {
+  const shouldNotifyReadingChapter = (item, candidateLatest, now = Date.now(), globalRule = null) => {
     if (!item || typeof item !== 'object') return true;
-    if (item.notificationsEnabled === false) return false;
     const nowTs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
-    const marinateUntil = Number(item.marinateUntil) || 0;
+    const hasLegacyCustom =
+      item.notificationsEnabled === false ||
+      (Number(item.marinateDays) || 0) > 0 ||
+      (Number(item.marinateUntil) || 0) > 0 ||
+      (Number(item.marinateMinChapters) || 0) > 0;
+    const useCustom = item.hasCustomMarinate === true || (item.hasCustomMarinate !== false && hasLegacyCustom);
+    const rule = useCustom ? item : (globalRule && typeof globalRule === 'object' ? globalRule : null);
+    if (!rule) return true;
+    if (rule.notificationsEnabled === false) return false;
+    const marinateUntil = Number(rule.marinateUntil) || 0;
     if (marinateUntil > nowTs) return false;
-    const minChapters = Math.max(0, Math.floor(Number(item.marinateMinChapters) || 0));
+    if (!useCustom && marinateUntil <= 0) {
+      const globalDays = Math.max(0, Math.floor(Number(rule.marinateDays) || 0));
+      const refTs = Number(rule.updatedAt) || Number(item.updatedAt) || Number(item.createdAt) || 0;
+      if (globalDays > 0 && refTs > 0 && refTs + globalDays * DAY_MS > nowTs) return false;
+    }
+    const minChapters = Math.max(0, Math.floor(Number(rule.marinateMinChapters) || 0));
     if (minChapters > 0) {
       const latestVal =
         candidateLatest !== undefined && candidateLatest !== null && candidateLatest !== ''

@@ -296,6 +296,37 @@ const saveCurrentCloudProviderInputs = async () => {
   }
 };
 
+const updateGlobalMarinateHint = (until) => {
+  if (!globalMarinateStatusHint) return;
+  if (Number(until) > Date.now()) {
+    globalMarinateStatusHint.textContent = `Notificações pausadas até ${new Date(Number(until)).toLocaleDateString('pt-BR')}.`;
+    globalMarinateStatusHint.classList.remove('hidden');
+  } else {
+    globalMarinateStatusHint.textContent = '';
+    globalMarinateStatusHint.classList.add('hidden');
+  }
+};
+
+const refreshGlobalMarinateUI = async () => {
+  const stored = await chrome.storage.local.get(GLOBAL_MARINATE_KEY);
+  const rule =
+    stored[GLOBAL_MARINATE_KEY] && typeof stored[GLOBAL_MARINATE_KEY] === 'object'
+      ? stored[GLOBAL_MARINATE_KEY]
+      : {};
+  if (globalNotificationsEnabledInput) {
+    globalNotificationsEnabledInput.checked = rule.notificationsEnabled !== false;
+  }
+  if (globalMarinateDaysInput) {
+    globalMarinateDaysInput.value = String(Math.max(0, Math.floor(Number(rule.marinateDays) || 0)));
+  }
+  if (globalMarinateMinChaptersInput) {
+    globalMarinateMinChaptersInput.value = String(
+      Math.max(0, Math.floor(Number(rule.marinateMinChapters) || 0))
+    );
+  }
+  updateGlobalMarinateHint(rule.marinateUntil);
+};
+
 const openSettingsModal = async () => {
   const cfg = await window.SupabaseSync.getConfig();
   if (supabaseUrlInput) supabaseUrlInput.value = cfg.url;
@@ -305,6 +336,7 @@ const openSettingsModal = async () => {
     const storedNotify = await chrome.storage.local.get(NOTIFY_NEW_CHAPTERS_KEY);
     notifyChaptersToggle.checked = storedNotify[NOTIFY_NEW_CHAPTERS_KEY] !== false;
   }
+  await refreshGlobalMarinateUI();
   await refreshPinSettingsUI();
   await refreshAutoDomainsUI();
   await refreshSiteRulesUI();

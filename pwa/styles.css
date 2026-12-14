@@ -1156,7 +1156,8 @@ textarea:focus {
   align-items: center;
 }
 
-.input-with-btn > input {
+.input-with-btn > input,
+.input-with-btn > select {
   flex: 1;
   min-width: 0;
 }
@@ -3147,7 +3148,7 @@ textarea:focus {
 .notif-popover {
   position: fixed;
   z-index: 220;
-  width: min(360px, calc(100vw - 20px));
+  width: min(395px, calc(100vw - 24px));
   max-height: min(460px, calc(100vh - 24px));
   display: flex;
   flex-direction: column;
@@ -3162,7 +3163,8 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: 100%;
+  width: min(395px, calc(100vw - 24px));
+  max-width: 100%;
   max-height: inherit;
   background: var(--surface);
   color: var(--text);
@@ -3237,8 +3239,12 @@ textarea:focus {
 .notif-modal-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+}
+
+.notif-modal-actions .btn {
+  white-space: nowrap;
 }
 
 #selectNotifsBtn.active {
@@ -3713,6 +3719,11 @@ textarea:focus {
   gap: 8px;
   padding-top: 6px;
   border-top: 1px solid var(--border);
+}
+
+.marinate-section .row-2,
+.marinate-grid {
+  align-items: flex-end;
 }
 
 /* Stats Panel Filters */

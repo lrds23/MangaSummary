@@ -333,6 +333,7 @@
           ? now + marinateDays * 86400000
           : prevMarinateUntil;
     entry.marinateMinChapters = Math.max(0, Math.floor(Number(editMarinateMinChaptersInput?.value) || 0));
+    entry.hasCustomMarinate = entry.notificationsEnabled === false || entry.marinateDays > 0 || entry.marinateUntil > 0 || entry.marinateMinChapters > 0;
     const existingHistory = idx >= 0 ? readings[idx].history : [];
     entry.isFavorite = idx >= 0 ? Boolean(readings[idx].isFavorite) : false;
     if (idx >= 0 && Array.isArray(readings[idx].relatedIds)) {

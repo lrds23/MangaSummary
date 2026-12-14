@@ -175,6 +175,7 @@
     if (syncPrefs.syncRules && merged.rules) {
       applyRulesSnapshot(merged.rules);
       renderSearchHistory();
+      if (typeof renderGlobalMarinateUI === 'function') renderGlobalMarinateUI();
       await refreshAutoDomainsUI();
       await refreshSiteRulesUI();
     }
@@ -363,6 +364,7 @@
           if (rulesRes.source === 'remote') {
             applyRulesSnapshot(rulesRes.rules);
             renderSearchHistory();
+            if (typeof renderGlobalMarinateUI === 'function') renderGlobalMarinateUI();
             await refreshAutoDomainsUI();
             await refreshSiteRulesUI();
           } else if (rulesRes.source === 'local' && rulesRes.rules.updatedAt) {

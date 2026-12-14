@@ -32,6 +32,7 @@ export function renderAppModals(ctx: any) {
     handleImportMalXml, handleImportAniList, autoBackups,
     handleCreateBackup, handleRestoreBackup, setAutoBackups,
     handleFindDuplicates, handleMergeDuplicateGroup,
+    globalMarinateRule, handleSaveGlobalMarinateRule,
     cloudLoginVisible, setCloudLoginVisible, handleCloudLoginSelectProvider,
     handleCloudLoginSelectSupabase, authLoading,
   } = ctx;
@@ -145,6 +146,8 @@ export function renderAppModals(ctx: any) {
         onRefreshBackups={refreshBackupsList}
         onFindDuplicates={handleFindDuplicates}
         onMergeDuplicateGroup={handleMergeDuplicateGroup}
+        globalMarinateRule={globalMarinateRule}
+        onSaveGlobalMarinateRule={handleSaveGlobalMarinateRule}
       />
 
       <CloudLoginModal

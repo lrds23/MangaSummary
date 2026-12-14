@@ -6,10 +6,11 @@ import {
   saveCloudConfig, saveCloudPin, setCloudDestination, type CloudConnectOptions, type CloudDestination,
 } from '../cloudSync';
 import { getConfig, saveConfig, signInWithGoogle, signOut } from '../supabase';
-import type { LayoutPreset, PaletteKey, ThemeMode } from '../types';
+import { normalizeGlobalMarinateRule } from '../helpers';
+import type { GlobalMarinateRule, LayoutPreset, PaletteKey, ThemeMode } from '../types';
 import { STORAGE_KEYS } from './constants';
 export function useSettingsActions(s: any) {
-  const { setPaletteKey, themeMode, setThemeMode, setLayoutPreset, readings, notifications, searchEngines, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, setCloudConnected, cloudConnecting, setCloudConnecting, cloudPin, setCloudPin, authLoading, setAuthLoading, setLastSyncedAt, setLastCloudSyncError, setCloudLoginVisible, appearanceUpdatedAtRef, showToast, latestStateRef, addSystemNotification, runSync, runSyncRef } = s;
+  const { setPaletteKey, themeMode, setThemeMode, setLayoutPreset, setGlobalMarinateRule, persistRulesSnapshot, readings, notifications, searchEngines, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, setCloudConnected, cloudConnecting, setCloudConnecting, cloudPin, setCloudPin, authLoading, setAuthLoading, setLastSyncedAt, setLastCloudSyncError, setCloudLoginVisible, appearanceUpdatedAtRef, showToast, latestStateRef, addSystemNotification, runSync, runSyncRef } = s;
 
   const handleToggleThemeMode = useCallback(async () => {
     const next: ThemeMode = themeMode === 'dark' ? 'light' : 'dark';
@@ -223,7 +224,23 @@ export function useSettingsActions(s: any) {
     await handleSignInGoogle();
   }, [handleSelectCloudDestination, handleSignInGoogle]);
 
+  const handleSaveGlobalMarinateRule = useCallback(
+    async (nextRule: GlobalMarinateRule) => {
+      const normalized: GlobalMarinateRule = {
+        ...normalizeGlobalMarinateRule(nextRule),
+        updatedAt: Date.now(),
+      };
+      setGlobalMarinateRule(normalized);
+      latestStateRef.current = { ...latestStateRef.current, globalMarinateRule: normalized };
+      await AsyncStorage.setItem(STORAGE_KEYS.GLOBAL_MARINATE_RULE, JSON.stringify(normalized));
+      const cur = latestStateRef.current;
+      await persistRulesSnapshot(cur.autoDomains, cur.siteRules, cur.searchHistory, normalized);
+      showToast('Regra global de notificações salva.', 'success');
+    },
+    [persistRulesSnapshot, setGlobalMarinateRule, showToast]
+  );
+
   // Reading CRUD
 
-  return { handleToggleThemeMode, handleSelectPalette, handleSelectLayoutPreset, handleSelectCloudDestination, handleConnectCloud, handleDisconnectCloud, handleSaveCloudPin, handleToggleCloudEncrypt, handleSignInGoogle, handleSignOut, handleSaveSupabase, handleCloudLoginSelectProvider, handleCloudLoginSelectSupabase };
+  return { handleToggleThemeMode, handleSelectPalette, handleSelectLayoutPreset, handleSaveGlobalMarinateRule, handleSelectCloudDestination, handleConnectCloud, handleDisconnectCloud, handleSaveCloudPin, handleToggleCloudEncrypt, handleSignInGoogle, handleSignOut, handleSaveSupabase, handleCloudLoginSelectProvider, handleCloudLoginSelectSupabase };
 }

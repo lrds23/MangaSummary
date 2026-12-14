@@ -5,7 +5,7 @@ import { deleteNotification, upsertBatch, upsertNotification } from '../supabase
 import type { AppNotification, Reading } from '../types';
 import { generateId, STORAGE_KEYS, type SupabaseNotificationItem, type SupabaseReadingItem } from './constants';
 export function useNotificationsAndUpdates(s: any) {
-  const { readings, notifications, session, checkingUpdates, setCheckingUpdates, setCheckUpdatesProgress, notifTombstonesRef, showToast, persistReadings, persistNotifications, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
+  const { readings, notifications, globalMarinateRule, session, checkingUpdates, setCheckingUpdates, setCheckUpdatesProgress, notifTombstonesRef, showToast, persistReadings, persistNotifications, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
 
   const handleCheckUpdates = useCallback(async () => {
     if (checkingUpdates) return;
@@ -47,10 +47,19 @@ export function useNotificationsAndUpdates(s: any) {
           (!Number.isFinite(curNum) || foundNum > curNum);
         const hadExpiredTimeHold =
           (Number(item.marinateUntil) || 0) > 0 && now >= Number(item.marinateUntil);
-        const canNotify = shouldNotifyReadingChapter(item, res.latestChapter, now);
+        const canNotify = shouldNotifyReadingChapter(item, res.latestChapter, now, globalMarinateRule);
 
         if (shouldSaveLatest || (canNotify && hadExpiredTimeHold)) {
-          const resetHold = canNotify && hadExpiredTimeHold ? { marinateUntil: 0, marinateDays: 0 } : {};
+          const resetHold =
+            canNotify && hadExpiredTimeHold
+              ? {
+                  marinateUntil: 0,
+                  marinateDays: 0,
+                  hasCustomMarinate:
+                    item.notificationsEnabled === false ||
+                    Math.max(0, Math.floor(Number(item.marinateMinChapters) || 0)) > 0,
+                }
+              : {};
           const updatedItem: Reading = applyAutoCompleteReadingStatus({
             ...item,
             ...(shouldSaveLatest
@@ -112,7 +121,7 @@ export function useNotificationsAndUpdates(s: any) {
       setCheckingUpdates(false);
       setCheckUpdatesProgress(null);
     }
-  }, [addSystemNotification, checkingUpdates, isSupabaseDestination, notifications, persistNotifications, persistReadings, readings, session, setCheckUpdatesProgress, setCheckingUpdates, showToast, triggerFileCloudAutoSync]);
+  }, [addSystemNotification, checkingUpdates, globalMarinateRule, isSupabaseDestination, notifications, persistNotifications, persistReadings, readings, session, setCheckUpdatesProgress, setCheckingUpdates, showToast, triggerFileCloudAutoSync]);
 
   // Notifications handlers
   const handleMarkSelectedNotifsRead = useCallback(

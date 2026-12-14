@@ -315,12 +315,27 @@
     return Math.max(0, Math.round((total - cur) * 100) / 100);
   };
 
-  const shouldNotifyReadingChapter = (item, candidateLatest, now = Date.now()) => {
+  const hasCustomMarinateRule = (item) => {
     if (!item || typeof item !== 'object') return false;
-    if (item.notificationsEnabled === false) return false;
-    const marinateUntil = Number(item.marinateUntil) || 0;
+    if (item.hasCustomMarinate === true) return true;
+    if (item.hasCustomMarinate === false) return false;
+    return (
+      item.notificationsEnabled === false ||
+      (Number(item.marinateDays) || 0) > 0 ||
+      (Number(item.marinateUntil) || 0) > 0 ||
+      (Number(item.marinateMinChapters) || 0) > 0
+    );
+  };
+
+  const shouldNotifyReadingChapter = (item, candidateLatest, now = Date.now(), globalRule = null) => {
+    if (!item || typeof item !== 'object') return false;
+    const rule = hasCustomMarinateRule(item)
+      ? item
+      : (globalRule && typeof globalRule === 'object' ? globalRule : {});
+    if (rule.notificationsEnabled === false) return false;
+    const marinateUntil = Number(rule.marinateUntil) || 0;
     if (marinateUntil > 0 && now < marinateUntil) return false;
-    const minChapters = Math.max(0, Math.floor(Number(item.marinateMinChapters) || 0));
+    const minChapters = Math.max(0, Math.floor(Number(rule.marinateMinChapters) || 0));
     if (minChapters > 1) {
       const latestNum = parseChapterFloat(candidateLatest ?? item.latestChapter ?? item.total_chapters);
       const curNum = parseChapterFloat(item.chapter ?? item.current_chapter);

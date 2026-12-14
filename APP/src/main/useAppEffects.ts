@@ -4,15 +4,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { DEFAULT_SEARCH_ENGINES, DEFAULT_SUPABASE_CONFIG, getDefaultSearchEngines, PALETTES } from '../config';
 import { initImageCache } from '../imageCache';
-import { getAutoBackups, maybeDailyBackup } from '../helpers';
+import { DEFAULT_GLOBAL_MARINATE_RULE, getAutoBackups, maybeDailyBackup, normalizeGlobalMarinateRule } from '../helpers';
 import { getConfig, getSession, saveConfig, type SiteRuleSnapshotEntry, type SupabaseConfig } from '../supabase';
-import type { AppNotification, PaletteKey, Reading, SearchEngine } from '../types';
+import type { AppNotification, GlobalMarinateRule, PaletteKey, Reading, SearchEngine } from '../types';
 import { normalizeEngine, normalizeNotification, normalizeReading, STORAGE_KEYS } from './constants';
 import * as LinkingExpo from 'expo-linking';
 import { handleDeepLinkOAuthCallback, handleWebOAuthCallback } from '../supabase';
 import { getCloudConfig, getCloudPin, isCloudConnected } from '../cloudSync';
 export function useAppEffects(s: any) {
-  const { setPaletteKey, setThemeMode, setLayoutPreset, readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, setAutoBackups, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, cloudConnected, setCloudConnected, cloudPin, setCloudPin, appearanceUpdatedAtRef, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, engineTombstonesRef, showToast, latestStateRef, parseRulesSnapshot, runSyncRef } = s;
+  const { setPaletteKey, setThemeMode, setLayoutPreset, readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, setGlobalMarinateRule, setAutoBackups, setSupabaseConfig, setSession, cloudConfig, setCloudConfig, cloudConnected, setCloudConnected, cloudPin, setCloudPin, appearanceUpdatedAtRef, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, engineTombstonesRef, showToast, latestStateRef, parseRulesSnapshot, runSyncRef } = s;
 
   useEffect(() => {
     let mounted = true;
@@ -33,6 +33,7 @@ export function useAppEffects(s: any) {
           rawReadingTombs,
           rawNotifTombs,
           rawEngineTombs,
+          rawGlobalMarinate,
           storedCfg,
           storedSession,
           storedCloudCfg,
@@ -50,6 +51,7 @@ export function useAppEffects(s: any) {
           AsyncStorage.getItem(STORAGE_KEYS.CLOUD_READING_TOMBSTONES),
           AsyncStorage.getItem(STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES),
           AsyncStorage.getItem(STORAGE_KEYS.CLOUD_ENGINE_TOMBSTONES),
+          AsyncStorage.getItem(STORAGE_KEYS.GLOBAL_MARINATE_RULE),
           getConfig(),
           getSession(),
           getCloudConfig(),
@@ -125,6 +127,14 @@ export function useAppEffects(s: any) {
         }
         let loadedAutoDomains: string[] = [];
         let loadedSiteRules: Record<string, SiteRuleSnapshotEntry> = {};
+        let loadedGlobalMarinate: GlobalMarinateRule = DEFAULT_GLOBAL_MARINATE_RULE;
+        if (rawGlobalMarinate) {
+          try {
+            loadedGlobalMarinate = normalizeGlobalMarinateRule(JSON.parse(rawGlobalMarinate));
+          } catch {
+            loadedGlobalMarinate = DEFAULT_GLOBAL_MARINATE_RULE;
+          }
+        }
         if (rawCloudRules) {
           try {
             const rawParsed = JSON.parse(rawCloudRules) as Record<string, unknown>;
@@ -132,12 +142,16 @@ export function useAppEffects(s: any) {
             cloudRulesRef.current = snap as unknown as Record<string, unknown>;
             loadedAutoDomains = snap.autoDomains;
             loadedSiteRules = snap.siteRules;
+            if (snap.globalMarinate && (!rawGlobalMarinate || (snap.globalMarinate.updatedAt || 0) > (loadedGlobalMarinate.updatedAt || 0))) {
+              loadedGlobalMarinate = snap.globalMarinate;
+            }
             setAutoDomains(loadedAutoDomains);
             setSiteRules(loadedSiteRules);
           } catch {
             cloudRulesRef.current = null;
           }
         }
+        setGlobalMarinateRule(loadedGlobalMarinate);
         if (rawReadingTombs) {
           try {
             readingTombstonesRef.current = JSON.parse(rawReadingTombs) as Array<
@@ -177,6 +191,7 @@ export function useAppEffects(s: any) {
           searchHistory: Array.isArray(parsedHistory) ? parsedHistory : [],
           autoDomains: loadedAutoDomains,
           siteRules: loadedSiteRules,
+          globalMarinateRule: loadedGlobalMarinate,
           cloudConfig: storedCloudCfg,
           cloudConnected: initialCloudConnected,
           cloudPin: storedCloudPin,

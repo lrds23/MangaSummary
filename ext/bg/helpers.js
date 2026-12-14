@@ -6,6 +6,7 @@ const IGNORED_DOMAINS_KEY = 'ignored_domains';
 const PROMPT_NEW_MANGA_KEY = 'prompt_new_manga';
 const SITE_RULES_KEY = 'site_url_rules';
 const NOTIFY_NEW_CHAPTERS_KEY = 'notify_new_chapters';
+const GLOBAL_MARINATE_KEY = 'chaptrack_global_marinate_rule_v1';
 const APP_NOTIFICATIONS_KEY = 'app_notifications';
 const CHECK_CHAPTERS_ALARM = 'checkNewChapters';
 const EXT_COVER_CACHE = 'chaptrack-ext-covers-v1';

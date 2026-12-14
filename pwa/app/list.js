@@ -317,6 +317,7 @@
       try {
         let updatedCount = 0;
         const updatedItems = [];
+        const globalRule = typeof getGlobalMarinateRule === 'function' ? getGlobalMarinateRule() : null;
         for (let i = 0; i < total; i++) {
           const item = targets[i];
           try {
@@ -340,11 +341,13 @@
               if (isNewer) {
                 const nowTs = Date.now();
                 const canNotify = !globalThis.ReadingExtras?.shouldNotifyReadingChapter ||
-                  globalThis.ReadingExtras.shouldNotifyReadingChapter(item, res.latestChapter, nowTs);
+                  globalThis.ReadingExtras.shouldNotifyReadingChapter(item, res.latestChapter, nowTs, globalRule);
                 if (canNotify) {
                   if ((Number(item.marinateUntil) || 0) > 0 && Number(item.marinateUntil) <= nowTs) {
                     item.marinateUntil = 0;
                     item.marinateDays = 0;
+                    item.hasCustomMarinate =
+                      item.notificationsEnabled === false || (Number(item.marinateMinChapters) || 0) > 0;
                     if (!updatedItems.includes(item)) updatedItems.push(item);
                   }
                   updatedCount++;

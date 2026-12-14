@@ -1,7 +1,7 @@
 import type { CloudConfig, CloudConnectOptions, CloudDestination } from '../../cloudSync';
 import type { AutoBackupEntry } from '../../helpers';
 import type { SiteRuleSnapshotEntry } from '../../supabase';
-import type { LayoutPreset, PaletteKey, Reading, SupabaseConfig, SupabaseSession, ThemeColors, ThemeMode } from '../../types';
+import type { GlobalMarinateRule, LayoutPreset, PaletteKey, Reading, SupabaseConfig, SupabaseSession, ThemeColors, ThemeMode } from '../../types';
 
 export interface SettingsModalProps {
   visible: boolean;
@@ -49,5 +49,7 @@ export interface SettingsModalProps {
   onRefreshBackups?: () => Promise<void> | void;
   onFindDuplicates?: () => Reading[][];
   onMergeDuplicateGroup?: (group: Reading[]) => Promise<void> | void;
+  globalMarinateRule?: GlobalMarinateRule;
+  onSaveGlobalMarinateRule?: (rule: GlobalMarinateRule) => Promise<void> | void;
 }
 

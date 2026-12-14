@@ -55,6 +55,7 @@ import {
   mergeImportedReading,
   normalizeAltTitles,
   normalizeCoverUrl,
+  normalizeGlobalMarinateRule,
   normalizeRelations,
   normalizeSearchText,
   normalizeSiteStatus,
@@ -136,6 +137,7 @@ import {
 import type { ReadingFormData } from '../components/Modals';
 import type {
   AppNotification,
+  GlobalMarinateRule,
   LayoutPreset,
   PaletteKey,
   Reading,
@@ -158,6 +160,7 @@ export const STORAGE_KEYS = {
   CLOUD_READING_TOMBSTONES: 'app_cloud_reading_tombstones',
   CLOUD_NOTIF_TOMBSTONES: 'app_cloud_notif_tombstones',
   CLOUD_ENGINE_TOMBSTONES: 'chaptrack_engine_tombstones_v1',
+  GLOBAL_MARINATE_RULE: 'chaptrack_global_marinate_rule_v1',
 } as const;
 
 export type ActiveTab = 'list' | 'search' | 'sites';
@@ -199,6 +202,14 @@ export function normalizeReading(raw: Partial<Reading> & { id: string; title: st
     raw.releaseDay !== undefined && raw.releaseDay !== null ? String(raw.releaseDay) : '';
   const releaseDay =
     normalizedSiteStatus.toLowerCase() === 'hiatus' ? 'hiatus' : rawReleaseDay;
+  const notificationsEnabled = raw.notificationsEnabled !== false;
+  const marinateDays = Math.max(0, Math.floor(Number(raw.marinateDays) || 0));
+  const marinateUntil = Math.max(0, Number(raw.marinateUntil) || 0);
+  const marinateMinChapters = Math.max(0, Math.floor(Number(raw.marinateMinChapters) || 0));
+  const hasCustomMarinate =
+    typeof raw.hasCustomMarinate === 'boolean'
+      ? raw.hasCustomMarinate
+      : !notificationsEnabled || marinateDays > 0 || marinateUntil > 0 || marinateMinChapters > 0;
   return {
     id: raw.id,
     title: raw.title || 'Sem título',
@@ -235,12 +246,69 @@ export function normalizeReading(raw: Partial<Reading> & { id: string; title: st
     relatedIds: Array.isArray(raw.relatedIds) ? raw.relatedIds : [],
     latestChapter: raw.latestChapter || '',
     latestChapterUrl: raw.latestChapterUrl || '',
-    notificationsEnabled: raw.notificationsEnabled !== false,
-    marinateDays: Math.max(0, Math.floor(Number(raw.marinateDays) || 0)),
-    marinateUntil: Math.max(0, Number(raw.marinateUntil) || 0),
-    marinateMinChapters: Math.max(0, Math.floor(Number(raw.marinateMinChapters) || 0)),
+    notificationsEnabled,
+    marinateDays,
+    marinateUntil,
+    marinateMinChapters,
+    hasCustomMarinate,
     createdAt: Number(raw.createdAt) || now,
     updatedAt: Number(raw.updatedAt) || now,
+  };
+}
+
+export function parseRulesSnapshotData(raw: unknown, fallbackHistory: string[] = []): RulesSnapshot {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const parsedDomains = Array.isArray(obj.autoDomains)
+    ? Array.from(
+        new Set(
+          obj.autoDomains
+            .map((d: any) => String(d || '').trim().replace(/^www\./i, '').toLowerCase())
+            .filter(Boolean)
+        )
+      )
+    : [];
+  const parsedSiteRules: Record<string, SiteRuleSnapshotEntry> = {};
+  if (obj.siteRules && typeof obj.siteRules === 'object' && !Array.isArray(obj.siteRules)) {
+    for (const [hostKey, val] of Object.entries(obj.siteRules as Record<string, unknown>)) {
+      if (!val || typeof val !== 'object') continue;
+      const v = val as Record<string, unknown>;
+      const host = String(v.host || hostKey || '').trim().replace(/^www\./i, '').toLowerCase();
+      const template = String(v.template || '').trim();
+      const regex = v.regex ? String(v.regex).trim() : undefined;
+      const seriesPrefix = v.seriesPrefix ? String(v.seriesPrefix).trim() : undefined;
+      const seriesPattern = v.seriesPattern ? String(v.seriesPattern).trim() : undefined;
+      const sampleUrl = v.sampleUrl ? String(v.sampleUrl).trim() : undefined;
+      const workType = v.workType ? String(v.workType).trim() : undefined;
+      const manual = v.manual === true;
+      const locked = v.locked === true;
+      if (!host || (!template && !regex)) continue;
+      parsedSiteRules[host] = {
+        host,
+        template,
+        ...(regex ? { regex } : {}),
+        ...(seriesPrefix ? { seriesPrefix } : {}),
+        ...(seriesPattern ? { seriesPattern } : {}),
+        ...(sampleUrl ? { sampleUrl } : {}),
+        ...(workType ? { workType } : {}),
+        ...(manual ? { manual: true } : {}),
+        ...(locked ? { locked: true } : {}),
+        updatedAt: Number(v.updatedAt) || 0,
+      };
+    }
+  }
+  const parsedHistory = Array.isArray(obj.searchHistory)
+    ? obj.searchHistory.map((h: any) => String(h || '').trim()).filter(Boolean).slice(0, 15)
+    : fallbackHistory;
+  const globalMarinate: GlobalMarinateRule | undefined =
+    obj.globalMarinate && typeof obj.globalMarinate === 'object'
+      ? normalizeGlobalMarinateRule(obj.globalMarinate)
+      : undefined;
+  return {
+    autoDomains: parsedDomains,
+    siteRules: parsedSiteRules,
+    searchHistory: parsedHistory,
+    ...(globalMarinate ? { globalMarinate } : {}),
+    updatedAt: Number(obj.updatedAt) || 0,
   };
 }
 

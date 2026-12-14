@@ -59,6 +59,8 @@ export function SettingsModal({
   onRefreshBackups,
   onFindDuplicates,
   onMergeDuplicateGroup,
+  globalMarinateRule,
+  onSaveGlobalMarinateRule,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTabKey>('appearance');
   const [sbUrl, setSbUrl] = useState(supabaseConfig.url || '');
@@ -314,6 +316,7 @@ export function SettingsModal({
           colors, autoBackups, onRefreshBackups, setSavedMsg, onCreateBackup, onRestoreBackup,
           duplicateGroups, setDuplicateGroups, dupChecked, setDupChecked,
           mergingDupIdx, setMergingDupIdx, onFindDuplicates, onMergeDuplicateGroup,
+          globalMarinateRule, onSaveGlobalMarinateRule,
           cloudConfig, logsText, refreshLogs, clearAppLogs, setLogsText, Share, getAppLogsText,
         })}
       </ScrollView>

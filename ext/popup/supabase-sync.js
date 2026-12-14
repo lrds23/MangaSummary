@@ -53,11 +53,22 @@ const updateSyncUI = async (stateOverride = null) => {
   }
 };
 
+const normalizeGlobalMarinateRule = (raw) => {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    notificationsEnabled: src.notificationsEnabled !== false,
+    marinateDays: Math.max(0, Math.floor(Number(src.marinateDays) || 0)),
+    marinateUntil: Math.max(0, Number(src.marinateUntil) || 0),
+    marinateMinChapters: Math.max(0, Math.floor(Number(src.marinateMinChapters) || 0))
+  };
+};
+
 const getRulesMetadataSnapshot = async () => {
   const stored = await chrome.storage.local.get([
     AUTO_DOMAINS_KEY,
     'site_url_rules',
     SEARCH_HISTORY_KEY,
+    GLOBAL_MARINATE_KEY,
     RULES_UPDATED_AT_KEY
   ]);
   return {
@@ -65,8 +76,32 @@ const getRulesMetadataSnapshot = async () => {
     siteRules:
       stored.site_url_rules && typeof stored.site_url_rules === 'object' ? stored.site_url_rules : {},
     searchHistory: Array.isArray(stored[SEARCH_HISTORY_KEY]) ? stored[SEARCH_HISTORY_KEY] : [],
+    globalMarinate: normalizeGlobalMarinateRule(stored[GLOBAL_MARINATE_KEY]),
     updatedAt: Number(stored[RULES_UPDATED_AT_KEY]) || 0
   };
+};
+
+const applyRulesMetadataSnapshot = async (r) => {
+  if (!r || typeof r !== 'object') return;
+  const payload = {
+    [AUTO_DOMAINS_KEY]: Array.isArray(r.autoDomains) ? r.autoDomains : [],
+    site_url_rules: r.siteRules && typeof r.siteRules === 'object' ? r.siteRules : {},
+    [SEARCH_HISTORY_KEY]: Array.isArray(r.searchHistory) ? r.searchHistory : [],
+    [RULES_UPDATED_AT_KEY]: Number(r.updatedAt) || Date.now()
+  };
+  if (r.globalMarinate && typeof r.globalMarinate === 'object') {
+    payload[GLOBAL_MARINATE_KEY] = normalizeGlobalMarinateRule(r.globalMarinate);
+  }
+  await chrome.storage.local.set(payload);
+  if (globalThis.SiteRules) {
+    siteRulesCache = await globalThis.SiteRules.getAllRules();
+  }
+  await renderSearchHistory();
+  if ($('tab-settings').classList.contains('active')) {
+    await refreshAutoDomainsUI();
+    await refreshSiteRulesUI();
+    if (typeof refreshGlobalMarinateUI === 'function') await refreshGlobalMarinateUI();
+  }
 };
 
 const pushRulesIfEnabled = async () => {
@@ -275,21 +310,7 @@ const runCloudSync = async (silent = false) => {
       const rulesRes = await window.SupabaseSync.syncRulesMetadata(localRulesSnap);
       if (rulesRes.synced && rulesRes.rules) {
         if (rulesRes.source === 'remote') {
-          const r = rulesRes.rules;
-          await chrome.storage.local.set({
-            [AUTO_DOMAINS_KEY]: Array.isArray(r.autoDomains) ? r.autoDomains : [],
-            site_url_rules: r.siteRules && typeof r.siteRules === 'object' ? r.siteRules : {},
-            [SEARCH_HISTORY_KEY]: Array.isArray(r.searchHistory) ? r.searchHistory : [],
-            [RULES_UPDATED_AT_KEY]: Number(r.updatedAt) || Date.now()
-          });
-          if (globalThis.SiteRules) {
-            siteRulesCache = await globalThis.SiteRules.getAllRules();
-          }
-          await renderSearchHistory();
-          if ($('tab-settings').classList.contains('active')) {
-            await refreshAutoDomainsUI();
-            await refreshSiteRulesUI();
-          }
+          await applyRulesMetadataSnapshot(rulesRes.rules);
         } else if (rulesRes.source === 'local' && rulesRes.rules.updatedAt) {
           await chrome.storage.local.set({ [RULES_UPDATED_AT_KEY]: rulesRes.rules.updatedAt });
         }

@@ -11,7 +11,7 @@ import { runCloudFileSync } from '../cloudSync';
 import { mergeAltTitles, mergeRelations } from '../helpers';
 import { normalizeEngine, normalizeNotification, normalizeReading, STORAGE_KEYS, type SupabaseNotificationItem, type SupabaseReadingItem, type SupabaseSearchEngineItem } from './constants';
 export function useSyncEngine(s: any) {
-  const { readings, setAutoDomains, setSiteRules, setSyncing, setLastSyncedAt, setLastCloudSyncError, filterDrawerOpen, cloudRulesRef, filterAnim, showToast, persistReadings, persistNotifications, persistEngines, persistSearchHistory, latestStateRef, parseRulesSnapshot, buildLocalCloudData, applyMergedCloudData, addSystemNotification } = s;
+  const { readings, setAutoDomains, setSiteRules, setGlobalMarinateRule, setSyncing, setLastSyncedAt, setLastCloudSyncError, filterDrawerOpen, cloudRulesRef, filterAnim, showToast, persistReadings, persistNotifications, persistEngines, persistSearchHistory, latestStateRef, parseRulesSnapshot, buildLocalCloudData, applyMergedCloudData, addSystemNotification } = s;
 
   const syncInProgressRef = useRef(false);
 
@@ -62,6 +62,7 @@ export function useSyncEngine(s: any) {
             autoDomains: latestStateRef.current.autoDomains,
             siteRules: latestStateRef.current.siteRules,
             searchHistory: latestStateRef.current.searchHistory,
+            globalMarinate: latestStateRef.current.globalMarinateRule,
             updatedAt: 0,
           },
           latestStateRef.current.searchHistory
@@ -101,6 +102,11 @@ export function useSyncEngine(s: any) {
           cloudRulesRef.current = parsedRules as unknown as Record<string, unknown>;
           setAutoDomains(parsedRules.autoDomains);
           setSiteRules(parsedRules.siteRules);
+          if (parsedRules.globalMarinate) {
+            setGlobalMarinateRule(parsedRules.globalMarinate);
+            latestStateRef.current = { ...latestStateRef.current, globalMarinateRule: parsedRules.globalMarinate };
+            await AsyncStorage.setItem(STORAGE_KEYS.GLOBAL_MARINATE_RULE, JSON.stringify(parsedRules.globalMarinate));
+          }
           if (
             rulesRes.source === 'remote' &&
             Array.isArray(parsedRules.searchHistory) &&

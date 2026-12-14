@@ -10,6 +10,7 @@ import {
 } from './types';
 import { ensureValidSession, getPendingIds, addPendingId, saveSession, fetchUser } from './auth';
 import { readApiError, flushPendingDeletes } from './readings';
+import type { GlobalMarinateRule } from '../types';
 
 export function toNotifRow(notif: NotificationItem, userId: string): NotificationDbRow {
   return {
@@ -307,6 +308,7 @@ export interface RulesSnapshot {
   autoDomains: string[];
   siteRules: Record<string, SiteRuleSnapshotEntry>;
   searchHistory?: string[];
+  globalMarinate?: GlobalMarinateRule;
   updatedAt: number;
 }
 

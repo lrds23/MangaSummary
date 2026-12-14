@@ -538,10 +538,31 @@
       <!-- SUBTAB: GERAL -->
       <div id="subtab-general" class="subtab-panel active">
         <div class="sync-pref-card">
+          <div class="pin-settings-header">
+            <span class="pin-settings-title">Notificações de novos capítulos</span>
+          </div>
           <label class="checkbox-row">
             <input type="checkbox" id="notifyChaptersToggle" checked />
             <span>Notificar novos capítulos no navegador</span>
           </label>
+          <div class="field marinate-section" id="globalMarinateSection">
+            <label>Regra global (Deixar marinando)</label>
+            <label class="checkbox-row marinate-toggle-row" for="globalNotificationsEnabledInput">
+              <input id="globalNotificationsEnabledInput" type="checkbox" checked />
+              <span>Receber notificações de novos capítulos</span>
+            </label>
+            <div class="row-2">
+              <div class="field">
+                <label for="globalMarinateDaysInput">Tempo sem notificar (dias)</label>
+                <input id="globalMarinateDaysInput" type="number" min="0" step="1" value="0" placeholder="0" />
+              </div>
+              <div class="field">
+                <label for="globalMarinateMinChaptersInput">Quantidade mínima de capítulos acumulados para notificar</label>
+                <input id="globalMarinateMinChaptersInput" type="number" min="0" step="1" value="0" placeholder="0" />
+              </div>
+            </div>
+            <span id="globalMarinateStatusHint" class="field-sub-label hidden"></span>
+          </div>
         </div>
 
         <div class="sync-pref-card">

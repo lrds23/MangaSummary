@@ -4,6 +4,7 @@ import { AppIcon } from '../AppIcon';
 import type { AutoBackupEntry } from '../../helpers';
 import type { Reading } from '../../types';
 import { formatDateTime } from './ModalShell';
+import { SettingsGlobalMarinateCard } from './SettingsGlobalMarinateCard';
 import { PROVIDER_LABELS } from '../../cloudSync';
 import { styles } from './styles';
 
@@ -12,10 +13,16 @@ export function renderSettingsRulesImportSection(ctx: any) {
     colors, autoBackups, onRefreshBackups, onCreateBackup, onRestoreBackup, setSavedMsg,
     duplicateGroups, setDuplicateGroups, dupChecked, setDupChecked,
     mergingDupIdx, setMergingDupIdx, onFindDuplicates, onMergeDuplicateGroup,
+    globalMarinateRule, onSaveGlobalMarinateRule,
     cloudConfig, logsText, refreshLogs, clearAppLogs, setLogsText, Share, getAppLogsText,
   } = ctx;
   return (
     <>
+        <SettingsGlobalMarinateCard
+          colors={colors}
+          globalMarinateRule={globalMarinateRule}
+          onSaveGlobalMarinateRule={onSaveGlobalMarinateRule}
+        />
         <View style={[styles.sectionBox, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
           <View
             style={{

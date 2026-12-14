@@ -6,7 +6,7 @@
     const vh = window.innerHeight;
     const btnRect = notificationsBtn.getBoundingClientRect();
     const popRect = notificationsModal.getBoundingClientRect();
-    const popW = popRect.width || Math.min(360, vw - margin * 2);
+    const popW = popRect.width || Math.min(395, vw - 24);
     const popH = popRect.height || Math.min(460, vh - margin * 2);
     const left = Math.max(margin, Math.min(btnRect.left - popW - gap, vw - popW - margin));
     const top = Math.max(margin, Math.min(btnRect.top - 8, vh - popH - margin));

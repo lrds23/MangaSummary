@@ -272,6 +272,10 @@
   const autoDomainsList = $('autoDomainsList');
   const newAutoDomainInput = $('newAutoDomainInput');
   const addAutoDomainBtn = $('addAutoDomainBtn');
+  const globalNotificationsEnabledInput = $('globalNotificationsEnabled');
+  const globalMarinateDaysInput = $('globalMarinateDays');
+  const globalMarinateHoldInfo = $('globalMarinateHoldInfo');
+  const globalMarinateMinChaptersInput = $('globalMarinateMinChapters');
   const siteRulesCount = $('siteRulesCount');
   const siteRulesList = $('siteRulesList');
   const prefSyncReadings = $('prefSyncReadings');

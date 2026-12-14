@@ -54,6 +54,8 @@ export function useReadingActions(s: any) {
             : data.marinateUntil && data.marinateUntil > 0
               ? data.marinateUntil
               : now + marinateDays * 86_400_000;
+        const hasCustomMarinate =
+          !notificationsEnabled || marinateDays > 0 || marinateUntil > 0 || marinateMinChapters > 0;
 
         savedItem = applyAutoCompleteReadingStatus({
           ...editingReading,
@@ -69,6 +71,7 @@ export function useReadingActions(s: any) {
           marinateDays,
           marinateUntil,
           marinateMinChapters,
+          hasCustomMarinate,
           updatedAt: now,
         });
         nextReadings = readings.map((r: any) => (r.id === editingReading.id ? savedItem : r));
@@ -89,6 +92,8 @@ export function useReadingActions(s: any) {
             : data.marinateUntil && data.marinateUntil > 0
               ? data.marinateUntil
               : now + marinateDays * 86_400_000;
+        const hasCustomMarinate =
+          !notificationsEnabled || marinateDays > 0 || marinateUntil > 0 || marinateMinChapters > 0;
         savedItem = applyAutoCompleteReadingStatus(normalizeReading({
           id: generateId('rd'),
           ...data,
@@ -101,6 +106,7 @@ export function useReadingActions(s: any) {
           marinateDays,
           marinateUntil,
           marinateMinChapters,
+          hasCustomMarinate,
           createdAt: now,
           updatedAt: now,
         }));

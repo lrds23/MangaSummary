@@ -4,10 +4,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { scheduleCloudAutoSync, type CloudDestination, type CloudEnvelope, type CloudLocalData } from '../cloudSync';
 import { pushRulesMetadata, upsertNotification, type RulesSnapshot, type SiteRuleSnapshotEntry } from '../supabase';
 import { mergeAltTitles, mergeRelations, normalizeAltTitles, normalizeRelations, sanitizeExternalUrl } from '../helpers';
-import type { AppNotification, Reading, SearchEngine } from '../types';
-import { generateId, normalizeEngine, normalizeNotification, normalizeReading, STORAGE_KEYS, type SupabaseNotificationItem } from './constants';
+import type { AppNotification, GlobalMarinateRule, Reading, SearchEngine } from '../types';
+import { generateId, normalizeEngine, normalizeNotification, normalizeReading, parseRulesSnapshotData, STORAGE_KEYS, type SupabaseNotificationItem } from './constants';
 export function useCloudSyncActions(s: any) {
-  const { readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, session, cloudConfig, cloudConnected, cloudPin, setLastSyncedAt, setLastCloudSyncError, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, engineTombstonesRef, showToast } = s;
+  const { readings, setReadings, notifications, setNotifications, searchEngines, setSearchEngines, searchHistory, setSearchHistory, autoDomains, setAutoDomains, siteRules, setSiteRules, globalMarinateRule, setGlobalMarinateRule, session, cloudConfig, cloudConnected, cloudPin, setLastSyncedAt, setLastCloudSyncError, cloudRulesRef, readingTombstonesRef, notifTombstonesRef, engineTombstonesRef, showToast } = s;
 
   const openUrl = useCallback(
     (rawUrl: string) => {
@@ -62,6 +62,7 @@ export function useCloudSyncActions(s: any) {
     searchHistory,
     autoDomains,
     siteRules,
+    globalMarinateRule,
     session,
     cloudConfig,
     cloudConnected,
@@ -75,6 +76,7 @@ export function useCloudSyncActions(s: any) {
       searchHistory,
       autoDomains,
       siteRules,
+      globalMarinateRule,
       session,
       cloudConfig,
       cloudConnected,
@@ -87,6 +89,7 @@ export function useCloudSyncActions(s: any) {
     searchHistory,
     autoDomains,
     siteRules,
+    globalMarinateRule,
     session,
     cloudConfig,
     cloudConnected,
@@ -94,56 +97,8 @@ export function useCloudSyncActions(s: any) {
   ]);
 
   const parseRulesSnapshot = useCallback(
-    (raw: unknown, fallbackHistory: string[] = []): RulesSnapshot => {
-      const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-      const parsedDomains = Array.isArray(obj.autoDomains)
-        ? Array.from(
-            new Set(
-              obj.autoDomains
-                .map((d: any) => String(d || '').trim().replace(/^www\./i, '').toLowerCase())
-                .filter(Boolean)
-            )
-          )
-        : [];
-      const parsedSiteRules: Record<string, SiteRuleSnapshotEntry> = {};
-      if (obj.siteRules && typeof obj.siteRules === 'object' && !Array.isArray(obj.siteRules)) {
-        for (const [hostKey, val] of Object.entries(obj.siteRules as Record<string, unknown>)) {
-          if (!val || typeof val !== 'object') continue;
-          const v = val as Record<string, unknown>;
-          const host = String(v.host || hostKey || '').trim().replace(/^www\./i, '').toLowerCase();
-          const template = String(v.template || '').trim();
-          const regex = v.regex ? String(v.regex).trim() : undefined;
-          const seriesPrefix = v.seriesPrefix ? String(v.seriesPrefix).trim() : undefined;
-          const seriesPattern = v.seriesPattern ? String(v.seriesPattern).trim() : undefined;
-          const sampleUrl = v.sampleUrl ? String(v.sampleUrl).trim() : undefined;
-          const workType = v.workType ? String(v.workType).trim() : undefined;
-          const manual = v.manual === true;
-          const locked = v.locked === true;
-          if (!host || (!template && !regex)) continue;
-          parsedSiteRules[host] = {
-            host,
-            template,
-            ...(regex ? { regex } : {}),
-            ...(seriesPrefix ? { seriesPrefix } : {}),
-            ...(seriesPattern ? { seriesPattern } : {}),
-            ...(sampleUrl ? { sampleUrl } : {}),
-            ...(workType ? { workType } : {}),
-            ...(manual ? { manual: true } : {}),
-            ...(locked ? { locked: true } : {}),
-            updatedAt: Number(v.updatedAt) || 0,
-          };
-        }
-      }
-      const parsedHistory = Array.isArray(obj.searchHistory)
-        ? obj.searchHistory.map((h: any) => String(h || '').trim()).filter(Boolean).slice(0, 15)
-        : fallbackHistory;
-      return {
-        autoDomains: parsedDomains,
-        siteRules: parsedSiteRules,
-        searchHistory: parsedHistory,
-        updatedAt: Number(obj.updatedAt) || 0,
-      };
-    },
+    (raw: unknown, fallbackHistory: string[] = []): RulesSnapshot =>
+      parseRulesSnapshotData(raw, fallbackHistory),
     []
   );
 
@@ -151,24 +106,32 @@ export function useCloudSyncActions(s: any) {
     async (
       nextAutoDomains: string[],
       nextSiteRules: Record<string, SiteRuleSnapshotEntry>,
-      nextSearchHistory?: string[]
+      nextSearchHistory?: string[],
+      nextGlobalMarinate?: GlobalMarinateRule
     ) => {
       const cur = latestStateRef.current;
+      const effectiveGlobalMarinate = nextGlobalMarinate ?? cur.globalMarinateRule;
       const snapshot: RulesSnapshot = {
         autoDomains: nextAutoDomains,
         siteRules: nextSiteRules,
         searchHistory: nextSearchHistory ?? cur.searchHistory,
+        ...(effectiveGlobalMarinate ? { globalMarinate: effectiveGlobalMarinate } : {}),
         updatedAt: Date.now(),
       };
       setAutoDomains(nextAutoDomains);
       setSiteRules(nextSiteRules);
+      if (effectiveGlobalMarinate) setGlobalMarinateRule(effectiveGlobalMarinate);
       cloudRulesRef.current = snapshot as unknown as Record<string, unknown>;
       latestStateRef.current = {
         ...latestStateRef.current,
         autoDomains: nextAutoDomains,
         siteRules: nextSiteRules,
+        ...(effectiveGlobalMarinate ? { globalMarinateRule: effectiveGlobalMarinate } : {}),
       };
       await AsyncStorage.setItem(STORAGE_KEYS.CLOUD_RULES, JSON.stringify(snapshot));
+      if (effectiveGlobalMarinate) {
+        await AsyncStorage.setItem(STORAGE_KEYS.GLOBAL_MARINATE_RULE, JSON.stringify(effectiveGlobalMarinate));
+      }
 
       const dest = latestStateRef.current.cloudConfig?.destination || 'supabase';
       if (dest === 'supabase' && latestStateRef.current.session) {
@@ -228,10 +191,22 @@ export function useCloudSyncActions(s: any) {
             updatedAt: Number(t.updatedAt) || Number(t.deletedAt),
           })),
       ];
+      const rulesPayload: Record<string, unknown> = cloudRulesRef.current
+        ? {
+            ...cloudRulesRef.current,
+            globalMarinate: (cloudRulesRef.current as Record<string, unknown>).globalMarinate ?? cur.globalMarinateRule,
+          }
+        : {
+            autoDomains: cur.autoDomains,
+            siteRules: cur.siteRules,
+            searchHistory: cur.searchHistory,
+            globalMarinate: cur.globalMarinateRule,
+            updatedAt: cur.globalMarinateRule?.updatedAt || 0,
+          };
       return {
         readings: readingList,
         searchEngines: engineList,
-        rules: cloudRulesRef.current,
+        rules: rulesPayload,
         notifications: notifList,
       };
     },
@@ -330,6 +305,11 @@ export function useCloudSyncActions(s: any) {
           const parsedRules = parseRulesSnapshot(merged.rules, latestStateRef.current.searchHistory);
           setAutoDomains(parsedRules.autoDomains);
           setSiteRules(parsedRules.siteRules);
+          if (parsedRules.globalMarinate) {
+            setGlobalMarinateRule(parsedRules.globalMarinate);
+            latestStateRef.current = { ...latestStateRef.current, globalMarinateRule: parsedRules.globalMarinate };
+            await AsyncStorage.setItem(STORAGE_KEYS.GLOBAL_MARINATE_RULE, JSON.stringify(parsedRules.globalMarinate));
+          }
           if (Array.isArray(parsedRules.searchHistory) && parsedRules.searchHistory.length > 0) {
             await persistSearchHistory(parsedRules.searchHistory);
           }

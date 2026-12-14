@@ -240,6 +240,32 @@
     }
   };
 
+  const renderGlobalMarinateUI = () => {
+    if (typeof getGlobalMarinateRule !== 'function') return;
+    const rule = getGlobalMarinateRule();
+    if (globalNotificationsEnabledInput) {
+      globalNotificationsEnabledInput.checked = rule.notificationsEnabled !== false;
+    }
+    if (globalMarinateDaysInput) {
+      globalMarinateDaysInput.value = String(rule.marinateDays || 0);
+    }
+    if (globalMarinateMinChaptersInput) {
+      globalMarinateMinChaptersInput.value = String(rule.marinateMinChapters || 0);
+    }
+    if (globalMarinateHoldInfo) {
+      const mUntil = Number(rule.marinateUntil) || 0;
+      if (mUntil > Date.now()) {
+        const remDays = Math.ceil((mUntil - Date.now()) / 86400000);
+        const dateStr = new Date(mUntil).toLocaleDateString('pt-BR');
+        globalMarinateHoldInfo.textContent = `Pausa global ativa até ${dateStr} (${remDays} dia(s) restante(s)).`;
+        globalMarinateHoldInfo.classList.remove('hidden');
+      } else {
+        globalMarinateHoldInfo.textContent = '';
+        globalMarinateHoldInfo.classList.add('hidden');
+      }
+    }
+  };
+
   const openSettingsModal = async () => {
     const cfg = await window.SupabaseSync.getConfig();
     if (supabaseUrlInput) supabaseUrlInput.value = cfg.url;
@@ -247,6 +273,7 @@
     if (redirectUrlInput) redirectUrlInput.value = window.SupabaseSync.getRedirectUrl();
     renderThemesGrid();
     renderSyncPrefsUI();
+    renderGlobalMarinateUI();
     await renderCloudSettingsUI();
     await renderAutoBackups();
     await refreshAutoDomainsUI();
@@ -286,4 +313,19 @@
   [prefAutoSyncChange, prefSyncStartup].forEach((el) => {
     el.addEventListener('change', () => saveSyncPrefsFromUI(false));
   });
+
+  const saveGlobalMarinateFromUI = () => {
+    if (typeof saveGlobalMarinateRule !== 'function') return;
+    saveGlobalMarinateRule({
+      notificationsEnabled: globalNotificationsEnabledInput ? globalNotificationsEnabledInput.checked : true,
+      marinateDays: Math.max(0, Math.floor(Number(globalMarinateDaysInput?.value) || 0)),
+      marinateMinChapters: Math.max(0, Math.floor(Number(globalMarinateMinChaptersInput?.value) || 0))
+    });
+    renderGlobalMarinateUI();
+    showToast('Regra global de notificações salva.');
+  };
+
+  [globalNotificationsEnabledInput, globalMarinateDaysInput, globalMarinateMinChaptersInput]
+    .filter(Boolean)
+    .forEach((el) => el.addEventListener('change', saveGlobalMarinateFromUI));
 

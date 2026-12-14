@@ -179,21 +179,7 @@ const applyMergedCloudSnapshot = async (merged) => {
   }
 
   if (syncPrefs.syncRules && merged.rules && typeof merged.rules === 'object') {
-    const r = merged.rules;
-    await chrome.storage.local.set({
-      [AUTO_DOMAINS_KEY]: Array.isArray(r.autoDomains) ? r.autoDomains : [],
-      site_url_rules: r.siteRules && typeof r.siteRules === 'object' ? r.siteRules : {},
-      [SEARCH_HISTORY_KEY]: Array.isArray(r.searchHistory) ? r.searchHistory : [],
-      [RULES_UPDATED_AT_KEY]: Number(r.updatedAt) || Date.now()
-    });
-    if (globalThis.SiteRules) {
-      siteRulesCache = await globalThis.SiteRules.getAllRules();
-    }
-    await renderSearchHistory();
-    if ($('tab-settings').classList.contains('active')) {
-      await refreshAutoDomainsUI();
-      await refreshSiteRulesUI();
-    }
+    await applyRulesMetadataSnapshot(merged.rules);
   }
 
   if (Array.isArray(merged.notifications)) {

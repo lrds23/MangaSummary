@@ -156,12 +156,17 @@ const checkNewChapters = async (forceNotify = false) => {
   const stored = await chrome.storage.local.get([
     READINGS_KEY,
     SITE_RULES_KEY,
-    NOTIFY_NEW_CHAPTERS_KEY
+    NOTIFY_NEW_CHAPTERS_KEY,
+    GLOBAL_MARINATE_KEY
   ]);
   const readings = Array.isArray(stored[READINGS_KEY]) ? stored[READINGS_KEY] : [];
   const rules =
     stored[SITE_RULES_KEY] && typeof stored[SITE_RULES_KEY] === 'object' ? stored[SITE_RULES_KEY] : {};
   const shouldNotify = forceNotify || stored[NOTIFY_NEW_CHAPTERS_KEY] !== false;
+  const globalRule =
+    stored[GLOBAL_MARINATE_KEY] && typeof stored[GLOBAL_MARINATE_KEY] === 'object'
+      ? stored[GLOBAL_MARINATE_KEY]
+      : null;
 
   const candidates = readings
     .map((item, index) => ({ item, index }))
@@ -225,12 +230,20 @@ const checkNewChapters = async (forceNotify = false) => {
         changedItems.push(readings[index]);
         if (!Number.isNaN(curNum) && resNum > curNum) {
           const allowNotify = globalThis.ReadingExtras?.shouldNotifyReadingChapter
-            ? globalThis.ReadingExtras.shouldNotifyReadingChapter(nextItem, res.latestChapter, Date.now())
+            ? globalThis.ReadingExtras.shouldNotifyReadingChapter(
+                nextItem,
+                res.latestChapter,
+                Date.now(),
+                globalRule
+              )
             : true;
           if (allowNotify) {
             if (Number(nextItem.marinateUntil) > 0) {
               nextItem.marinateUntil = 0;
               nextItem.marinateDays = 0;
+              nextItem.hasCustomMarinate =
+                nextItem.notificationsEnabled === false ||
+                (Number(nextItem.marinateMinChapters) || 0) > 0;
               readings[index] = nextItem;
             }
             newlyFound.push(nextItem);

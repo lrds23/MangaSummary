@@ -1,6 +1,7 @@
   const SEARCH_HISTORY_KEY = 'search_history';
   const AUTO_DOMAINS_KEY = 'auto_track_domains';
   const SITE_RULES_KEY = 'site_url_rules';
+  const GLOBAL_MARINATE_KEY = 'chaptrack_global_marinate_rule_v1';
   const RULES_TS_KEY = 'rules_updated_at';
   const MAX_SEARCH_HISTORY = 15;
 
@@ -13,6 +14,37 @@
     }
   };
 
+  const normalizeGlobalMarinateRule = (raw) => {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const marinateDays = Math.max(0, Math.floor(Number(src.marinateDays) || 0));
+    return {
+      notificationsEnabled: src.notificationsEnabled !== false,
+      marinateDays,
+      marinateUntil: marinateDays > 0 ? Math.max(0, Number(src.marinateUntil) || 0) : 0,
+      marinateMinChapters: Math.max(0, Math.floor(Number(src.marinateMinChapters) || 0)),
+      updatedAt: Math.max(0, Number(src.updatedAt) || 0)
+    };
+  };
+
+  const getGlobalMarinateRule = () => normalizeGlobalMarinateRule(readJsonLocal(GLOBAL_MARINATE_KEY, null));
+
+  const saveGlobalMarinateRule = (next) => {
+    const now = Date.now();
+    const prev = getGlobalMarinateRule();
+    const norm = normalizeGlobalMarinateRule(next);
+    const marinateUntil =
+      norm.marinateDays <= 0
+        ? 0
+        : norm.marinateDays !== prev.marinateDays || prev.marinateUntil <= now
+          ? now + norm.marinateDays * 86400000
+          : prev.marinateUntil;
+    const saved = { ...norm, marinateUntil, updatedAt: now };
+    localStorage.setItem(GLOBAL_MARINATE_KEY, JSON.stringify(saved));
+    localStorage.setItem(RULES_TS_KEY, String(now));
+    pushRulesIfEnabled();
+    return saved;
+  };
+
   const getSearchHistory = () => {
     const list = readJsonLocal(SEARCH_HISTORY_KEY, []);
     return Array.isArray(list) ? list : [];
@@ -22,6 +54,7 @@
     autoDomains: readJsonLocal(AUTO_DOMAINS_KEY, []),
     siteRules: readJsonLocal(SITE_RULES_KEY, {}),
     searchHistory: getSearchHistory(),
+    globalMarinate: getGlobalMarinateRule(),
     updatedAt: Number(localStorage.getItem(RULES_TS_KEY) || 0)
   });
 
@@ -35,6 +68,9 @@
     }
     if (Array.isArray(snap.searchHistory)) {
       localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(snap.searchHistory.slice(0, MAX_SEARCH_HISTORY)));
+    }
+    if (snap.globalMarinate && typeof snap.globalMarinate === 'object') {
+      localStorage.setItem(GLOBAL_MARINATE_KEY, JSON.stringify(normalizeGlobalMarinateRule(snap.globalMarinate)));
     }
     if (snap.updatedAt) {
       localStorage.setItem(RULES_TS_KEY, String(snap.updatedAt));

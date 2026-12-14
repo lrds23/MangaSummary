@@ -1,5 +1,11 @@
 import { toLocalDateKey } from './urls';
-import { DAY_MS, type DailyActivityPoint, type LibraryStats, type ReadingItem } from './types';
+import {
+  DAY_MS,
+  type DailyActivityPoint,
+  type GlobalMarinateRule,
+  type LibraryStats,
+  type ReadingItem,
+} from './types';
 import { normalizeSearchText, normalizeSiteStatus, parseChapterNum, parseTags } from './core';
 
 export function computeStats(
@@ -115,5 +121,69 @@ export function computeStats(
     byType,
     byGenre
   };
+}
+
+export const DEFAULT_GLOBAL_MARINATE_RULE: GlobalMarinateRule = {
+  notificationsEnabled: true,
+  marinateDays: 0,
+  marinateUntil: 0,
+  marinateMinChapters: 0,
+  updatedAt: 0,
+};
+
+export function normalizeGlobalMarinateRule(raw?: unknown): GlobalMarinateRule {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const marinateDays = Math.max(0, Math.floor(Number(obj.marinateDays) || 0));
+  const marinateUntil = marinateDays > 0 ? Math.max(0, Number(obj.marinateUntil) || 0) : 0;
+  return {
+    notificationsEnabled: obj.notificationsEnabled !== false,
+    marinateDays,
+    marinateUntil,
+    marinateMinChapters: Math.max(0, Math.floor(Number(obj.marinateMinChapters) || 0)),
+    updatedAt: Math.max(0, Number(obj.updatedAt) || 0),
+  };
+}
+
+export function hasCustomMarinateOverride(item: ReadingItem | null | undefined): boolean {
+  if (!item) return false;
+  if (typeof item.hasCustomMarinate === 'boolean') return item.hasCustomMarinate;
+  return (
+    item.notificationsEnabled === false ||
+    Math.max(0, Math.floor(Number(item.marinateDays) || 0)) > 0 ||
+    Math.max(0, Number(item.marinateUntil) || 0) > 0 ||
+    Math.max(0, Math.floor(Number(item.marinateMinChapters) || 0)) > 0
+  );
+}
+
+export function shouldNotifyReadingChapter(
+  item: ReadingItem | null | undefined,
+  candidateLatest: string | number | null | undefined,
+  now: number = Date.now(),
+  globalRule?: GlobalMarinateRule | null
+): boolean {
+  if (!item) return false;
+  const useCustom = hasCustomMarinateOverride(item);
+  const effectiveNotifEnabled = useCustom
+    ? item.notificationsEnabled !== false
+    : globalRule?.notificationsEnabled !== false;
+  if (!effectiveNotifEnabled) return false;
+
+  const until = useCustom
+    ? Math.max(0, Number(item.marinateUntil) || 0)
+    : Math.max(0, Number(globalRule?.marinateUntil) || 0);
+  if (until > 0 && now < until) return false;
+
+  const latestNum = parseChapterNum(candidateLatest);
+  if (!Number.isFinite(latestNum)) return false;
+  const curNum = parseChapterNum(item.chapter);
+  const curSafe = Number.isFinite(curNum) ? curNum : 0;
+  if (latestNum <= curSafe) return false;
+
+  const minChapters = useCustom
+    ? Math.max(0, Math.floor(Number(item.marinateMinChapters) || 0))
+    : Math.max(0, Math.floor(Number(globalRule?.marinateMinChapters) || 0));
+  if (minChapters > 0 && latestNum - curSafe < minChapters) return false;
+
+  return true;
 }
 
