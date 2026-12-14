@@ -274,6 +274,11 @@
     filterSiteStatus.value = found || '';
   };
 
+  const syncNewChaptersFilterUI = () => {
+    if (quickNewChaptersBtn) quickNewChaptersBtn.classList.toggle('active', filterNewChaptersOnly);
+    if (filterChaptersToRead) filterChaptersToRead.value = filterNewChaptersOnly ? 'new' : '';
+  };
+
   const updateActiveFiltersBadge = () => {
     const badge = $('activeFiltersBadge');
     if (!badge) return;
@@ -287,6 +292,7 @@
     if (filterFavOnly) count++;
     if (filterTodayOnly) count++;
     if (filterStalledOnly) count++;
+    if (filterNewChaptersOnly) count++;
     if (filterLetter) count++;
     if (filterAuthor) count++;
     badge.textContent = String(count);
@@ -316,6 +322,7 @@
       filterFavOnly ||
       filterTodayOnly ||
       filterStalledOnly ||
+      filterNewChaptersOnly ||
       filterLetter ||
       filterAuthor
     );
@@ -354,6 +361,7 @@
       filterFavOnly = false;
       filterTodayOnly = false;
       filterStalledOnly = false;
+      filterNewChaptersOnly = false;
       filterLetter = '';
       filterAuthor = '';
       if (filterAuthorSelect) filterAuthorSelect.value = '';
@@ -361,6 +369,7 @@
       if (filterFavChip) filterFavChip.classList.remove('active');
       if (filterTodayChip) filterTodayChip.classList.remove('active');
       if (filterStalledChip) filterStalledChip.classList.remove('active');
+      syncNewChaptersFilterUI();
       if (letterFilterBar) {
         letterFilterBar.querySelectorAll('.letter-btn').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.letter === '');

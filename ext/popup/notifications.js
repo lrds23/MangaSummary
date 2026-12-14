@@ -78,10 +78,9 @@ const closeNotificationsModal = () => {
   if (notificationsBtn) notificationsBtn.setAttribute('aria-expanded', 'false');
 };
 
-const NOTIF_KIND_ORDER = ['chapter', 'warn', 'error'];
+const NOTIF_KIND_ORDER = ['warn', 'error'];
 
 const NOTIF_KIND_META = {
-  chapter: { kind: 'chapter', label: 'Novo Cap.', filterLabel: 'Novo capítulo', icon: 'sparkles' },
   warn: { kind: 'warn', label: 'Aviso', filterLabel: 'Aviso', icon: 'info' },
   error: { kind: 'error', label: 'Erro', filterLabel: 'Erro', icon: 'alert' }
 };
@@ -89,13 +88,19 @@ const NOTIF_KIND_META = {
 const resolveNotifKind = (n) => {
   const t = String(n?.type || '').toLowerCase();
   if (t === 'error') return NOTIF_KIND_META.error;
-  if (t === 'chapter' || t === 'new_chapter') return NOTIF_KIND_META.chapter;
   return NOTIF_KIND_META.warn;
 };
 
+const getSystemNotifications = () =>
+  notifications.filter((n) => {
+    const t = String(n?.type || '').toLowerCase();
+    return t !== 'chapter' && t !== 'new_chapter';
+  });
+
 const getFilteredNotifications = () => {
-  if (activeNotifKindFilters.size === 0) return notifications;
-  return notifications.filter((n) => activeNotifKindFilters.has(resolveNotifKind(n).kind));
+  const sys = getSystemNotifications();
+  if (activeNotifKindFilters.size === 0) return sys;
+  return sys.filter((n) => activeNotifKindFilters.has(resolveNotifKind(n).kind));
 };
 
 const updateNotifActionButtonsUI = (visibleNotifications = getFilteredNotifications()) => {
@@ -183,7 +188,7 @@ const renderNotifColorFilterBar = (presentKinds) => {
 const setNotificationReadState = async (id, isRead) => {
   const idx = notifications.findIndex((n) => n.id === id);
   if (idx < 0) return;
-  const updated = { ...notifications[idx], isRead, updatedAt: Date.now() };
+  const updated = { ...notifications[idx], isRead, read: isRead, readAt: isRead ? Date.now() : 0, updatedAt: Date.now() };
   notifications[idx] = updated;
   await saveNotifications();
   updateNotificationsBadge();
@@ -195,7 +200,13 @@ const renderNotifications = () => {
   if (!notificationsList) return;
   notificationsList.innerHTML = '';
 
-  const presentKinds = new Set(notifications.map((n) => resolveNotifKind(n).kind));
+  const summaryCount =
+    typeof renderChapterSummaryCard === 'function'
+      ? renderChapterSummaryCard(notificationsList, closeNotificationsModal)
+      : 0;
+
+  const sysNotifications = getSystemNotifications();
+  const presentKinds = new Set(sysNotifications.map((n) => resolveNotifKind(n).kind));
   renderNotifColorFilterBar(presentKinds);
 
   const visibleNotifications = getFilteredNotifications();
@@ -211,7 +222,7 @@ const renderNotifications = () => {
   );
 
   if (sorted.length === 0) {
-    if (notificationsEmpty) notificationsEmpty.classList.remove('hidden');
+    if (notificationsEmpty) notificationsEmpty.classList.toggle('hidden', summaryCount > 0);
     if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
       positionNotificationsPopover();
     }
@@ -344,34 +355,16 @@ if (selectNotifsBtn) {
   });
 }
 
-const positionNotificationsPopover = () => {
-  const popover = $('notificationsPopover');
-  if (!notificationsBtn || !popover) return;
-  const vw = document.documentElement.clientWidth || window.innerWidth;
-  const vh = document.documentElement.clientHeight || window.innerHeight;
-  const margin = 8;
-  const gap = 12;
-  popover.style.maxWidth = '';
-  const btnRect = notificationsBtn.getBoundingClientRect();
-  const availableLeft = btnRect.left - margin - gap;
-  if (availableLeft >= 240) {
-    popover.style.maxWidth = `${Math.min(332, Math.floor(availableLeft))}px`;
-  }
-  const popRect = popover.getBoundingClientRect();
-  const left = Math.max(margin, Math.min(btnRect.left - popRect.width - gap, vw - popRect.width - margin));
-  const btnCenterY = btnRect.top + btnRect.height / 2;
-  const top = Math.max(margin, Math.min(btnCenterY - 26, vh - popRect.height - margin));
-  const tailTop = Math.max(18, Math.min(btnCenterY - top, Math.max(18, popRect.height - 20)));
-  popover.style.left = `${Math.round(left)}px`;
-  popover.style.top = `${Math.round(top)}px`;
-  popover.style.setProperty('--notif-tail-top', `${Math.round(tailTop)}px`);
-};
-
 const openNotificationsModal = () => {
   if (!notificationsModal) return;
   if (!notificationsModal.classList.contains('hidden')) {
     closeNotificationsModal();
     return;
+  }
+  if (typeof runPopupChapterNotifsCleanup === 'function') {
+    void runPopupChapterNotifsCleanup().then((changed) => {
+      if (changed && !notificationsModal.classList.contains('hidden')) renderNotifications();
+    });
   }
   renderNotifications();
   notificationsModal.classList.remove('hidden');

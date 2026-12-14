@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { applyAutoCompleteReadingStatus, checkMangaDexChapter, parseChapterNum, shouldNotifyReadingChapter } from '../helpers';
+import { applyAutoCompleteReadingStatus, checkMangaDexChapter, cleanupChapterNotifications, parseChapterNum, shouldNotifyReadingChapter, upsertGroupedChapterNotification } from '../helpers';
 import { deleteNotification, upsertBatch, upsertNotification } from '../supabase';
 import type { AppNotification, Reading } from '../types';
 import { generateId, STORAGE_KEYS, type SupabaseNotificationItem, type SupabaseReadingItem } from './constants';
@@ -27,7 +27,9 @@ export function useNotificationsAndUpdates(s: any) {
       let updatedCount = 0;
       const now = Date.now();
       const updatedMap = new Map<string, Reading>();
-      const newNotifs: AppNotification[] = [];
+      let workingNotifs: AppNotification[] = [...notifications];
+      const upsertedNotifs: AppNotification[] = [];
+      const removedLegacyIds: string[] = [];
 
       for (const item of candidates) {
         const res = await checkMangaDexChapter(item);
@@ -71,25 +73,25 @@ export function useNotificationsAndUpdates(s: any) {
 
           if (canNotify && (isNewChapterForUser || hadExpiredTimeHold)) {
             updatedCount++;
-            newNotifs.push({
-              id: generateId('ntf'),
-              type: 'chapter',
-              title: item.title,
-              message: `Novo capítulo disponível: Cap. ${res.latestChapter}`,
-              url: res.latestChapterUrl,
-              readingId: item.id,
-              chapter: res.latestChapter,
-              isRead: false,
-              createdAt: now,
-              updatedAt: now,
-            });
+            const resNotif = upsertGroupedChapterNotification(
+              workingNotifs,
+              updatedItem,
+              res.latestChapter,
+              now,
+              res.latestChapterUrl
+            );
+            workingNotifs = resNotif.notifications;
+            upsertedNotifs.push(resNotif.notification);
+            removedLegacyIds.push(...resNotif.removedIds);
           }
         }
       }
 
+      const nextReadingsList = updatedMap.size > 0
+        ? readings.map((r: any) => updatedMap.get(r.id) || r)
+        : readings;
       if (updatedMap.size > 0) {
-        const nextReadings = readings.map((r: any) => updatedMap.get(r.id) || r);
-        await persistReadings(nextReadings);
+        await persistReadings(nextReadingsList);
         if (isSupabaseDestination && session) {
           await upsertBatch(Array.from(updatedMap.values()) as unknown as SupabaseReadingItem[]).catch(
             () => {}
@@ -97,21 +99,41 @@ export function useNotificationsAndUpdates(s: any) {
         }
       }
 
-      if (updatedCount > 0) {
-        const nextNotifs = [...newNotifs, ...notifications];
-        await persistNotifications(nextNotifs);
-
+      const cleaned = cleanupChapterNotifications(workingNotifs, nextReadingsList, now);
+      const hasNotifChanges = updatedCount > 0 || cleaned.removed.length > 0 || removedLegacyIds.length > 0;
+      if (hasNotifChanges) {
+        await persistNotifications(cleaned.notifications);
         if (isSupabaseDestination && session) {
-          for (const n of newNotifs) {
+          for (const n of upsertedNotifs) {
             await upsertNotification(n as unknown as SupabaseNotificationItem).catch(() => {});
           }
+          for (const rid of [...removedLegacyIds, ...cleaned.removedIds]) {
+            await deleteNotification(rid).catch(() => {});
+          }
+        } else if (cleaned.removed.length > 0 || removedLegacyIds.length > 0) {
+          const tombIds = new Set([...cleaned.removedIds, ...removedLegacyIds]);
+          const tombItems = [
+            ...cleaned.removed,
+            ...notifications.filter((n: any) => removedLegacyIds.includes(n.id)),
+          ];
+          notifTombstonesRef.current = [
+            ...tombItems.map((n: any) => ({ ...n, deletedAt: now, updatedAt: now })),
+            ...notifTombstonesRef.current.filter((t: any) => !tombIds.has(t.id)),
+          ].slice(0, 300);
+          await AsyncStorage.setItem(
+            STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES,
+            JSON.stringify(notifTombstonesRef.current)
+          );
         }
+      }
+
+      if (updatedCount > 0) {
         showToast(`${updatedCount} novo(s) capítulo(s) encontrado(s)!`, 'success');
       } else {
         showToast('Tudo em dia! Nenhum capítulo novo encontrado.', 'info');
         addSystemNotification('Verificação MangaDex', 'Tudo em dia! Nenhum capítulo novo encontrado.', 'info');
       }
-      if (!isSupabaseDestination && (updatedMap.size > 0 || updatedCount > 0)) {
+      if (!isSupabaseDestination && (updatedMap.size > 0 || hasNotifChanges)) {
         triggerFileCloudAutoSync();
       }
     } catch {
@@ -133,7 +155,7 @@ export function useNotificationsAndUpdates(s: any) {
       const next = notifications.map((n: any) => {
         if (!applyAll && !idSet.has(n.id)) return n;
         if (n.isRead) return n;
-        const up = { ...n, isRead: true, updatedAt: now };
+        const up = { ...n, isRead: true, readAt: now, updatedAt: now };
         changed.push(up);
         return up;
       });
@@ -155,7 +177,8 @@ export function useNotificationsAndUpdates(s: any) {
       let target: AppNotification | undefined;
       const next = notifications.map((n: any) => {
         if (n.id !== id) return n;
-        target = { ...n, isRead: !n.isRead, updatedAt: now };
+        const nextRead = !n.isRead;
+        target = { ...n, isRead: nextRead, readAt: nextRead ? now : 0, updatedAt: now };
         return target;
       });
       await persistNotifications(next);

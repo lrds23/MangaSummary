@@ -15,7 +15,7 @@ export function renderListCard(ctx: ReadingCardViewCtx) {
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
     authorName, renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
-    renderRelationPills, plusOneBusy, isDesktop, isWide, onOpenCoverRecovery,
+    renderRelationPills, renderChaptersToReadBadge, plusOneBusy, isDesktop, isWide, onOpenCoverRecovery,
     onJumpToRelated, relatedReadings, itemRelations, findRelatedReadingMatch,
     coverHovered, setCoverHovered,
   } = ctx;
@@ -222,6 +222,7 @@ export function renderListCard(ctx: ReadingCardViewCtx) {
             <Text style={[styles.chapterLabel, { color: colors.text }]}>
               {`Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`}
             </Text>
+            {renderChaptersToReadBadge()}
           </View>
 
           {hasNewChapter ? (

@@ -3,7 +3,7 @@ import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { scheduleCloudAutoSync, type CloudDestination, type CloudEnvelope, type CloudLocalData } from '../cloudSync';
 import { pushRulesMetadata, upsertNotification, type RulesSnapshot, type SiteRuleSnapshotEntry } from '../supabase';
-import { mergeAltTitles, mergeRelations, normalizeAltTitles, normalizeRelations, sanitizeExternalUrl } from '../helpers';
+import { cleanupChapterNotifications, mergeAltTitles, mergeRelations, normalizeAltTitles, normalizeRelations, sanitizeExternalUrl } from '../helpers';
 import type { AppNotification, GlobalMarinateRule, Reading, SearchEngine } from '../types';
 import { generateId, normalizeEngine, normalizeNotification, normalizeReading, parseRulesSnapshotData, STORAGE_KEYS, type SupabaseNotificationItem } from './constants';
 export function useCloudSyncActions(s: any) {
@@ -215,6 +215,7 @@ export function useCloudSyncActions(s: any) {
 
   const applyMergedCloudData = useCallback(
     async (merged: CloudEnvelope) => {
+      let effectiveReadings: Reading[] = latestStateRef.current.readings;
       if (Array.isArray(merged.readings)) {
         const liveReadings: Reading[] = [];
         const tombstones: Array<Reading & { deletedAt: number }> = [];
@@ -233,6 +234,7 @@ export function useCloudSyncActions(s: any) {
           }
         }
         readingTombstonesRef.current = tombstones.slice(0, 500);
+        effectiveReadings = liveReadings;
         await AsyncStorage.setItem(
           STORAGE_KEYS.CLOUD_READING_TOMBSTONES,
           JSON.stringify(readingTombstonesRef.current)
@@ -256,6 +258,12 @@ export function useCloudSyncActions(s: any) {
               normalizeNotification(item as Partial<AppNotification> & { id: string })
             );
           }
+        }
+        const cleaned = cleanupChapterNotifications(liveNotifs, effectiveReadings, Date.now());
+        if (cleaned.removed.length > 0) {
+          const now = Date.now();
+          notifTombs.unshift(...cleaned.removed.map((n) => ({ ...n, deletedAt: now })));
+          liveNotifs.splice(0, liveNotifs.length, ...cleaned.notifications);
         }
         notifTombstonesRef.current = notifTombs.slice(0, 300);
         await AsyncStorage.setItem(

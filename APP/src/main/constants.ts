@@ -323,6 +323,7 @@ export function normalizeNotification(raw: Partial<AppNotification> & { id: stri
     readingId: raw.readingId || '',
     chapter: raw.chapter || '',
     isRead: Boolean(raw.isRead ?? (raw as unknown as { read?: boolean }).read),
+    readAt: Number(raw.readAt) || 0,
     createdAt: Number(raw.createdAt) || now,
     updatedAt: Number(raw.updatedAt) || Number(raw.createdAt) || now,
   };

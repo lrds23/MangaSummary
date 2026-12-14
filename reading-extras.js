@@ -9,6 +9,8 @@
     applyAutoCompleteReadingStatus: X.applyAutoCompleteReadingStatus,
     computeChaptersToRead: X.computeChaptersToRead,
     shouldNotifyReadingChapter: X.shouldNotifyReadingChapter,
+    upsertGroupedChapterNotification: X.upsertGroupedChapterNotification,
+    cleanupChapterNotifications: X.cleanupChapterNotifications,
     normalizeRelations: X.normalizeRelations,
     mergeRelations: X.mergeRelations,
     parseReleaseSchedule: X.parseReleaseSchedule,

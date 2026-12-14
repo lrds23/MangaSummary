@@ -77,6 +77,7 @@ export interface AppNotification {
   readingId: string;
   chapter: string;
   isRead: boolean;
+  readAt?: number;
   createdAt: number;
   updatedAt: number;
 }

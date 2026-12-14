@@ -256,9 +256,29 @@ const checkNewChapters = async (forceNotify = false) => {
   if (anyChanged) {
     await chrome.storage.local.set({ [READINGS_KEY]: readings });
     await Promise.all(changedItems.map((updatedItem) => pushItemToSupabase(updatedItem)));
+  }
+
+  const storedNotifs = await chrome.storage.local.get(APP_NOTIFICATIONS_KEY);
+  let nextNotifs = Array.isArray(storedNotifs[APP_NOTIFICATIONS_KEY]) ? storedNotifs[APP_NOTIFICATIONS_KEY] : [];
+  const upsertedNotifs = [];
+  let notifsChanged = false;
+
+  if (globalThis.ReadingExtras?.upsertGroupedChapterNotification) {
+    for (const item of newlyFound) {
+      const resUpsert = globalThis.ReadingExtras.upsertGroupedChapterNotification(
+        nextNotifs,
+        item,
+        item.latestChapter,
+        Date.now()
+      );
+      nextNotifs = resUpsert.notifications;
+      if (resUpsert.changed) notifsChanged = true;
+      if (resUpsert.notification) upsertedNotifs.push(resUpsert.notification);
+    }
+  } else {
     for (const item of newlyFound) {
       await addAppNotification({
-        id: 'chap_' + item.id + '_' + item.latestChapter,
+        id: 'chap_' + item.id,
         type: 'chapter',
         title: item.title,
         message: 'Próximo capítulo disponível: Cap. ' + item.latestChapter,
@@ -267,6 +287,17 @@ const checkNewChapters = async (forceNotify = false) => {
         chapter: item.latestChapter
       });
     }
+  }
+
+  if (globalThis.ReadingExtras?.cleanupChapterNotifications) {
+    const resClean = globalThis.ReadingExtras.cleanupChapterNotifications(nextNotifs, readings, Date.now());
+    nextNotifs = resClean.notifications;
+    if (resClean.changed) notifsChanged = true;
+  }
+
+  if (notifsChanged) {
+    await chrome.storage.local.set({ [APP_NOTIFICATIONS_KEY]: nextNotifs });
+    await Promise.all(upsertedNotifs.map((n) => pushNotificationToSupabase(n)));
   }
 
   if (newlyFound.length > 0 && shouldNotify && chrome.notifications?.create) {

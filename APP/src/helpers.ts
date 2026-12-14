@@ -8,3 +8,4 @@ export * from './helpers/meta-c';
 export * from './helpers/dup-merge';
 export * from './helpers/import';
 export * from './helpers/backups-check';
+export * from './helpers/notifications';

@@ -94,6 +94,7 @@ export function useAppState() {
   const [filterFavorites, setFilterFavorites] = useState(false);
   const [filterToday, setFilterToday] = useState(false);
   const [filterStalled, setFilterStalled] = useState(false);
+  const [onlyUnreadChapters, setOnlyUnreadChapters] = useState(false);
   const [showCompletedOnly, setShowCompletedOnly] = useState(false);
   const [sortField, setSortField] = useState<SortField>('updatedAt');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
@@ -234,6 +235,8 @@ export function useAppState() {
     setFilterToday,
     filterStalled,
     setFilterStalled,
+    onlyUnreadChapters,
+    setOnlyUnreadChapters,
     showCompletedOnly,
     setShowCompletedOnly,
     sortField,

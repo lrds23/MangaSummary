@@ -184,6 +184,7 @@
       tombstones.notifications = res.nextTombs;
       notifications = res.nextItems;
       saveNotifications();
+      if (typeof runChapterNotificationsCleanup === 'function') runChapterNotificationsCleanup({ render: true });
       if (typeof updateNotificationsBadge === 'function') updateNotificationsBadge();
       if (notificationsModal && !notificationsModal.classList.contains('hidden')) {
         renderNotificationsModal();
@@ -378,6 +379,7 @@
         if (notifRes?.synced && Array.isArray(notifRes.notifications)) {
           notifications = notifRes.notifications;
           saveNotifications();
+          if (typeof runChapterNotificationsCleanup === 'function') runChapterNotificationsCleanup({ render: true });
           if (notificationsModal && !notificationsModal.classList.contains('hidden')) renderNotificationsModal();
           anySynced = true;
         }

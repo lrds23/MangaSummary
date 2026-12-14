@@ -32,6 +32,9 @@
         completedOnlyCount.textContent = String(doneCount);
         completedOnlyCount.classList.toggle('hidden', doneCount === 0);
       }
+      if (quickNewChaptersCount) {
+        quickNewChaptersCount.textContent = String(readings.filter((r) => (globalThis.ReadingExtras?.computeChaptersToRead?.(r) || 0) > 0).length);
+      }
       populateTagFilter();
       populateGenreFilter();
       populateAuthorFilter();
@@ -54,7 +57,7 @@
       ? Array.from(coverRetryNonces.entries()).map(([k, v]) => `${k}:${v}`).join(',')
       : '';
     const selectedSig = selectMode ? `1:${Array.from(selectedIds).join(',')}` : '0';
-    const renderSig = `${dataSig}::${query}::${fType}::${fStatus}::${fSiteStatus}::${fTag}::${fGenre}::${fSite}::${sortMode}::${dirMul}::${showCompletedOnly}::${filterFavOnly}::${filterTodayOnly}::${filterStalledOnly}::${filterAuthor}::${filterLetter}::${selectedSig}::${retrySig}`;
+    const renderSig = `${dataSig}::${query}::${fType}::${fStatus}::${fSiteStatus}::${fTag}::${fGenre}::${fSite}::${sortMode}::${dirMul}::${showCompletedOnly}::${filterFavOnly}::${filterTodayOnly}::${filterStalledOnly}::${filterNewChaptersOnly}::${filterAuthor}::${filterLetter}::${selectedSig}::${retrySig}`;
     if (hasRenderedList && renderSig === lastListRenderSig) return;
     lastListRenderSig = renderSig;
     hasRenderedList = true;
@@ -68,6 +71,7 @@
         const isDone = isCompletedAndFullyRead(item);
         if (showCompletedOnly ? !isDone : isDone) return false;
         if (filterFavOnly && !item.isFavorite) return false;
+        if (filterNewChaptersOnly && !(globalThis.ReadingExtras?.computeChaptersToRead?.(item) > 0)) return false;
         if (filterTodayOnly) {
           const isToday = globalThis.ReadingExtras?.isReleaseToday
             ? globalThis.ReadingExtras.isReleaseToday(item.releaseDay)
@@ -242,9 +246,7 @@
       if (filterTag) filterTag.value = '';
       if (genreFilter) genreFilter.value = '';
       if (siteFilter) siteFilter.value = '';
-      filterFavOnly = false;
-      filterTodayOnly = false;
-      filterStalledOnly = false;
+      filterFavOnly = filterTodayOnly = filterStalledOnly = filterNewChaptersOnly = false;
       filterLetter = '';
       filterAuthor = '';
       if (filterAuthorSelect) filterAuthorSelect.value = '';
@@ -255,6 +257,7 @@
       if (filterFavChip) filterFavChip.classList.remove('active');
       if (filterTodayChip) filterTodayChip.classList.remove('active');
       if (filterStalledChip) filterStalledChip.classList.remove('active');
+      syncNewChaptersFilterUI();
       if (letterFilterBar) {
         letterFilterBar.querySelectorAll('.letter-btn').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.letter === '');
@@ -351,14 +354,17 @@
                     if (!updatedItems.includes(item)) updatedItems.push(item);
                   }
                   updatedCount++;
-                  const notif = addNotification({
-                    id: `chap_${item.id}_${res.latestChapter}`,
-                    type: 'chapter',
-                    title: item.title || 'Novo capítulo',
-                    message: `Capítulo ${res.latestChapter} disponível no MangaDex`,
-                    url: res.latestChapterUrl || item.url || ''
-                  });
-                  if (notif) syncSingleNotification(notif);
+                  const notif = globalThis.ReadingExtras?.upsertGroupedChapterNotification
+                    ? globalThis.ReadingExtras.upsertGroupedChapterNotification(
+                        notifications, { ...item, latestChapterUrl: res.latestChapterUrl || item.latestChapterUrl }, res.latestChapter, nowTs
+                      )
+                    : null;
+                  if (notif) {
+                    if (typeof removeCloudTombstone === 'function') removeCloudTombstone(notif.id, 'notifications');
+                    saveNotifications();
+                    if (notificationsModal && !notificationsModal.classList.contains('hidden')) renderNotificationsModal();
+                    syncSingleNotification(notif);
+                  }
                 }
               }
             }

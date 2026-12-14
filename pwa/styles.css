@@ -3473,6 +3473,13 @@ textarea:focus {
   background: var(--surface);
 }
 
+.notif-chapter-summary {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+}
+
 .notif-card-body {
   width: 100%;
   min-width: 0;

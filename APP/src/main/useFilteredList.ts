@@ -8,7 +8,7 @@ import {
 } from '../helpers';
 import type { Reading } from '../types';
 export function useFilteredList(s: any) {
-  const { readings, searchQuery, setSearchQuery, filterLetter, setFilterLetter, filterType, setFilterType, filterStatus, setFilterStatus, filterSiteStatus, setFilterSiteStatus, filterTag, setFilterTag, filterGenre, setFilterGenre, filterAuthor, setFilterAuthor, genreFilterSearch, setGenreFilterSearch, authorFilterSearch, setAuthorFilterSearch, filterFavorites, setFilterFavorites, filterToday, setFilterToday, filterStalled, setFilterStalled, showCompletedOnly, sortField, sortDirection, setScheduleVisible, flatListRef, showToast } = s;
+  const { readings, searchQuery, setSearchQuery, filterLetter, setFilterLetter, filterType, setFilterType, filterStatus, setFilterStatus, filterSiteStatus, setFilterSiteStatus, filterTag, setFilterTag, filterGenre, setFilterGenre, filterAuthor, setFilterAuthor, genreFilterSearch, setGenreFilterSearch, authorFilterSearch, setAuthorFilterSearch, filterFavorites, setFilterFavorites, filterToday, setFilterToday, filterStalled, setFilterStalled, onlyUnreadChapters, setOnlyUnreadChapters, showCompletedOnly, sortField, sortDirection, setScheduleVisible, flatListRef, showToast } = s;
 
   const indexedReadings = useMemo(
     () =>
@@ -34,6 +34,11 @@ export function useFilteredList(s: any) {
 
   const completed100Count = useMemo(
     () => indexedReadings.filter((entry: any) => entry.completed100).length,
+    [indexedReadings]
+  );
+
+  const newChaptersCount = useMemo(
+    () => indexedReadings.filter((entry: any) => entry.chaptersToRead > 0).length,
     [indexedReadings]
   );
 
@@ -84,6 +89,7 @@ export function useFilteredList(s: any) {
     if (filterFavorites) count++;
     if (filterToday) count++;
     if (filterStalled) count++;
+    if (onlyUnreadChapters) count++;
     return count;
   }, [
     filterAuthor,
@@ -96,6 +102,7 @@ export function useFilteredList(s: any) {
     filterTag,
     filterToday,
     filterType,
+    onlyUnreadChapters,
   ]);
 
   const clearAllFilters = useCallback(() => {
@@ -111,6 +118,7 @@ export function useFilteredList(s: any) {
     setFilterFavorites(false);
     setFilterToday(false);
     setFilterStalled(false);
+    setOnlyUnreadChapters(false);
   }, []);
 
   const filteredReadings = useMemo(() => {
@@ -138,6 +146,7 @@ export function useFilteredList(s: any) {
       if (filterFavorites && !item.isFavorite) return false;
       if (filterToday && !isReleaseToday(item.releaseDay)) return false;
       if (filterStalled && !isStalledReading(item)) return false;
+      if (onlyUnreadChapters && entry.chaptersToRead <= 0) return false;
       return true;
     });
 
@@ -188,6 +197,7 @@ export function useFilteredList(s: any) {
     filterToday,
     filterType,
     indexedReadings,
+    onlyUnreadChapters,
     searchQuery,
     showCompletedOnly,
     sortDirection,
@@ -251,5 +261,5 @@ export function useFilteredList(s: any) {
 
   // Bulk selection handlers
 
-  return { availableTags, availableGenres, availableAuthors, filteredGenres, filteredAuthors, activeFilterCount, completed100Count, clearAllFilters, filteredReadings, handleFilterBy, handleJumpToRelated };
+  return { availableTags, availableGenres, availableAuthors, filteredGenres, filteredAuthors, activeFilterCount, completed100Count, newChaptersCount, clearAllFilters, filteredReadings, handleFilterBy, handleJumpToRelated };
 }

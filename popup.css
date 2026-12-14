@@ -4890,3 +4890,52 @@ body.full-page .sticky-save-footer {
   word-break: break-all;
   line-height: 1.35;
 }
+
+.pill-chapters-to-read {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  font-weight: 700;
+  font-size: 10px;
+  padding: 2px 6px;
+}
+
+[data-mode="light"] .pill-chapters-to-read {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+.notif-summary-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 11px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.notif-summary-card:hover {
+  background: rgba(124, 92, 255, 0.24);
+}
+
+.notif-summary-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.notif-summary-text {
+  line-height: 1.3;
+}

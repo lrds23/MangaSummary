@@ -35,3 +35,68 @@
     });
     window.addEventListener('resize', positionNotificationsPopover);
   };
+
+  const runChapterNotificationsCleanup = ({ render = false } = {}) => {
+    if (!globalThis.ReadingExtras?.cleanupChapterNotifications) return [];
+    const { notifications: next, removedIds } = globalThis.ReadingExtras.cleanupChapterNotifications(
+      notifications,
+      readings
+    );
+    if (!removedIds.length) return [];
+    notifications = next;
+    if (typeof recordCloudTombstones === 'function') {
+      recordCloudTombstones(removedIds, 'notifications');
+    }
+    saveNotifications();
+    if (typeof window.SupabaseSync?.deleteNotification === 'function') {
+      for (const id of removedIds) {
+        syncCloudAction(() => window.SupabaseSync.deleteNotification(id), 'pwa:notifCleanup', 'notifications');
+      }
+    }
+    if (render && notificationsModal && !notificationsModal.classList.contains('hidden')) {
+      renderNotificationsModal();
+    }
+    return removedIds;
+  };
+
+  const buildChapterSummaryNotifCard = (count, onClick) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'notif-card notif-kind-chapter notif-chapter-summary unread clickable';
+    const top = document.createElement('div');
+    top.className = 'notif-card-top';
+    const badge = document.createElement('span');
+    badge.className = 'notif-type-badge kind-chapter';
+    badge.innerHTML = `${heroIcon('sparkles', 11)}<span>Novos capítulos</span>`;
+    top.appendChild(badge);
+    const body = document.createElement('div');
+    body.className = 'notif-card-body';
+    const title = document.createElement('div');
+    title.className = 'notif-card-title';
+    title.textContent = `${count} ${count === 1 ? 'obra com capítulos novos' : 'obras com capítulos novos'} — clique para filtrar`;
+    body.appendChild(title);
+    card.append(top, body);
+    card.addEventListener('click', onClick);
+    return card;
+  };
+
+  const NOTIF_KIND_META = {
+    chapter: { kind: 'chapter', label: 'Novo Cap.', icon: 'sparkles', colorName: 'Verde' },
+    warn: { kind: 'warn', label: 'Aviso', icon: 'info', colorName: 'Amarelo' },
+    error: { kind: 'error', label: 'Erro', icon: 'alert', colorName: 'Vermelho' }
+  };
+  const NOTIF_KIND_ORDER = ['chapter', 'warn', 'error'];
+
+  const resolveNotifKind = (n) => {
+    const t = String(n?.type || '').toLowerCase();
+    if (t === 'error') return NOTIF_KIND_META.error;
+    if (t === 'chapter' || t === 'new_chapter') return NOTIF_KIND_META.chapter;
+    return NOTIF_KIND_META.warn;
+  };
+
+  const setNotifReadState = (notif, isRead, ts = Date.now()) => {
+    notif.isRead = Boolean(isRead);
+    notif.read = notif.isRead;
+    notif.readAt = notif.isRead ? ts : 0;
+    notif.updatedAt = ts;
+  };

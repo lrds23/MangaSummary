@@ -199,6 +199,15 @@ const applyMergedCloudSnapshot = async (merged) => {
     }
     tombstones.notifications = nextNotifTombstones;
     notifications = nextNotifs;
+    if (globalThis.ReadingExtras?.cleanupChapterNotifications) {
+      const cleaned = globalThis.ReadingExtras.cleanupChapterNotifications(notifications, readings, Date.now());
+      if (cleaned?.changed) {
+        notifications = cleaned.notifications;
+        for (const remId of cleaned.removedIds || []) {
+          tombstones.notifications[String(remId)] = Date.now();
+        }
+      }
+    }
     await saveNotifications();
     updateNotificationsBadge();
     if (notificationsModal && !notificationsModal.classList.contains('hidden')) {

@@ -20,6 +20,7 @@ const getListRenderSignature = () => {
     filterFavoritesOnly ? 1 : 0,
     filterTodayOnly ? 1 : 0,
     filterStalledOnly ? 1 : 0,
+    filterUnreadChaptersOnly ? 1 : 0,
     showCompleted100Only ? 1 : 0,
     filterLetter || '',
     sortBy ? sortBy.value : '',
@@ -201,6 +202,22 @@ const renderList = (options = {}) => {
     completed100CountBadge.textContent = String(completed100Count);
     completed100CountBadge.classList.toggle('hidden', completed100Count === 0);
   }
+  const unreadChaptersCount = readings.filter((r) => {
+    if (isCompletedAndFullyRead(r)) return false;
+    const n = globalThis.ReadingExtras?.computeChaptersToRead
+      ? globalThis.ReadingExtras.computeChaptersToRead(r)
+      : getReadingSearchMeta(r, readings.length).chaptersToRead;
+    return n > 0;
+  }).length;
+  if (quickNewChaptersBtn) {
+    quickNewChaptersBtn.textContent = `Novos capítulos (${unreadChaptersCount})`;
+    quickNewChaptersBtn.classList.toggle('active', filterUnreadChaptersOnly);
+    quickNewChaptersBtn.setAttribute('aria-pressed', String(filterUnreadChaptersOnly));
+  }
+  if (filterUnreadChaptersBtn) {
+    filterUnreadChaptersBtn.classList.toggle('active', filterUnreadChaptersOnly);
+    filterUnreadChaptersBtn.setAttribute('aria-pressed', String(filterUnreadChaptersOnly));
+  }
   const query = normalizeSearch(searchInput.value);
   const fType = filterType.value;
   const fStatus = filterStatus.value;
@@ -217,6 +234,7 @@ const renderList = (options = {}) => {
     if (filterFavoritesOnly && !item.isFavorite) return false;
     if (filterTodayOnly && !isReleaseTodaySafe(item)) return false;
     if (filterStalledOnly && !globalThis.ReadingExtras?.isStalledReading?.(item, 30)) return false;
+    if (filterUnreadChaptersOnly && getReadingSearchMeta(item, totalCount).chaptersToRead <= 0) return false;
     if (fType && item.type !== fType) return false;
     if (fStatus && item.status !== fStatus) return false;
     if (fSiteStatus && (item.siteStatus || '') !== fSiteStatus) return false;

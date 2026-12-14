@@ -297,8 +297,9 @@ function ReadingCardComponent({
     renderSiteStatusPill,
     renderCheckbox,
     renderRelationPills,
+    renderChaptersToReadBadge,
   } = buildCardPills({
-    item, colors, siteLabel, statusColor: effectiveStatusColor, siteStatusColor,
+    item, colors, siteLabel, statusColor: effectiveStatusColor, siteStatusColor, chaptersToRead,
     itemRelations, findRelatedReadingMatch, onFilterBy, onJumpToRelated, onOpenUrl, selected, onToggleSelect,
   });
   const cardBaseStyle = [
@@ -323,7 +324,7 @@ function ReadingCardComponent({
     chaptersToRead, hasNewChapter, nextChapterToRead, nextAvailableUrl, authorName, statusColor: effectiveStatusColor,
     statusBorderColor, siteStatusColor, handlePrimaryPress, renderCheckbox, renderCoverImage, renderCoverRecoverButton,
     renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
-    renderRelationPills, cardBaseStyle, colMaxWidthStyle, coverHovered, setCoverHovered,
+    renderRelationPills, renderChaptersToReadBadge, cardBaseStyle, colMaxWidthStyle, coverHovered, setCoverHovered,
   };
 
   if (layoutPreset === 'showcase') return renderShowcaseCard(viewCtx);

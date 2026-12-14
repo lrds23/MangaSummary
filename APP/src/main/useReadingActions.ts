@@ -2,16 +2,29 @@ import { useCallback } from 'react';
 import { Alert, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { invalidateCoverCache } from '../imageCache';
-import { deleteReading, upsertReading, type SiteRuleSnapshotEntry } from '../supabase';
+import { deleteNotification, deleteReading, upsertReading, type SiteRuleSnapshotEntry } from '../supabase';
 import {
-  applyAutoCompleteReadingStatus, ensureChapterUrl, getFallbackChapterUrl, incrementChapterString, isSiteRuleLocked, learnSiteRuleFromUrl,
+  applyAutoCompleteReadingStatus, cleanupChapterNotifications, ensureChapterUrl, getFallbackChapterUrl, incrementChapterString, isSiteRuleLocked, learnSiteRuleFromUrl,
   normalizeAltTitles, normalizeCoverUrl, normalizeRelations, normalizeSiteStatus, parseChapterNum, recordHistory, type SiteRuleInput,
 } from '../helpers';
 import type { ReadingFormData } from '../components/Modals';
 import type { Reading } from '../types';
 import { generateId, normalizeReading, STORAGE_KEYS, type SupabaseReadingItem } from './constants';
 export function useReadingActions(s: any) {
-  const { readings, autoDomains, siteRules, session, setFormModalVisible, editingReading, setEditingReading, setRecoveringReading, setCoverRetryNonces, refreshingCovers, setRefreshingCovers, setRefreshCoversProgress, setHistoryVisible, setHistoryQuery, readingTombstonesRef, showToast, persistReadings, persistRulesSnapshot, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
+  const { readings, notifications, autoDomains, siteRules, session, setFormModalVisible, editingReading, setEditingReading, setRecoveringReading, setCoverRetryNonces, refreshingCovers, setRefreshingCovers, setRefreshCoversProgress, setHistoryVisible, setHistoryQuery, readingTombstonesRef, notifTombstonesRef, showToast, persistReadings, persistNotifications, persistRulesSnapshot, isSupabaseDestination, triggerFileCloudAutoSync, addSystemNotification } = s;
+
+  const autoCleanNotifs = useCallback(async (nextList: Reading[], now = Date.now()) => {
+    const cleaned = cleanupChapterNotifications(notifications, nextList, now);
+    if (cleaned.removed.length === 0) return;
+    await persistNotifications(cleaned.notifications);
+    if (isSupabaseDestination && session) {
+      for (const id of cleaned.removedIds) deleteNotification(id).catch(() => {});
+    } else if (!isSupabaseDestination) {
+      const remIds = new Set(cleaned.removedIds);
+      notifTombstonesRef.current = [...cleaned.removed.map((n: any) => ({ ...n, deletedAt: now, updatedAt: now })), ...notifTombstonesRef.current.filter((t: any) => !remIds.has(t.id))].slice(0, 300);
+      await AsyncStorage.setItem(STORAGE_KEYS.CLOUD_NOTIF_TOMBSTONES, JSON.stringify(notifTombstonesRef.current));
+    }
+  }, [isSupabaseDestination, notifications, persistNotifications, session]);
 
   const handleSaveReading = useCallback(
     async (data: ReadingFormData) => {
@@ -114,6 +127,7 @@ export function useReadingActions(s: any) {
       }
 
       await persistReadings(nextReadings);
+      await autoCleanNotifs(nextReadings, now);
 
       if (data.url && data.chapter && data.chapter !== '0') {
         const learned = learnSiteRuleFromUrl(data.url, data.chapter, siteRules as Record<string, SiteRuleInput>);
@@ -155,18 +169,7 @@ export function useReadingActions(s: any) {
         triggerFileCloudAutoSync();
       }
     },
-    [
-      autoDomains,
-      editingReading,
-      isSupabaseDestination,
-      persistReadings,
-      persistRulesSnapshot,
-      readings,
-      session,
-      showToast,
-      siteRules,
-      triggerFileCloudAutoSync,
-    ]
+    [autoDomains, autoCleanNotifs, editingReading, isSupabaseDestination, persistReadings, persistRulesSnapshot, readings, session, showToast, siteRules, triggerFileCloudAutoSync]
   );
 
   const handleOpenHistory = useCallback((rd: Reading) => {
@@ -314,6 +317,7 @@ export function useReadingActions(s: any) {
 
       const nextReadings = readings.map((r: any) => (r.id === item.id ? updated : r));
       await persistReadings(nextReadings);
+      await autoCleanNotifs(nextReadings);
       showToast(`${item.title}: Cap. ${nextChap}`, 'success');
 
       if (isSupabaseDestination && session) {
@@ -380,8 +384,6 @@ export function useReadingActions(s: any) {
     },
     [performDeleteReading]
   );
-
-  // Check MangaDex updates
 
   return { handleSaveReading, handleOpenHistory, handleOpenEdit, handleOpenCoverRecovery, handleRetryCoverReload, handleSaveNewCoverUrl, handleRefreshAllCovers, handlePlusOne, handleToggleFavorite, performDeleteReading, handleDeleteReading };
 }

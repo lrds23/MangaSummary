@@ -16,7 +16,7 @@ export function renderAppModals(ctx: any) {
     editingReading, readings, colors,
     recoveringReading, setRecoveringReading, handleRetryCoverReload, handleSaveNewCoverUrl,
     notificationsVisible, setNotificationsVisible, notifications, handleToggleNotifRead,
-    notifAnchor, notifBtnRef,
+    notifAnchor, notifBtnRef, newChaptersCount, setOnlyUnreadChapters, activeTab, setActiveTab,
     handleMarkSelectedNotifsRead, handleDeleteNotif, handleDeleteSelectedNotifs, openUrl,
     scheduleVisible, setScheduleVisible,
     statsVisible, setStatsVisible, isWide,
@@ -73,6 +73,12 @@ export function renderAppModals(ctx: any) {
         colors={colors}
         anchorRect={notifAnchor}
         anchorRef={notifBtnRef}
+        newChaptersCount={newChaptersCount}
+        onFilterNewChapters={() => {
+          setOnlyUnreadChapters(true);
+          if (activeTab !== 'list') setActiveTab('list');
+          setNotificationsVisible(false);
+        }}
       />
 
       <ScheduleModal

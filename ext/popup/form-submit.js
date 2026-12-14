@@ -358,6 +358,9 @@ form.addEventListener('submit', async (e) => {
   }
 
   await saveReadings();
+  if (typeof runPopupChapterNotifsCleanup === 'function') {
+    await runPopupChapterNotifsCleanup();
+  }
   committedPrimaryTitle = title;
   forceSaveAsNew = false;
   if (learnedRuleFromSubmit) {

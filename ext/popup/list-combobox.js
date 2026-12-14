@@ -176,6 +176,7 @@ if (clearFiltersBtn) {
     filterFavoritesOnly = false;
     filterTodayOnly = false;
     filterStalledOnly = false;
+    filterUnreadChaptersOnly = false;
     if (filterFavoriteBtn) {
       filterFavoriteBtn.classList.remove('active');
       filterFavoriteBtn.setAttribute('aria-pressed', 'false');
@@ -187,6 +188,14 @@ if (clearFiltersBtn) {
     if (filterStalledBtn) {
       filterStalledBtn.classList.remove('active');
       filterStalledBtn.setAttribute('aria-pressed', 'false');
+    }
+    if (filterUnreadChaptersBtn) {
+      filterUnreadChaptersBtn.classList.remove('active');
+      filterUnreadChaptersBtn.setAttribute('aria-pressed', 'false');
+    }
+    if (quickNewChaptersBtn) {
+      quickNewChaptersBtn.classList.remove('active');
+      quickNewChaptersBtn.setAttribute('aria-pressed', 'false');
     }
     filterLetter = '';
     filterAuthor = '';

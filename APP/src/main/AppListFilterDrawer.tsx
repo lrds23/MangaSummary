@@ -8,6 +8,7 @@ import type { SortField } from './constants';
 export function renderFilterDrawerExtra(ctx: any) {
   const {
     colors, filterFavorites, setFilterFavorites, filterToday, setFilterToday, filterStalled, setFilterStalled,
+    onlyUnreadChapters, setOnlyUnreadChapters, newChaptersCount,
     filterType, setFilterType, filterStatus, setFilterStatus,
     filterSiteStatus, setFilterSiteStatus, availableTags, filterTag, setFilterTag,
     availableGenres, genreFilterSearch, setGenreFilterSearch, filteredGenres, filterGenre, setFilterGenre,
@@ -15,177 +16,79 @@ export function renderFilterDrawerExtra(ctx: any) {
     activeFilterCount, clearAllFilters, sortField, setSortField, sortDirection, setSortDirection, renderChipGroup,
   } = ctx;
 
+  const renderToggleChip = (
+    key: string,
+    label: string,
+    active: boolean,
+    onPress: () => void,
+    icon?: 'star' | 'calendar' | 'clock' | 'sparkles'
+  ) => (
+    <TouchableOpacity
+      key={key}
+      onPress={onPress}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: active ? colors.accent : colors.surfaceAlt,
+          borderColor: active ? colors.accent : colors.border,
+        },
+      ]}
+    >
+      {icon ? (
+        <AppIcon name={icon} size={13} color={active ? colors.accentText : colors.text} />
+      ) : null}
+      <Text style={[styles.chipText, { color: active ? colors.accentText : colors.text }]}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+
   return (
     <>
-                      {/* Quick Filter Pills */}
-                      {renderChipGroup(
-                        <>
-                          <TouchableOpacity
-                            onPress={() => setFilterFavorites((v: boolean) => !v)}
-                            style={[
-                              styles.chip,
-                              {
-                                backgroundColor: filterFavorites ? colors.accent : colors.surfaceAlt,
-                                borderColor: filterFavorites ? colors.accent : colors.border,
-                              },
-                            ]}
-                          >
-                            <AppIcon
-                              name="star"
-                              size={13}
-                              color={filterFavorites ? colors.accentText : colors.text}
-                            />
-                            <Text
-                              style={[
-                                styles.chipText,
-                                { color: filterFavorites ? colors.accentText : colors.text },
-                              ]}
-                            >
-                              Favoritos
-                            </Text>
-                          </TouchableOpacity>
+      {/* Quick Filter Pills */}
+      {renderChipGroup(
+        <>
+          {renderToggleChip('fav', 'Favoritos', filterFavorites, () => setFilterFavorites((v: boolean) => !v), 'star')}
+          {renderToggleChip('today', 'Hoje', filterToday, () => setFilterToday((v: boolean) => !v), 'calendar')}
+          {renderToggleChip('stalled', 'Paradas', filterStalled, () => setFilterStalled((v: boolean) => !v), 'clock')}
+          {renderToggleChip(
+            'unread',
+            `Novos capítulos (${newChaptersCount})`,
+            onlyUnreadChapters,
+            () => setOnlyUnreadChapters((v: boolean) => !v),
+            'sparkles'
+          )}
+        </>
+      )}
 
-                          <TouchableOpacity
-                            onPress={() => setFilterToday((v: boolean) => !v)}
-                            style={[
-                              styles.chip,
-                              {
-                                backgroundColor: filterToday ? colors.accent : colors.surfaceAlt,
-                                borderColor: filterToday ? colors.accent : colors.border,
-                              },
-                            ]}
-                          >
-                            <AppIcon
-                              name="calendar"
-                              size={13}
-                              color={filterToday ? colors.accentText : colors.text}
-                            />
-                            <Text
-                              style={[
-                                styles.chipText,
-                                { color: filterToday ? colors.accentText : colors.text },
-                              ]}
-                            >
-                              Hoje
-                            </Text>
-                          </TouchableOpacity>
+      {/* Type Filter */}
+      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Tipo</Text>
+      {renderChipGroup(
+        READING_TYPES.map((t) =>
+          renderToggleChip(t, t, filterType === t, () => setFilterType(filterType === t ? '' : t))
+        )
+      )}
 
-                          <TouchableOpacity
-                            onPress={() => setFilterStalled((v: boolean) => !v)}
-                            style={[
-                              styles.chip,
-                              {
-                                backgroundColor: filterStalled ? colors.accent : colors.surfaceAlt,
-                                borderColor: filterStalled ? colors.accent : colors.border,
-                              },
-                            ]}
-                          >
-                            <AppIcon
-                              name="clock"
-                              size={13}
-                              color={filterStalled ? colors.accentText : colors.text}
-                            />
-                            <Text
-                              style={[
-                                styles.chipText,
-                                { color: filterStalled ? colors.accentText : colors.text },
-                              ]}
-                            >
-                              Paradas
-                            </Text>
-                          </TouchableOpacity>
-                        </>
-                      )}
+      {/* Status Filter */}
+      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Status</Text>
+      {renderChipGroup(
+        READING_STATUSES.map((st) =>
+          renderToggleChip(st, st, filterStatus === st, () => setFilterStatus(filterStatus === st ? '' : st))
+        )
+      )}
 
-                      {/* Type Filter */}
-                      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Tipo</Text>
-                      {renderChipGroup(
-                        READING_TYPES.map((t) => {
-                          const active = filterType === t;
-                          return (
-                            <TouchableOpacity
-                              key={t}
-                              onPress={() => setFilterType(active ? '' : t)}
-                              style={[
-                                styles.chip,
-                                {
-                                  backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                                  borderColor: active ? colors.accent : colors.border,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.chipText,
-                                  { color: active ? colors.accentText : colors.text },
-                                ]}
-                              >
-                                {t}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })
-                      )}
-
-                      {/* Status Filter */}
-                      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Status</Text>
-                      {renderChipGroup(
-                        READING_STATUSES.map((st) => {
-                          const active = filterStatus === st;
-                          return (
-                            <TouchableOpacity
-                              key={st}
-                              onPress={() => setFilterStatus(active ? '' : st)}
-                              style={[
-                                styles.chip,
-                                {
-                                  backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                                  borderColor: active ? colors.accent : colors.border,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.chipText,
-                                  { color: active ? colors.accentText : colors.text },
-                                ]}
-                              >
-                                {st}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })
-                      )}
-
-                      {/* Site Status Filter */}
-                      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Status no site</Text>
-                      {renderChipGroup(
-                        SITE_STATUSES.map((sst) => {
-                          const active = filterSiteStatus === sst;
-                          return (
-                            <TouchableOpacity
-                              key={sst}
-                              onPress={() => setFilterSiteStatus(active ? '' : sst)}
-                              style={[
-                                styles.chip,
-                                {
-                                  backgroundColor: active ? colors.accent : colors.surfaceAlt,
-                                  borderColor: active ? colors.accent : colors.border,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.chipText,
-                                  { color: active ? colors.accentText : colors.text },
-                                ]}
-                              >
-                                {sst}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })
-                      )}
+      {/* Site Status Filter */}
+      <Text style={[styles.drawerLabel, { color: colors.textMuted }]}>Status no site</Text>
+      {renderChipGroup(
+        SITE_STATUSES.map((sst) =>
+          renderToggleChip(
+            sst,
+            sst,
+            filterSiteStatus === sst,
+            () => setFilterSiteStatus(filterSiteStatus === sst ? '' : sst)
+          )
+        )
+      )}
 
                       {/* Tag Filter */}
                       {availableTags.length > 0 && (

@@ -15,6 +15,8 @@
     computeChaptersToRead: X.computeChaptersToRead,
     shouldNotifyReadingChapter: X.shouldNotifyReadingChapter,
     compareReadings: X.compareReadings,
+    upsertGroupedChapterNotification: X.upsertGroupedChapterNotification,
+    cleanupChapterNotifications: X.cleanupChapterNotifications,
     parseReleaseSchedule: X.parseReleaseSchedule,
     serializeReleaseSchedule: X.serializeReleaseSchedule,
     formatReleaseSchedule: X.formatReleaseSchedule,

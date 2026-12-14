@@ -218,7 +218,7 @@ const markChapterNotificationsRead = async (readingId, chapter) => {
     if (n.type === 'chapter' && n.readingId === readingId && !n.isRead) {
       const notifChapNum = parseFloat(String(n.chapter || '').replace(',', '.'));
       if (!Number.isNaN(notifChapNum) && chapNum >= notifChapNum) {
-        const updated = { ...n, isRead: true, updatedAt: now };
+        const updated = { ...n, isRead: true, read: true, readAt: n.readAt || now, updatedAt: now };
         updatedNotifs.push(updated);
         return updated;
       }

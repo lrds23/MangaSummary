@@ -42,6 +42,7 @@ export function buildCardPills(ctx: {
   siteLabel: string;
   statusColor: string;
   siteStatusColor: string;
+  chaptersToRead: number;
   itemRelations: RelationEntry[];
   findRelatedReadingMatch: (title: string) => Reading | undefined;
   onFilterBy: (kind: FilterKind, value: string) => void;
@@ -51,7 +52,7 @@ export function buildCardPills(ctx: {
   onToggleSelect: (id: string) => void;
 }) {
   const {
-    item, colors, siteLabel, statusColor, siteStatusColor,
+    item, colors, siteLabel, statusColor, siteStatusColor, chaptersToRead,
     itemRelations, findRelatedReadingMatch, onFilterBy, onJumpToRelated, onOpenUrl, selected, onToggleSelect,
   } = ctx;
 
@@ -178,6 +179,27 @@ export function buildCardPills(ctx: {
     </TouchableOpacity>
   );
 
+  const renderChaptersToReadBadge = () => {
+    if (!(chaptersToRead > 0)) return null;
+    const count = Number.isInteger(chaptersToRead) ? chaptersToRead : Number(chaptersToRead.toFixed(1));
+    const label = count === 1 ? '+1 cap' : `+${count} novos`;
+    return (
+      <View
+        style={[
+          styles.pill,
+          {
+            backgroundColor: colors.success + '22',
+            borderColor: colors.success,
+          },
+        ]}
+      >
+        <Text style={[styles.pillText, { color: colors.success }]} numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+    );
+  };
+
   return {
     renderCheckbox,
     renderSitePill,
@@ -185,5 +207,6 @@ export function buildCardPills(ctx: {
     renderStatusPill,
     renderSiteStatusPill,
     renderRelationPills,
+    renderChaptersToReadBadge,
   };
 }

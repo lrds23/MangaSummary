@@ -27,6 +27,8 @@ export interface NotificationsModalProps {
   colors: ThemeColors;
   anchorRect?: NotifAnchorRect | null;
   anchorRef?: React.RefObject<any>;
+  newChaptersCount?: number;
+  onFilterNewChapters?: () => void;
 }
 
 export function NotificationsModal({
@@ -41,20 +43,30 @@ export function NotificationsModal({
   colors,
   anchorRect = null,
   anchorRef,
+  newChaptersCount = 0,
+  onFilterNewChapters,
 }: NotificationsModalProps) {
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const alertNotifications = useMemo(
+    () =>
+      notifications.filter((n) => {
+        const t = String(n.type || '').toLowerCase();
+        return t !== 'chapter' && t !== 'new_chapter';
+      }),
+    [notifications]
+  );
+  const unreadCount = alertNotifications.filter((n) => !n.isRead).length;
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [activeFilters, setActiveFilters] = useState<Set<NotifFilterKey>>(() => new Set());
 
   const presentFilters = useMemo(
-    () => getPresentNotifFilters(notifications, colors),
-    [notifications, colors]
+    () => getPresentNotifFilters(alertNotifications, colors),
+    [alertNotifications, colors]
   );
 
   const visibleNotifications = useMemo(
-    () => filterNotificationsByKeys(notifications, activeFilters, colors),
-    [notifications, activeFilters, colors]
+    () => filterNotificationsByKeys(alertNotifications, activeFilters, colors),
+    [alertNotifications, activeFilters, colors]
   );
 
   useEffect(() => {
@@ -122,9 +134,9 @@ export function NotificationsModal({
         selectedIds,
         activeFilters,
         visibleNotifications,
-        notifications,
+        notifications: alertNotifications,
       }),
-    [selectMode, selectedIds, activeFilters, visibleNotifications, notifications]
+    [selectMode, selectedIds, activeFilters, visibleNotifications, alertNotifications]
   );
 
   const handleBulkMarkRead = () => {
@@ -152,7 +164,7 @@ export function NotificationsModal({
       anchorRect={anchorRect}
       anchorRef={anchorRef}
     >
-      {notifications.length > 0 ? (
+      {alertNotifications.length > 0 ? (
         <View
           style={[
             styles.notifToolbar,
@@ -228,11 +240,11 @@ export function NotificationsModal({
         </View>
       ) : null}
 
-      {notifications.length > 0 ? (
+      {alertNotifications.length > 0 ? (
         <NotifColorFilterBar
           options={presentFilters}
           activeFilters={activeFilters}
-          totalCount={notifications.length}
+          totalCount={alertNotifications.length}
           visibleCount={visibleNotifications.length}
           onToggleFilter={toggleFilterKey}
           onClearFilters={clearFilters}
@@ -241,7 +253,36 @@ export function NotificationsModal({
       ) : null}
 
       <ScrollView style={[styles.body, { flexShrink: 1 }]} contentContainerStyle={styles.bodyContent}>
-        {notifications.length === 0 ? (
+        {newChaptersCount > 0 ? (
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={() => onFilterNewChapters?.()}
+            accessibilityLabel={`${newChaptersCount} ${newChaptersCount === 1 ? 'obra com capítulos novos' : 'obras com capítulos novos'} — clique para filtrar`}
+            style={[
+              styles.notifCardBlock,
+              {
+                backgroundColor: colors.success + '22',
+                borderColor: colors.success + '88',
+                borderLeftWidth: 4,
+                borderLeftColor: colors.success,
+              },
+            ]}
+          >
+            <View style={styles.notifTopRow}>
+              <View style={[styles.notifMetaBadge, { backgroundColor: colors.success + '24', borderColor: colors.success + '55' }]}>
+                <AppIcon name="sparkles" size={11} color={colors.success} />
+                <Text style={{ fontSize: 10, fontWeight: '700', color: colors.success }}>CAPÍTULOS</Text>
+              </View>
+              <AppIcon name="funnel" size={13} color={colors.success} />
+            </View>
+            <View style={styles.notifTextBlock}>
+              <Text style={[styles.cardTitle, { color: colors.text, fontWeight: '700' }]}>
+                {`${newChaptersCount} ${newChaptersCount === 1 ? 'obra com capítulos novos' : 'obras com capítulos novos'} — clique para filtrar`}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ) : null}
+        {alertNotifications.length === 0 && newChaptersCount === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={[styles.emptyText, { color: colors.textMuted }]}>
               Nenhuma notificação no momento.

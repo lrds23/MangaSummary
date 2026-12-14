@@ -372,6 +372,7 @@
     }
 
     saveReadings();
+    if (typeof runChapterNotificationsCleanup === 'function') runChapterNotificationsCleanup({ render: true });
     renderList();
     closeEditModal();
     if (globalThis.SiteRules?.learnFromUrl && entry.url && entry.chapter) {

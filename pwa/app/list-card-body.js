@@ -47,6 +47,25 @@ const buildPwaCardBody = (item, { cardHref, makeFilterPill }) => {
       });
       metaDiv.appendChild(typePill);
 
+      const chaptersToRead = globalThis.ReadingExtras?.computeChaptersToRead
+        ? globalThis.ReadingExtras.computeChaptersToRead(item)
+        : 0;
+      if (chaptersToRead > 0) {
+        const newCountPill = document.createElement('span');
+        newCountPill.className = 'pill pill-new-chap';
+        const formattedCount = Number.isInteger(chaptersToRead)
+          ? chaptersToRead
+          : Number(chaptersToRead.toFixed(1));
+        const countLabel = chaptersToRead === 1 ? '+1 cap' : `+${formattedCount} novos`;
+        newCountPill.textContent = countLabel;
+        makeFilterPill(newCountPill, `${countLabel} para ler (clique para filtrar Novos capítulos)`, () => {
+          filterNewChaptersOnly = !filterNewChaptersOnly;
+          syncNewChaptersFilterUI();
+          renderList();
+        });
+        metaDiv.appendChild(newCountPill);
+      }
+
       if (item.siteStatus) {
         const siteStatusPill = document.createElement('span');
         const slug = String(item.siteStatus)

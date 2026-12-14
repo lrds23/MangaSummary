@@ -15,6 +15,7 @@
   let filterFavOnly = false;
   let filterTodayOnly = false;
   let filterStalledOnly = false;
+  let filterNewChaptersOnly = false;
   let showCompletedOnly = false;
   let filterLetter = '';
   let filterAuthor = '';
@@ -88,6 +89,8 @@
   const filterStalledChip = $('filterStalledChip');
   const openScheduleBtn = $('openScheduleBtn');
   const checkMangaDexBtn = $('checkMangaDexBtn');
+  const quickNewChaptersBtn = $('quickNewChaptersBtn');
+  const quickNewChaptersCount = $('quickNewChaptersCount');
   const refreshAllMetaBtn = $('refreshAllMetaBtn');
   const toggleCompletedBtn = $('toggleCompletedBtn');
   const completedOnlyCount = $('completedOnlyCount');
@@ -114,6 +117,7 @@
   const genreFilter = $('genreFilter');
   const filterAuthorSelect = $('filterAuthor');
   const siteFilter = $('siteFilter');
+  const filterChaptersToRead = $('filterChaptersToRead');
   const sortBy = $('sortBy');
   const sortDirBtn = $('sortDirBtn');
   const clearFiltersBtn = $('clearFiltersBtn');

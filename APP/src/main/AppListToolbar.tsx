@@ -9,6 +9,7 @@ export function renderAppListToolbar(ctx: any) {
     colors, isWide, searchQuery, setSearchQuery, setEditingReading, setFormModalVisible,
     selectMode, setSelectMode, setSelectedIds, activeFilterCount, clearAllFilters,
     showCompletedOnly, setShowCompletedOnly, completed100Count,
+    onlyUnreadChapters, setOnlyUnreadChapters, newChaptersCount,
     setScheduleVisible, setStatsVisible, handleCheckUpdates, checkingUpdates, checkUpdatesProgress,
     filterDrawerOpen, setFilterDrawerOpen, filterAnim, filterContentHeight, setFilterContentHeight,
   } = ctx;
@@ -135,6 +136,35 @@ export function renderAppListToolbar(ctx: any) {
                         </Text>
                       </View>
                     )}
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setOnlyUnreadChapters((v: boolean) => !v);
+                      setSelectedIds([]);
+                    }}
+                    accessibilityLabel="Mostrar apenas obras com capítulos novos"
+                    style={[
+                      styles.quickActionBtn,
+                      {
+                        backgroundColor: onlyUnreadChapters ? colors.accent : colors.surface,
+                        borderColor: onlyUnreadChapters ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    <AppIcon
+                      name="sparkles"
+                      size={13}
+                      color={onlyUnreadChapters ? colors.accentText : colors.text}
+                    />
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: onlyUnreadChapters ? colors.accentText : colors.text },
+                      ]}
+                    >
+                      {`Novos capítulos (${newChaptersCount})`}
+                    </Text>
                   </TouchableOpacity>
 
                   {!isWide && (

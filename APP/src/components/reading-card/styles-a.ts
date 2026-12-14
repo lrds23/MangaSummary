@@ -127,6 +127,7 @@ export const readingCardStylesA = {
   chapterInline: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   chapterLabel: {

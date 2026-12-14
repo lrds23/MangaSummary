@@ -125,6 +125,14 @@ const createReadingCardActions = (item, itemRule, cardHref) => {
     chapBadge.textContent = `Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`;
 
     chapGroup.appendChild(chapBadge);
+    const toReadCount = getReadingSearchMeta(item, readings.length).chaptersToRead;
+    if (toReadCount > 0) {
+      const unreadPill = document.createElement('span');
+      unreadPill.className = 'pill pill-chapters-to-read';
+      unreadPill.textContent = toReadCount === 1 ? '+1 cap' : `+${toReadCount} novos`;
+      unreadPill.title = `${toReadCount} ${toReadCount === 1 ? 'capítulo para ler' : 'capítulos para ler'}`;
+      chapGroup.appendChild(unreadPill);
+    }
     actionsDiv.appendChild(chapGroup);
 
     if (item.latestChapter) {

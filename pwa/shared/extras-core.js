@@ -2,16 +2,7 @@
   const X = (globalThis.__CT_PwaExtras = globalThis.__CT_PwaExtras || {});
   const MAX_HISTORY = 500;
   const DAY_MS = 24 * 60 * 60 * 1000;
-  const ALLOWED_ALT_TITLE_SOURCES = new Set([
-    'site',
-    'anilist',
-    'mangadex',
-    'jikan',
-    'mangaupdates',
-    'kitsu',
-    'metron',
-    'manual'
-  ]);
+  const ALLOWED_ALT_TITLE_SOURCES = new Set(['site', 'anilist', 'mangadex', 'jikan', 'mangaupdates', 'kitsu', 'metron', 'manual']);
 
   const normalizeSearchText = (str) =>
     String(str || '')
@@ -344,11 +335,64 @@
     return dirMul * ((b.updatedAt || 0) - (a.updatedAt || 0));
   };
 
+  const isChapterNotif = (n) => n && (n.type === 'chapter' || n.type === 'new_chapter');
+
+  const upsertGroupedChapterNotification = (notifications, item, latestChapter, now = Date.now()) => {
+    if (!Array.isArray(notifications) || !item?.id) return null;
+    const latest = latestChapter ?? item.latestChapter ?? '';
+    const rawDelta = computeChaptersToRead({ ...item, latestChapter: latest });
+    const delta = rawDelta > 0 ? (Number.isInteger(rawDelta) ? rawDelta : Math.round(rawDelta * 100) / 100) : 1;
+    const notifId = `chap_${item.id}`;
+    const title = item.title || 'Novo capítulo';
+    const message = `${title} • +${delta} ${delta === 1 ? 'novo capítulo' : 'novos capítulos'} (até Cap. ${latest})`;
+    let existing = null;
+    for (let i = notifications.length - 1; i >= 0; i--) {
+      const n = notifications[i];
+      if (isChapterNotif(n) && (n.readingId === item.id || n.id === notifId || String(n.id || '').startsWith(`${notifId}_`))) {
+        if (!existing && n.id === notifId) existing = n;
+        notifications.splice(i, 1);
+      }
+    }
+    const notif = Object.assign(existing || {}, {
+      id: notifId, type: 'chapter', readingId: item.id, title, message,
+      url: item.latestChapterUrl || item.url || '', chapter: String(latest), latestChapter: String(latest),
+      isRead: false, read: false, readAt: 0, createdAt: now, updatedAt: now
+    });
+    notifications.unshift(notif);
+    return notif;
+  };
+
+  const cleanupChapterNotifications = (notifications, readings, now = Date.now(), retentionMs = 3 * DAY_MS) => {
+    if (!Array.isArray(notifications)) return { notifications: [], removedIds: [] };
+    const byId = new Map((Array.isArray(readings) ? readings : []).filter((r) => r?.id).map((r) => [r.id, r]));
+    const kept = [];
+    const removedIds = [];
+    for (const n of notifications) {
+      if (!isChapterNotif(n)) { kept.push(n); continue; }
+      let reading = n.readingId ? byId.get(n.readingId) : null;
+      if (!reading && String(n.id || '').startsWith('chap_')) {
+        const rest = String(n.id).slice(5);
+        reading = byId.get(rest) || (Array.isArray(readings) ? readings.find((r) => r?.id && rest.startsWith(`${r.id}_`)) : null);
+      }
+      if (reading) {
+        const latest = parseNum(reading.latestChapter || n.latestChapter || n.chapter);
+        if (latest > 0 && parseNum(reading.chapter) >= latest) { if (n.id) removedIds.push(n.id); continue; }
+      }
+      if (n.isRead ?? n.read) {
+        const refTs = Number(n.readAt || n.updatedAt || n.createdAt) || 0;
+        if (refTs > 0 && now - refTs >= retentionMs) { if (n.id) removedIds.push(n.id); continue; }
+      }
+      kept.push(n);
+    }
+    return { notifications: kept, removedIds };
+  };
+
   Object.assign(X, {
     normForDup,
     MAX_HISTORY, DAY_MS, normalizeSearchText, normalizeAltTitles,
     mergeAltTitles, normalizeRelations, mergeRelations, clampSiteRating,
     recordHistory, computeStats, applyAutoCompleteReadingStatus,
-    computeChaptersToRead, shouldNotifyReadingChapter, compareReadings
+    computeChaptersToRead, shouldNotifyReadingChapter, compareReadings,
+    upsertGroupedChapterNotification, cleanupChapterNotifications
   });
 })();

@@ -147,6 +147,22 @@
     });
   }
 
+  if (quickNewChaptersBtn) {
+    quickNewChaptersBtn.addEventListener('click', () => {
+      filterNewChaptersOnly = !filterNewChaptersOnly;
+      syncNewChaptersFilterUI();
+      renderList();
+    });
+  }
+
+  if (filterChaptersToRead) {
+    filterChaptersToRead.addEventListener('change', () => {
+      filterNewChaptersOnly = filterChaptersToRead.value === 'new';
+      syncNewChaptersFilterUI();
+      renderList();
+    });
+  }
+
   if (toggleStatsBtn && statsPanel) {
     toggleStatsBtn.addEventListener('click', () => {
       const isHidden = statsPanel.classList.toggle('hidden');

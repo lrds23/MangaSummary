@@ -265,6 +265,7 @@ const updateActiveFiltersBadge = () => {
   if (filterFavoritesOnly) count++;
   if (filterTodayOnly) count++;
   if (filterStalledOnly) count++;
+  if (filterUnreadChaptersOnly) count++;
   if (filterLetter) count++;
   if (filterAuthor) count++;
   badge.textContent = String(count);
@@ -278,6 +279,27 @@ if (toggleFiltersBtn && filtersAccordion) {
     const isOpen = filtersAccordion.classList.toggle('open');
     toggleFiltersBtn.setAttribute('aria-expanded', String(isOpen));
   });
+}
+
+const toggleUnreadChaptersFilter = (forceState) => {
+  filterUnreadChaptersOnly = typeof forceState === 'boolean' ? forceState : !filterUnreadChaptersOnly;
+  if (filterUnreadChaptersBtn) {
+    filterUnreadChaptersBtn.classList.toggle('active', filterUnreadChaptersOnly);
+    filterUnreadChaptersBtn.setAttribute('aria-pressed', String(filterUnreadChaptersOnly));
+  }
+  if (quickNewChaptersBtn) {
+    quickNewChaptersBtn.classList.toggle('active', filterUnreadChaptersOnly);
+    quickNewChaptersBtn.setAttribute('aria-pressed', String(filterUnreadChaptersOnly));
+  }
+  renderList();
+};
+
+if (filterUnreadChaptersBtn) {
+  filterUnreadChaptersBtn.addEventListener('click', () => toggleUnreadChaptersFilter());
+}
+
+if (quickNewChaptersBtn) {
+  quickNewChaptersBtn.addEventListener('click', () => toggleUnreadChaptersFilter());
 }
 
 

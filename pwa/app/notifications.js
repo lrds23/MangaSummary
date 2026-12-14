@@ -76,20 +76,6 @@
     return notif;
   };
 
-  const NOTIF_KIND_META = {
-    chapter: { kind: 'chapter', label: 'Novo Cap.', icon: 'sparkles', colorName: 'Verde' },
-    warn: { kind: 'warn', label: 'Aviso', icon: 'info', colorName: 'Amarelo' },
-    error: { kind: 'error', label: 'Erro', icon: 'alert', colorName: 'Vermelho' }
-  };
-  const NOTIF_KIND_ORDER = ['chapter', 'warn', 'error'];
-
-  const resolveNotifKind = (n) => {
-    const t = String(n?.type || '').toLowerCase();
-    if (t === 'error') return NOTIF_KIND_META.error;
-    if (t === 'chapter' || t === 'new_chapter') return NOTIF_KIND_META.chapter;
-    return NOTIF_KIND_META.warn;
-  };
-
   const getFilteredNotifications = (list = notifications) => {
     if (!activeNotifKinds.size) return list;
     return list.filter((n) => activeNotifKinds.has(resolveNotifKind(n).kind));
@@ -179,15 +165,28 @@
 
   const renderNotificationsModal = () => {
     if (!notificationsList) return;
+    runChapterNotificationsCleanup();
     notificationsList.innerHTML = '';
-    const sorted = [...notifications].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const unreadChapterWorksCount = readings.filter((r) => (globalThis.ReadingExtras?.computeChaptersToRead?.(r) || 0) > 0).length;
+    const sorted = notifications.filter((n) => resolveNotifKind(n).kind !== 'chapter').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     renderNotifColorFilters(sorted);
+    if (unreadChapterWorksCount > 0) {
+      notificationsList.appendChild(buildChapterSummaryNotifCard(unreadChapterWorksCount, () => {
+        filterNewChaptersOnly = true;
+        syncNewChaptersFilterUI();
+        switchTab('list');
+        renderList();
+        closeNotificationsModal();
+      }));
+    }
     if (!sorted.length) {
       updateNotifActionTooltips();
-      const empty = document.createElement('p');
-      empty.className = 'search-hint';
-      empty.textContent = 'Nenhuma notificação por enquanto.';
-      notificationsList.appendChild(empty);
+      if (unreadChapterWorksCount === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'search-hint';
+        empty.textContent = 'Nenhuma notificação por enquanto.';
+        notificationsList.appendChild(empty);
+      } else { positionNotificationsPopover(); }
       return;
     }
 
@@ -246,8 +245,7 @@
       toggleBtn.title = notif.isRead ? 'Marcar como não lida' : 'Marcar como lida';
       toggleBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        notif.isRead = !notif.isRead;
-        notif.updatedAt = Date.now();
+        setNotifReadState(notif, !notif.isRead);
         saveNotifications();
         renderNotificationsModal();
         syncSingleNotification(notif);
@@ -299,8 +297,7 @@
         card.addEventListener('click', () => {
           safeOpenUrl(safeNotifUrl);
           if (!notif.isRead) {
-            notif.isRead = true;
-            notif.updatedAt = Date.now();
+            setNotifReadState(notif, true);
             saveNotifications();
             renderNotificationsModal();
             syncSingleNotification(notif);
@@ -354,8 +351,7 @@
       const updated = [];
       for (const n of targets) {
         if (!n.isRead) {
-          n.isRead = true;
-          n.updatedAt = now;
+          setNotifReadState(n, true, now);
           updated.push(n);
         }
       }

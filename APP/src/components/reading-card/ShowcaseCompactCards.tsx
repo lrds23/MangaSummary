@@ -16,7 +16,7 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
     authorName, renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
-    renderRelationPills, plusOneBusy, isDesktop, coverHovered, setCoverHovered,
+    renderRelationPills, renderChaptersToReadBadge, plusOneBusy, isDesktop, coverHovered, setCoverHovered,
   } = ctx;
   const webHoverProps =
     Platform.OS === 'web'
@@ -206,6 +206,7 @@ export function renderShowcaseCard(ctx: ReadingCardViewCtx) {
               <Text style={[styles.showcaseChapterLabel, { color: colors.text }]}>
                 {`Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`}
               </Text>
+              {renderChaptersToReadBadge()}
             </View>
 
             <View style={styles.compactIcons}>
@@ -246,7 +247,7 @@ export function renderCompactCard(ctx: ReadingCardViewCtx) {
     statusColor, siteStatusColor, siteLabel, scheduleLabel, releaseToday,
     stalled, stalledDays, visibleGenres, remainingGenres, remainingGenresText, tags,
     authorName, renderSitePill, renderTypePill, renderStatusPill, renderSiteStatusPill,
-    renderRelationPills, plusOneBusy, isDesktop, coverHovered, setCoverHovered,
+    renderRelationPills, renderChaptersToReadBadge, plusOneBusy, isDesktop, coverHovered, setCoverHovered,
   } = ctx;
   const webHoverProps =
     Platform.OS === 'web'
@@ -317,6 +318,7 @@ export function renderCompactCard(ctx: ReadingCardViewCtx) {
                 <Text style={[styles.compactChapterLabel, { color: colors.text }]}>
                   {`Cap. ${item.chapter || '0'} / ${item.latestChapter || '???'}`}
                 </Text>
+                {renderChaptersToReadBadge()}
                 {hasNewChapter ? (
                   <TouchableOpacity
                     onPress={() => {
